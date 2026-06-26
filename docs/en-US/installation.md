@@ -1,5 +1,7 @@
 # Installation
 
+[中文](../zh-CN/installation.md)
+
 Nokuo is a desktop app. The website and GitHub repository provide downloads, release notes, documentation, and issue tracking.
 
 ## Windows
@@ -38,7 +40,7 @@ The macOS build is coming soon.
 
 On first launch, create a new Vault or open an existing Vault. The app will guide you through the master password and recovery key flow.
 
-![Desktop welcome page](assets/desktop-welcome.png)
+![Desktop welcome page](../assets/desktop-welcome.png)
 
 ## Common installation notes
 

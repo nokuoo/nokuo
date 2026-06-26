@@ -1,5 +1,7 @@
 # Security and Storage
 
+[中文](../zh-CN/security-and-storage.md)
+
 Nokuo is meant for sensitive developer resources, not ordinary notes. API keys can spend money, database passwords can expose production data, SSH keys can open servers, and cloud credentials can change infrastructure. The security model is built around a local Vault and encrypted sync.
 
 ## Where data lives
@@ -17,7 +19,7 @@ Nokuo follows this model:
 3. Encrypt each resource before sync or restore.
 4. Sync and backup only encrypted Vault files.
 
-![Create Vault](assets/desktop-create-vault.png)
+![Create Vault](../assets/desktop-create-vault.png)
 
 ## Boundary summary
 
@@ -39,4 +41,4 @@ Nokuo may store account, session, license, and required service metadata for acc
 
 If both the master password and recovery key are lost, Nokuo cannot restore plaintext content.
 
-![Recovery key flow](assets/desktop-create-vault-recovery.png)
+![Recovery key flow](../assets/desktop-create-vault-recovery.png)

@@ -1,5 +1,7 @@
 # Sync and Restore
 
+[中文](../zh-CN/sync-and-restore.md)
+
 Nokuo sync is built around encrypted Vault files.
 
 ## Local sync folder
@@ -14,7 +16,7 @@ You can place the Vault inside a folder managed by tools such as:
 
 In this mode, Nokuo reads and writes the local Vault folder. Your sync tool copies encrypted Vault files between devices.
 
-![Local sync ready](assets/desktop-settings-sync-ready.png)
+![Local sync ready](../assets/desktop-settings-sync-ready.png)
 
 ## S3-compatible object storage
 
@@ -30,7 +32,7 @@ Compatible storage includes:
 
 The sync target stores encrypted Vault files, not plaintext materials.
 
-![Object storage settings](assets/desktop-settings-storage.png)
+![Object storage settings](../assets/desktop-settings-storage.png)
 
 ## Restore
 
@@ -44,9 +46,9 @@ For device replacement or reinstall:
 
 Use the recovery key only when the master password is lost.
 
-![Restore Vault](assets/desktop-restore-vault.png)
+![Restore Vault](../assets/desktop-restore-vault.png)
 
-![Remote Vault list](assets/desktop-restore-vault-remote-list.png)
+![Remote Vault list](../assets/desktop-restore-vault-remote-list.png)
 
 ## Provider notes
 

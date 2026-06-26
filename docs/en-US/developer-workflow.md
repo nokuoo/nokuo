@@ -1,5 +1,7 @@
 # Developer Workflow
 
+[中文](../zh-CN/developer-workflow.md)
+
 Nokuo is designed for the loop developers repeat every day: find a resource, copy only the field needed, paste it into a terminal or editor, then lock the Vault again.
 
 ## Structured entry
@@ -13,7 +15,7 @@ Each resource type has its own field model:
 
 This avoids the "one secure note with a blob of text" problem.
 
-![Structured preview](assets/desktop-preview-drawer.png)
+![Structured preview](../assets/desktop-preview-drawer.png)
 
 ## Bulk import
 
@@ -27,11 +29,11 @@ Common import sources include:
 - `.env`, JSON, YAML, and SSH config files
 - Pasted config snippets
 
-![Import source selection](assets/desktop-import-step1-sources.png)
+![Import source selection](../assets/desktop-import-step1-sources.png)
 
 Before importing, review parsed entries and duplicates.
 
-![Import review](assets/desktop-import-step3-review.png)
+![Import review](../assets/desktop-import-step3-review.png)
 
 ## Copy single resources
 
@@ -47,13 +49,13 @@ Common formats:
 - SSH command
 - Plain text
 
-![Copy menu](assets/desktop-config-copy-menu.png)
+![Copy menu](../assets/desktop-config-copy-menu.png)
 
 ## Export project environment
 
 Project-level export aggregates resources from the current project and outputs `.env` or Docker Compose environment blocks.
 
-![Export environment](assets/desktop-export-env.png)
+![Export environment](../assets/desktop-export-env.png)
 
 ## Daily rhythm
 
@@ -62,4 +64,3 @@ Project-level export aggregates resources from the current project and outputs `
 3. Copy the needed field or export a project environment.
 4. Paste into the terminal, editor, CI config, or local tool.
 5. Lock the Vault when finished.
-

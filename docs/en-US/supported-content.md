@@ -1,5 +1,7 @@
 # Supported Content
 
+[中文](../zh-CN/supported-content.md)
+
 Nokuo is for sensitive developer resources that need structure and encryption.
 
 ## API credentials
@@ -60,9 +62,8 @@ Nokuo is for sensitive developer resources that need structure and encryption.
 - Docker Compose environment blocks
 - YAML, TOML, INI, and JSON config snippets
 
-![Structured resource preview](assets/desktop-preview-drawer.png)
+![Structured resource preview](../assets/desktop-preview-drawer.png)
 
 ## Planned later
 
 TOTP seed generation and crypto wallet seed-phrase protection are planned for later versions.
-

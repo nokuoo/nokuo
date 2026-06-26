@@ -1,10 +1,12 @@
 # FAQ
 
+[中文](../zh-CN/faq.md)
+
 ## Is Nokuo a web app or a desktop app?
 
 Nokuo is primarily a desktop app. The website and GitHub repository provide downloads, documentation, issues, and release notes.
 
-![Nokuo desktop workspace](assets/desktop-dev-workspace.png)
+![Nokuo desktop workspace](../assets/desktop-dev-workspace.png)
 
 ## Does Nokuo store plaintext content on the server?
 
