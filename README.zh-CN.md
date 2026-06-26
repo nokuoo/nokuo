@@ -60,6 +60,7 @@ Nokuo 围绕本地优先存储和清晰安全边界设计：
 
 ## 文档
 
+- [中文文档索引](docs/zh-CN/README.md)
 - [快速开始](docs/zh-CN/getting-started.md)
 - [安装](docs/zh-CN/installation.md)
 - [支持的内容](docs/zh-CN/supported-content.md)

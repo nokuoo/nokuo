@@ -65,3 +65,8 @@ Nokuo 可以帮助你把已有材料迁移到结构化 Vault 中。
 4. 粘贴到终端、编辑器、CI 配置或本地工具。
 5. 使用完后锁定 Vault。
 
+## 相关文档
+
+- [支持的内容](supported-content.md)
+- [加密说明](encryption.md)
+- [同步与恢复](sync-and-restore.md)

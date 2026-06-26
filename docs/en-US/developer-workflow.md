@@ -64,3 +64,9 @@ Project-level export aggregates resources from the current project and outputs `
 3. Copy the needed field or export a project environment.
 4. Paste into the terminal, editor, CI config, or local tool.
 5. Lock the Vault when finished.
+
+## Related docs
+
+- [Supported Content](supported-content.md)
+- [Encryption](encryption.md)
+- [Sync and Restore](sync-and-restore.md)

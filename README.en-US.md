@@ -60,6 +60,7 @@ Read more in [Encryption](docs/en-US/encryption.md) and [Security and Storage](d
 
 ## Documentation
 
+- [English docs index](docs/en-US/README.md)
 - [Getting Started](docs/en-US/getting-started.md)
 - [Installation](docs/en-US/installation.md)
 - [Supported Content](docs/en-US/supported-content.md)

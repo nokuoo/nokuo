@@ -67,3 +67,9 @@ Nokuo is for sensitive developer resources that need structure and encryption.
 ## Planned later
 
 TOTP seed generation and crypto wallet seed-phrase protection are planned for later versions.
+
+## Related docs
+
+- [Developer Workflow](developer-workflow.md)
+- [Encryption](encryption.md)
+- [Comparison](comparison.md)

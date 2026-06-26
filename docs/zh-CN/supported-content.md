@@ -68,3 +68,8 @@ Nokuo 用于需要结构化和加密保存的敏感开发者资源。
 
 TOTP 种子生成和加密钱包助记词保护计划在后续版本支持。
 
+## 相关文档
+
+- [开发者工作流](developer-workflow.md)
+- [加密说明](encryption.md)
+- [工具对比](comparison.md)
