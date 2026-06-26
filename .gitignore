@@ -1,4 +1,5 @@
 # Release binaries should be uploaded to GitHub Releases, not committed.
+.release-assets/
 *.exe
 *.msi
 *.dmg
@@ -9,4 +10,3 @@
 
 .DS_Store
 Thumbs.db
-

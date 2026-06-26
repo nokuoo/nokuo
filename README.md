@@ -1,8 +1,10 @@
 # Nokuo
 
-Nokuo is a local-first encrypted desktop workspace for developer resources.
+Nokuo is a local-first encrypted desktop workspace for developer resources: passwords, database connection strings, SSH keys, API keys, project configs, code snippets, runbooks, and technical notes.
 
-It helps you keep passwords, database connection strings, SSH keys, API keys, code snippets, project configs, and technical notes in one structured Vault. Daily work happens in the desktop app; your main data stays in a local Vault directory that you choose.
+It is built for the work that usually gets scattered across `.env` files, chat history, old projects, shell snippets, cloud consoles, and "secure note" text boxes. Nokuo keeps these resources in one structured Vault, then lets you search, preview, copy by field, import, export, sync, and restore them.
+
+![Nokuo desktop workspace](docs/assets/desktop-dev-workspace.png)
 
 ## Downloads
 
@@ -13,6 +15,21 @@ Latest release: `v0.1.0`
 | Windows | x64 installer | [Nokuo_0.1.0_x64-setup.exe](https://download.nokuo.xyz/releases/Nokuo_0.1.0_x64-setup.exe) |
 | Linux | amd64 deb | [Nokuo_0.1.0_amd64.deb](https://download.nokuo.xyz/releases/Nokuo_0.1.0_amd64.deb) |
 | macOS | App bundle | Coming soon |
+
+Release installers should be downloaded from GitHub Releases or the links above. Installers are not committed to this repository.
+
+## Why Nokuo
+
+Password managers are excellent for logins, but developer resources often need more structure than a title and a text box. Nokuo is designed around project-level workflows:
+
+- Structured fields for databases, SSH, API keys, configs, snippets, and notes
+- Bulk import from `.env`, JSON, YAML, SSH config, CSV/XLSX templates, and pasted config
+- Copy-by-field for connection strings, SSH config, `.env` fragments, JSON, YAML, and plain text
+- Project-level export for `.env` and Docker Compose usage
+- Local-first encrypted Vault storage
+- Sync through local sync folders or S3-compatible object storage
+
+![Structured resource preview](docs/assets/desktop-preview-drawer.png)
 
 ## What Nokuo Stores
 
@@ -25,7 +42,7 @@ Latest release: `v0.1.0`
 
 ## Security Model
 
-Nokuo is designed around local-first storage:
+Nokuo is designed around local-first storage and clear security boundaries:
 
 - Your primary data lives in a local Vault folder.
 - The Vault is encrypted before sync or restore.
@@ -33,12 +50,16 @@ Nokuo is designed around local-first storage:
 - The master password is used locally and cannot be recovered by the service.
 - The recovery key is the last-resort recovery mechanism.
 
+![Create a Vault](docs/assets/desktop-create-vault.png)
+
 Read more in [Security and Storage](docs/security-and-storage.md).
 
 ## Documentation
 
 - [Getting Started](docs/getting-started.md)
 - [Installation](docs/installation.md)
+- [Supported Content](docs/supported-content.md)
+- [Developer Workflow](docs/developer-workflow.md)
 - [Security and Storage](docs/security-and-storage.md)
 - [Sync and Restore](docs/sync-and-restore.md)
 - [FAQ](docs/faq.md)
@@ -51,4 +72,3 @@ Contact:
 
 - Email: support@nokuo.xyz
 - X: [@NokuoApp](https://x.com/NokuoApp)
-

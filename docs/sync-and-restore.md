@@ -14,6 +14,8 @@ You can place the Vault inside a folder managed by tools such as:
 
 In this mode, Nokuo reads and writes the local Vault folder. Your sync tool copies encrypted Vault files between devices.
 
+![Local sync ready](assets/desktop-settings-sync-ready.png)
+
 ## S3-compatible object storage
 
 Object-storage sync is for users who need smoother sync, restore, and history workflows.
@@ -28,6 +30,8 @@ Compatible storage includes:
 
 The sync target stores encrypted Vault files, not plaintext materials.
 
+![Object storage settings](assets/desktop-settings-storage.png)
+
 ## Restore
 
 For device replacement or reinstall:
@@ -40,3 +44,17 @@ For device replacement or reinstall:
 
 Use the recovery key only when the master password is lost.
 
+![Restore Vault](assets/desktop-restore-vault.png)
+
+![Remote Vault list](assets/desktop-restore-vault-remote-list.png)
+
+## Provider notes
+
+The core field set is the same across providers:
+
+- `endpoint`: object-storage service address
+- `region`: region name, or `auto` for providers that support it
+- `access key` and `secret key`: storage credentials
+- `bucket`: target bucket name
+
+Cloudflare D1 is not S3-compatible object storage and does not belong in this sync flow.
