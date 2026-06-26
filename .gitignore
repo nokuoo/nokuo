@@ -1,0 +1,12 @@
+# Release binaries should be uploaded to GitHub Releases, not committed.
+*.exe
+*.msi
+*.dmg
+*.deb
+*.AppImage
+*.zip
+*.tar.gz
+
+.DS_Store
+Thumbs.db
+
