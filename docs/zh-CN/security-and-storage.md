@@ -15,9 +15,11 @@ Nokuo 的主要数据放在你选择的本地 Vault 目录中。
 Nokuo 的模型：
 
 1. 创建或打开本地 Vault。
-2. 从主密码派生本地密钥材料。
-3. 每条资源在同步或恢复前先加密。
-4. 同步和备份只处理加密后的 Vault 文件。
+2. 主密码在本地通过 Argon2id 派生主密钥。
+3. Vault 清单使用主密钥加密。
+4. 每条资源使用独立资源密钥加密。
+5. 资源密钥再由主密钥包裹。
+6. 同步和备份只处理加密后的 Vault 文件。
 
 ![创建 Vault](../assets/desktop-create-vault.png)
 
@@ -43,3 +45,4 @@ Nokuo 可能保存账号、会话、许可证和必要服务元数据，用于�
 
 ![恢复密钥流程](../assets/desktop-create-vault-recovery.png)
 
+完整算法、密钥模型和零知识边界见 [加密说明](encryption.md)。

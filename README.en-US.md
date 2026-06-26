@@ -48,13 +48,15 @@ Nokuo is designed around local-first storage and clear security boundaries:
 
 - Your primary data lives in a local Vault folder.
 - The Vault is encrypted before sync or restore.
+- The master password derives local key material through Argon2id.
+- Content is encrypted with XChaCha20-Poly1305.
 - The service does not store plaintext Vault content.
 - The master password is used locally and cannot be recovered by the service.
 - The recovery key is the last-resort recovery mechanism.
 
 ![Create a Vault](docs/assets/desktop-create-vault.png)
 
-Read more in [Security and Storage](docs/en-US/security-and-storage.md).
+Read more in [Encryption](docs/en-US/encryption.md) and [Security and Storage](docs/en-US/security-and-storage.md).
 
 ## Documentation
 
@@ -62,9 +64,20 @@ Read more in [Security and Storage](docs/en-US/security-and-storage.md).
 - [Installation](docs/en-US/installation.md)
 - [Supported Content](docs/en-US/supported-content.md)
 - [Developer Workflow](docs/en-US/developer-workflow.md)
+- [Encryption](docs/en-US/encryption.md)
 - [Security and Storage](docs/en-US/security-and-storage.md)
 - [Sync and Restore](docs/en-US/sync-and-restore.md)
+- [Comparison](docs/en-US/comparison.md)
+- [Release and Feedback](docs/en-US/release-and-feedback.md)
 - [FAQ](docs/en-US/faq.md)
+
+## Repository Contents
+
+- [Security Policy](SECURITY.md): vulnerability reporting.
+- [Contributing](CONTRIBUTING.md): issue, documentation, and contribution guidance.
+- [Support](SUPPORT.md): support channels.
+- [Changelog](CHANGELOG.md): version history.
+- [Release notes](releases/v0.1.0/RELEASE_NOTES.md): v0.1.0 release notes.
 
 ## Feedback
 

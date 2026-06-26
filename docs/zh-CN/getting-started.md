@@ -43,7 +43,8 @@ Vault 可以是普通本地文件夹，也可以放在 iCloud Drive、OneDrive�
 ## 下一步
 
 - 阅读 [安全与数据储存](security-and-storage.md)。
+- 阅读 [加密说明](encryption.md)。
 - 阅读 [同步与恢复](sync-and-restore.md)。
 - 阅读 [开发者工作流](developer-workflow.md)。
+- 阅读 [工具对比](comparison.md)。
 - 如果遇到问题，请提交 GitHub Issue。
-

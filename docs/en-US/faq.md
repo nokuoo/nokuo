@@ -12,6 +12,10 @@ Nokuo is primarily a desktop app. The website and GitHub repository provide down
 
 No. Nokuo's main data lives in your local Vault. Sync and restore work with encrypted Vault files.
 
+## What encryption does Nokuo use?
+
+The master password derives the master key through Argon2id, and content is encrypted with XChaCha20-Poly1305. See [Encryption](encryption.md) for the full model.
+
 ## Can I use local sync instead of S3?
 
 Yes. iCloud Drive, OneDrive, Syncthing, Feiniu, NAS sync, and similar tools can be used as local-sync folders.
@@ -31,6 +35,8 @@ Do not paste secrets, API keys, database credentials, private keys, recovery key
 ## How is Nokuo different from a password manager?
 
 Password managers usually center on login records. Nokuo is organized around developer resources and project workflows: structured fields, bulk import, copy-by-field, project-level export, encrypted local Vault storage, and sync/restore flows.
+
+See [Comparison](comparison.md) for the full positioning.
 
 ## How is Nokuo different from a notes app?
 

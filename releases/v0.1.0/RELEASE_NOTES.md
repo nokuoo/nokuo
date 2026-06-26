@@ -22,4 +22,4 @@ Initial public desktop release.
 
 - Keep installers in GitHub Releases, not in the Git repository.
 - Do not commit generated release binaries to the repository history.
-
+- Security model documentation is available in `docs/en-US/encryption.md` and `docs/zh-CN/encryption.md`.

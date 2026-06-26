@@ -30,3 +30,6 @@ What did you expect to happen?
 
 Attach screenshots or relevant logs if available. Do not paste secrets, keys, passwords, or private Vault content.
 
+## Security note
+
+If this bug can expose plaintext secrets or bypass Vault protection, do not file a public issue. Email support@nokuo.xyz instead.

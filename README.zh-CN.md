@@ -48,13 +48,15 @@ Nokuo 围绕本地优先存储和清晰安全边界设计：
 
 - 主要数据放在你选择的本地 Vault 文件夹中。
 - Vault 在同步或恢复前先加密。
+- 主密码通过 Argon2id 派生本地密钥材料。
+- 内容使用 XChaCha20-Poly1305 加密。
 - 服务端不保存明文 Vault 内容。
 - 主密码只在本地使用，服务端不能替你恢复。
 - 恢复密钥是最后的找回手段。
 
 ![创建 Vault](docs/assets/desktop-create-vault.png)
 
-更多说明见 [安全与数据储存](docs/zh-CN/security-and-storage.md)。
+更多说明见 [加密说明](docs/zh-CN/encryption.md) 和 [安全与数据储存](docs/zh-CN/security-and-storage.md)。
 
 ## 文档
 
@@ -62,9 +64,20 @@ Nokuo 围绕本地优先存储和清晰安全边界设计：
 - [安装](docs/zh-CN/installation.md)
 - [支持的内容](docs/zh-CN/supported-content.md)
 - [开发者工作流](docs/zh-CN/developer-workflow.md)
+- [加密说明](docs/zh-CN/encryption.md)
 - [安全与数据储存](docs/zh-CN/security-and-storage.md)
 - [同步与恢复](docs/zh-CN/sync-and-restore.md)
+- [工具对比](docs/zh-CN/comparison.md)
+- [发布与反馈](docs/zh-CN/release-and-feedback.md)
 - [常见问题](docs/zh-CN/faq.md)
+
+## GitHub 仓库内容
+
+- [Security Policy](SECURITY.md)：安全问题披露方式。
+- [Contributing](CONTRIBUTING.md)：Issue、文档和贡献说明。
+- [Support](SUPPORT.md)：支持渠道。
+- [Changelog](CHANGELOG.md)：版本变更记录。
+- [Release notes](releases/v0.1.0/RELEASE_NOTES.md)：v0.1.0 发布说明。
 
 ## 反馈
 
@@ -74,4 +87,3 @@ Bug、功能建议和文档反馈请使用 GitHub Issues。
 
 - Email: support@nokuo.xyz
 - X: [@NokuoApp](https://x.com/NokuoApp)
-

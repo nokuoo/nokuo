@@ -43,6 +43,8 @@ Start by gathering your common projects, accounts, databases, API keys, SSH keys
 ## Next steps
 
 - Read [Security and Storage](security-and-storage.md).
+- Read [Encryption](encryption.md).
 - Read [Sync and Restore](sync-and-restore.md).
 - Read [Developer Workflow](developer-workflow.md).
+- Read [Comparison](comparison.md).
 - Open an issue if something does not work as expected.

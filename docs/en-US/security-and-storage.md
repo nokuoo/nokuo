@@ -15,9 +15,11 @@ The service does not host your plaintext workspace. It only keeps account, sessi
 Nokuo follows this model:
 
 1. Create or open a local Vault.
-2. Derive local key material from the master password.
-3. Encrypt each resource before sync or restore.
-4. Sync and backup only encrypted Vault files.
+2. The master password derives a master key locally with Argon2id.
+3. The Vault manifest is encrypted with the master key.
+4. Each resource is encrypted with its own resource key.
+5. Each resource key is wrapped by the master key.
+6. Sync and backup process encrypted Vault files.
 
 ![Create Vault](../assets/desktop-create-vault.png)
 
@@ -42,3 +44,5 @@ Nokuo may store account, session, license, and required service metadata for acc
 If both the master password and recovery key are lost, Nokuo cannot restore plaintext content.
 
 ![Recovery key flow](../assets/desktop-create-vault-recovery.png)
+
+For algorithms, the key model, and the zero-knowledge boundary, see [Encryption](encryption.md).
