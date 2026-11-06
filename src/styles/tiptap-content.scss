@@ -1,0 +1,343 @@
+
+/* Drag Handle Plugin Wrapper */
+.drag-handle-plugin {
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  height: max-content;
+  max-width: max-content;
+  max-height: max-content;
+  pointer-events: none;
+}
+
+.drag-handle-plugin[data-dragging="true"] {
+  pointer-events: none;
+}
+
+.drag-handle-plugin .drag-handle-container {
+  pointer-events: auto;
+}
+
+/* Drop cursor */
+.prosemirror-dropcursor-block,
+.prosemirror-dropcursor-inline {
+  background: color-mix(in srgb, var(--app-accent) 88%, var(--app-text-primary)) !important;
+  border-radius: 999px;
+  height: 3px;
+  min-height: 3px;
+  pointer-events: none;
+  z-index: 10000 !important;
+}
+
+.prosemirror-dropcursor-inline {
+  width: 3px;
+  min-width: 3px;
+}
+
+/* Drag Handle Selection Styles */
+.ProseMirror-noderangeselection {
+  *::selection {
+    background: transparent;
+  }
+
+  * {
+    caret-color: transparent;
+  }
+}
+
+.ProseMirror-selectednode,
+.ProseMirror-selectednoderange {
+  position: relative;
+
+  &::before {
+    position: absolute;
+    pointer-events: none;
+    z-index: -1;
+    content: '';
+    top: -0.25rem;
+    left: -0.25rem;
+    right: -0.25rem;
+    bottom: -0.25rem;
+    background-color: color-mix(in srgb, var(--app-accent-muted) 88%, transparent);
+    border-radius: 0.35rem;
+  }
+}
+
+/* Shared Tiptap Content Styles */
+.ProseMirror {
+  outline: none;
+  text-rendering: optimizeLegibility;
+  word-break: break-word;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    "PingFang SC",
+    "Microsoft YaHei",
+    "Hiragino Sans GB",
+    "Noto Sans CJK SC",
+    "Noto Sans SC",
+    "Source Han Sans SC",
+    Helvetica,
+    "Apple Color Emoji",
+    Arial,
+    sans-serif,
+    "Segoe UI Emoji",
+    "Segoe UI Symbol";
+  color: color-mix(in srgb, var(--app-text-primary) 94%, var(--app-text-secondary));
+  line-height: 1.85;
+  font-size: 16px;
+  letter-spacing: 0.002em;
+
+  > * + * {
+    margin-top: 0.9em;
+  }
+
+  h1 {
+    color: var(--app-text-primary);
+    font-size: 2.2em;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.022em;
+    margin-top: 1.45em;
+    margin-bottom: 0.55em;
+  }
+
+  h2 {
+    color: var(--app-text-primary);
+    font-size: 1.58em;
+    font-weight: 700;
+    line-height: 1.24;
+    letter-spacing: -0.016em;
+    margin-top: 1.3em;
+    margin-bottom: 0.46em;
+  }
+
+  h3 {
+    color: var(--app-text-primary);
+    font-size: 1.24em;
+    font-weight: 650;
+    line-height: 1.3;
+    letter-spacing: -0.008em;
+    margin-top: 1.08em;
+    margin-bottom: 0.38em;
+  }
+
+  h4,
+  h5,
+  h6 {
+    color: var(--app-text-primary);
+    font-weight: 650;
+    line-height: 1.34;
+    letter-spacing: -0.006em;
+    margin-top: 0.95em;
+    margin-bottom: 0.34em;
+  }
+
+  strong {
+    font-weight: 650;
+    color: var(--app-text-primary);
+  }
+
+  em {
+    color: color-mix(in srgb, var(--app-text-primary) 82%, var(--app-text-secondary));
+  }
+
+  a {
+    color: color-mix(in srgb, var(--app-info) 92%, var(--app-text-primary));
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--app-info) 38%, transparent);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    cursor: pointer;
+    transition: color 0.2s ease, text-decoration-color 0.2s ease;
+
+    &:hover {
+      color: color-mix(in srgb, var(--app-info) 100%, var(--app-text-primary));
+      text-decoration-color: color-mix(in srgb, var(--app-info) 68%, transparent);
+    }
+  }
+
+  p {
+    color: inherit;
+    margin-top: 0;
+    margin-bottom: 0;
+    min-height: 1.72em;
+    line-height: inherit;
+  }
+
+  blockquote {
+    border-left: 3px solid color-mix(in srgb, var(--app-border-strong) 82%, transparent);
+    padding: 0.7rem 1rem 0.7rem 1rem;
+    margin-left: 0;
+    margin-right: 0;
+    margin-top: 1.25em;
+    margin-bottom: 1.25em;
+    font-style: normal;
+    color: var(--app-text-secondary);
+    background: color-mix(in srgb, var(--app-surface-subtle) 54%, transparent);
+    border-radius: 0 12px 12px 0;
+
+    &::before {
+      content: none;
+    }
+  }
+
+  hr {
+    border: none;
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--app-border-strong) 52%, transparent) 16%,
+      color-mix(in srgb, var(--app-border-soft) 88%, transparent) 84%,
+      transparent
+    );
+    margin: 2.2em 0;
+  }
+
+  ul,
+  ol {
+    padding-left: 1.7rem;
+    margin-top: 0.75em;
+    margin-bottom: 0.85em;
+  }
+
+  li {
+    color: inherit;
+    margin-top: 0.28em;
+    margin-bottom: 0.28em;
+    line-height: 1.8;
+
+    p {
+      margin-top: 0;
+      margin-bottom: 0;
+    }
+  }
+
+  ul[data-type="taskList"] {
+    list-style: none;
+    padding: 0;
+
+    li {
+      display: flex;
+      align-items: flex-start;
+      margin-top: 0.56em;
+      margin-bottom: 0.56em;
+
+      > label {
+        margin-right: 0.75rem;
+        margin-top: 0.2em;
+        user-select: none;
+      }
+
+      > div {
+        flex: 1;
+      }
+    }
+  }
+
+  img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 1.4em 0;
+    border-radius: 12px;
+  }
+
+  .code-block-wrapper {
+    margin: 1.35em 0;
+  }
+
+  pre {
+    background: color-mix(in srgb, var(--app-surface-subtle) 64%, var(--app-surface));
+    color: var(--app-text-primary);
+    border: 1px solid color-mix(in srgb, var(--app-border-soft) 88%, transparent);
+    border-radius: 14px;
+    padding: 16px 18px;
+    overflow-x: auto;
+    box-shadow: none;
+    font-family: var(--app-font-mono);
+    line-height: 1.68;
+    font-size: 0.92em;
+  }
+
+  code {
+    font-family: var(--app-font-mono);
+    background: color-mix(in srgb, var(--app-surface-subtle) 78%, var(--app-surface));
+    border: 1px solid color-mix(in srgb, var(--app-border-soft) 80%, transparent);
+    border-radius: 7px;
+    padding: 0.12rem 0.38rem;
+    font-size: 0.9em;
+    color: color-mix(in srgb, var(--app-text-primary) 96%, var(--app-text-secondary));
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+
+  mark {
+    background: color-mix(in srgb, var(--app-warning-soft) 88%, transparent);
+    color: inherit;
+    border-radius: 4px;
+    padding: 0.08em 0.18em;
+  }
+
+  p.is-editor-empty:first-child::before {
+    color: var(--app-text-placeholder);
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    pointer-events: none;
+  }
+
+  .ProseMirror-selectednode {
+    background-color: color-mix(in srgb, var(--app-accent-muted) 72%, transparent) !important;
+    border-radius: 8px;
+    position: relative;
+    transition: background-color 0.1s ease;
+    outline: none !important;
+  }
+
+  .code-block-wrapper.ProseMirror-selectednode,
+  table.ProseMirror-selectednode,
+  .callout-wrapper.ProseMirror-selectednode,
+  blockquote.ProseMirror-selectednode,
+  img.ProseMirror-selectednode,
+  .image-view.ProseMirror-selectednode,
+  li[data-type="taskItem"].ProseMirror-selectednode,
+  hr.ProseMirror-selectednode {
+    outline: 2px solid color-mix(in srgb, var(--app-accent) 68%, transparent) !important;
+    outline-offset: 2px;
+    background-color: transparent !important;
+  }
+}
+
+/* Gapcursor */
+.ProseMirror-gapcursor {
+  display: none;
+  pointer-events: none;
+  position: absolute;
+  z-index: 1000;
+
+  &::after {
+    content: "";
+    display: block;
+    position: absolute;
+    top: -2px;
+    width: 20px;
+    border-top: 1px solid var(--app-text-primary);
+    animation: ProseMirror-cursor-blink 1.1s steps(2, start) infinite;
+  }
+}
+
+@keyframes ProseMirror-cursor-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+.ProseMirror-focused .ProseMirror-gapcursor,
+.ProseMirror-gapcursor {
+  display: block !important;
+}

@@ -1,0 +1,31 @@
+[package]
+name = "nokuo-tauri"
+version = "1.0.12"
+description = "Tauri host shell for Nokuo"
+authors = ["Nokuo Team"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64 = "0.22"
+chrono = "0.4"
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = ["macos-private-api", "devtools", "tray-icon"] }
+tokio = { version = "1", features = ["full"] }
+walkdir = "2"
+
+aws-config = "1"
+aws-sdk-s3 = "1"
+notify = "7"
+tauri-plugin-process = "2"
+tauri-plugin-os = "2.3.2"
+tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
+window-vibrancy = "0.7.1"
+
+[target."cfg(windows)".dependencies]
+windows = { version = "0.61.3", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_UI_WindowsAndMessaging"] }

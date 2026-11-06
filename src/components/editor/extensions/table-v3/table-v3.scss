@@ -1,0 +1,231 @@
+/* =========================================================================
+   Table V3 — 单一表格视觉变量入口
+   所有表格边框、表头、选中态、单元格间距的 token 均收口于此文件。
+   编辑态和预览态共用同一套变量，不允许在其他文件重复定义。
+   ========================================================================= */
+
+/* ---- 1. 设计 Token（变量） ---- */
+.ProseMirror {
+  /* Notion 风格：轻边框、弱表头、低对比 hover */
+  --tt-table-border-color: color-mix(in srgb, var(--app-text-muted) 16%, var(--app-border-soft));
+  --tt-table-header-bg-color: color-mix(in srgb, var(--app-surface-subtle) 58%, var(--app-surface));
+  --tt-table-row-hover-bg-color: color-mix(in srgb, var(--app-surface-subtle) 72%, var(--app-surface));
+  --tt-table-cell-bg-color: var(--app-surface);
+  --tt-table-selected-border-color: color-mix(in srgb, var(--app-accent) 42%, var(--app-border-soft));
+  --tt-table-selected-fill-color: color-mix(in srgb, var(--app-accent-soft) 18%, transparent);
+  --tt-table-cell-min-width: 72px;
+  --tt-table-cell-padding-x: 12px;
+  --tt-table-cell-padding-y: 8px;
+  --tt-table-radius: 8px;
+}
+
+[data-theme="dark"] .ProseMirror {
+  --tt-table-border-color: color-mix(in srgb, var(--app-text-secondary) 22%, var(--app-border));
+  --tt-table-header-bg-color: color-mix(in srgb, var(--app-surface-subtle) 82%, var(--app-surface));
+  --tt-table-row-hover-bg-color: color-mix(in srgb, var(--app-surface-hover) 82%, var(--app-surface));
+  --tt-table-cell-bg-color: color-mix(in srgb, var(--app-surface) 96%, var(--app-bg));
+  --tt-table-selected-border-color: color-mix(in srgb, var(--app-accent) 50%, var(--app-border));
+  --tt-table-selected-fill-color: color-mix(in srgb, var(--app-accent-soft) 22%, transparent);
+}
+
+/* ---- 2. 表格容器 ---- */
+.ProseMirror .tableWrapper,
+.tiptap .tableWrapper {
+  display: block;
+  box-sizing: border-box;
+  min-width: 0;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  margin: 24px 0;
+  padding-bottom: 4px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  /* Thin scrollbar for a cleaner look */
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--app-text-muted) 20%, transparent) transparent;
+}
+
+.ProseMirror .tableWrapper::-webkit-scrollbar,
+.tiptap .tableWrapper::-webkit-scrollbar {
+  height: 6px;
+}
+
+.ProseMirror .tableWrapper::-webkit-scrollbar-track,
+.tiptap .tableWrapper::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ProseMirror .tableWrapper::-webkit-scrollbar-thumb,
+.tiptap .tableWrapper::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--app-text-muted) 25%, transparent);
+  border-radius: 3px;
+}
+
+.ProseMirror .tableWrapper::-webkit-scrollbar-thumb:hover,
+.tiptap .tableWrapper::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--app-text-muted) 40%, transparent);
+}
+
+/* Let Tiptap's TableView.updateColumns() manage table width via inline styles.
+   Do NOT set width/min-width/max-width here — they conflict with the inline
+   width that Tiptap calculates from <col> elements, causing columns to
+   visually overflow the wrapper border when there are many columns. */
+.ProseMirror .tableWrapper table,
+.tiptap .tableWrapper table {
+  margin: 0;
+}
+
+.ProseMirror table {
+  border-collapse: collapse;
+  border-spacing: 0;
+  table-layout: fixed;
+  border: none;
+  box-shadow: none;
+  background: var(--tt-table-cell-bg-color);
+  margin: 24px 0;
+  border-radius: 0;
+}
+
+/* ---- 3. 单元格 ---- */
+.ProseMirror td,
+.ProseMirror th {
+  vertical-align: top;
+  box-sizing: border-box;
+  position: relative;
+  border: 1px solid var(--tt-table-border-color) !important;
+  padding: var(--tt-table-cell-padding-y) var(--tt-table-cell-padding-x);
+  min-width: var(--tt-table-cell-min-width);
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--app-text-primary);
+  background: var(--tt-table-cell-bg-color);
+}
+
+.ProseMirror th {
+  font-weight: 500;
+  background-color: var(--tt-table-header-bg-color);
+  color: color-mix(in srgb, var(--app-text-primary) 78%, var(--app-text-secondary));
+}
+
+.ProseMirror tbody tr:hover > td {
+  background: var(--tt-table-row-hover-bg-color);
+}
+
+.ProseMirror td > :first-child,
+.ProseMirror th > :first-child {
+  margin-top: 0;
+}
+
+.ProseMirror td > :last-child,
+.ProseMirror th > :last-child {
+  margin-bottom: 0;
+}
+
+/* ---- 4. 选中态 ---- */
+.ProseMirror .selectedCell {
+  background-color: var(--tt-table-selected-fill-color) !important;
+  border: 1px solid var(--tt-table-selected-border-color) !important;
+  box-shadow: inset 0 0 0 1px var(--tt-table-selected-border-color);
+  position: relative;
+  z-index: 2;
+}
+
+.ProseMirror .selectedCell:after {
+  display: none;
+}
+
+/* ---- 5. Resize Handle ---- */
+.ProseMirror .column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  z-index: 20;
+  background-color: var(--app-border-strong);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.ProseMirror .resize-cursor {
+  cursor: col-resize;
+}
+
+/* ---- 6. 对齐（复用给 .tiptap 旧类名，确保预览态一致） ---- */
+.tiptap table {
+  border-collapse: collapse;
+  border-spacing: 0;
+  table-layout: fixed;
+  border: none;
+  box-shadow: none;
+  background: var(--tt-table-cell-bg-color);
+  margin: 24px 0;
+  border-radius: 0;
+}
+
+.tiptap td,
+.tiptap th {
+  vertical-align: top;
+  box-sizing: border-box;
+  position: relative;
+  border: 1px solid var(--tt-table-border-color) !important;
+  padding: var(--tt-table-cell-padding-y) var(--tt-table-cell-padding-x);
+  min-width: var(--tt-table-cell-min-width);
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--app-text-primary);
+  background: var(--tt-table-cell-bg-color);
+}
+
+.tiptap th {
+  font-weight: 500;
+  background-color: var(--tt-table-header-bg-color);
+  color: color-mix(in srgb, var(--app-text-primary) 78%, var(--app-text-secondary));
+}
+
+.tiptap tbody tr:hover > td {
+  background: var(--tt-table-row-hover-bg-color);
+}
+
+.tiptap td > :first-child,
+.tiptap th > :first-child {
+  margin-top: 0;
+}
+
+.tiptap td > :last-child,
+.tiptap th > :last-child {
+  margin-bottom: 0;
+}
+
+.tiptap .selectedCell {
+  background-color: var(--tt-table-selected-fill-color) !important;
+  border: 1px solid var(--tt-table-selected-border-color) !important;
+  box-shadow: inset 0 0 0 1px var(--tt-table-selected-border-color);
+  position: relative;
+  z-index: 2;
+}
+
+.tiptap .selectedCell:after {
+  display: none;
+}
+
+.tiptap .column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  z-index: 20;
+  background-color: var(--app-border-strong);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.tiptap .resize-cursor {
+  cursor: col-resize;
+}

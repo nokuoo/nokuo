@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls -la /home/wangjie/code/项目/melonEditor/*.md)",
+      "Bash(for f:*)",
+      "Bash(do echo:*)",
+      "Read(//home/wangjie/code/项目/melonEditor/**)",
+      "Bash(done)",
+      "Bash(convmv -r -f gbk -t utf8 --notest *.md)",
+      "Bash(convmv -r -f gb18030 -t utf8 --notest *.md)",
+      "Bash(python3 -c \":*)",
+      "Bash(while read:*)",
+      "Read(//root/.claude/sessions/**)",
+      "Bash(npx electron:*)",
+      "Bash(rustc --version)",
+      "Bash(cargo --version)",
+      "Bash(cargo check:*)",
+      "Bash(pnpm tauri:*)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:5180/)",
+      "Bash(pkill -f \"tauri dev\")",
+      "Bash(pkill -f \"cargo.*run\")",
+      "Bash(python3 *)",
+      "Bash(git *)"
+    ]
+  }
+}

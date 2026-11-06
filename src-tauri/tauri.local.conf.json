@@ -1,0 +1,11 @@
+{
+  "version": "1.0.12",
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": [
+        "https://api.nokuo.xyz/updates/{{target}}/{{arch}}/{{current_version}}"
+      ]
+    }
+  }
+}

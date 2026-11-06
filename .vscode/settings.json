@@ -1,0 +1,32 @@
+{
+  "typescript.validate.enable": false,
+  "typescript.suggest.enabled": false,
+  "vetur.validation.template": false,
+  "vetur.validation.script": false,
+  "vetur.validation.style": false,
+  "vetur.format.enable": false,
+  "volar.takeOverMode.enabled": true,
+  "vue.codeActions.enabled": false,
+  "vue.complete.casing.props": "kebab",
+  "vue.complete.casing.tags": "kebab",
+  "typescript.preferences.includePackageJsonAutoImports": "off",
+  "typescript.suggest.autoImports": false,
+  "editor.formatOnSave": true,
+  "editor.defaultFormatter": "Vue.volar",
+  "[typescript]": {
+    "editor.defaultFormatter": "Vue.volar"
+  },
+  "[vue]": {
+    "editor.defaultFormatter": "Vue.volar"
+  },
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "never"
+  },
+  "eslint.enable": false,
+  "explorer.excludeGitIgnore": false,
+  "files.exclude": {
+    "**/target": false,
+    "src-tauri/target": false
+  },
+  "vetur.experimental.templateInterpolationService": false
+}

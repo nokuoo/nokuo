@@ -1,0 +1,44 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Nokuo",
+  "version": "1.0.12",
+  "identifier": "com.nokuo.app",
+  "build": {
+    "beforeDevCommand": "pnpm dev:browser",
+    "beforeBuildCommand": "pnpm build:web",
+    "devUrl": "http://localhost:5180",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "macOSPrivateApi": true,
+    "windows": [
+      {
+        "title": "",
+        "decorations": false,
+        "shadow": true,
+        "transparent": true,
+        "width": 1200,
+        "height": 800,
+        "minWidth": 800,
+        "minHeight": 600,
+        "resizable": true
+      }
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": ""
+    }
+  },
+  "bundle": {
+    "active": true,
+    "createUpdaterArtifacts": false,
+    "targets": "all",
+    "icon": ["icons/icon.png", "icons/icon.ico", "icons/icon.icns"],
+    "windows": {
+      "nsis": {
+        "installerIcon": "./icons/icon.ico"
+      }
+    }
+  }
+}

@@ -1,0 +1,254 @@
+import { browserStorage } from '@/services/browser-storage'
+import { host } from '@/platform/host'
+
+export type AccountPlanId = 'free' | 'plus' | 'team'
+export type AccountSubscriptionStatus = 'inactive' | 'trialing' | 'active' | 'past_due' | 'canceled'
+
+export interface AccountPlan {
+  id: AccountPlanId
+  name: string
+  priceLabel: string
+  priceDescription: string
+  features: string[]
+  active?: boolean
+}
+
+export interface AccountSnapshot {
+  id: string
+  email: string
+  displayName: string
+  planId: AccountPlanId
+  subscriptionStatus: AccountSubscriptionStatus
+  currentPeriodEnd: string | null
+  isPro: boolean
+}
+
+export interface SessionPayload {
+  success: boolean
+  user: AccountSnapshot
+  accessToken?: string
+  refreshToken?: string
+  accessTokenExpiresIn?: number
+  refreshTokenExpiresIn?: number
+  message?: string
+}
+
+export interface CheckoutResult {
+  success: boolean
+  provider?: string
+  checkoutId?: string
+  checkoutUrl?: string
+  message?: string
+}
+
+export interface PortalResult {
+  success: boolean
+  portalUrl?: string
+  message?: string
+}
+
+export interface BillingPortalResult {
+  success: boolean
+  portalUrl?: string
+  message?: string
+}
+
+export interface ApiErrorShape {
+  success?: boolean
+  message?: string
+}
+
+export interface AccountSession {
+  user: AccountSnapshot | null
+  accessToken: string | null
+  refreshToken: string | null
+  accessTokenExpiresAt: string | null
+  refreshTokenExpiresAt: string | null
+}
+
+const ACCOUNT_SESSION_KEY = 'nokuo_account_session'
+const LEGACY_ACCOUNT_SESSION_KEY = 'melon_account_session'
+
+const resolveBaseUrl = () => {
+  const envBase = import.meta.env.VITE_ACCOUNT_API_BASE_URL?.trim()
+  return (envBase || 'http://127.0.0.1:8787').replace(/\/$/, '')
+}
+
+const toIso = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString()
+
+const isStorageAvailable = () => typeof window !== 'undefined' && typeof localStorage !== 'undefined'
+
+const httpRequest = async <T>(path: string, init: RequestInit = {}, accessToken?: string | null): Promise<T> => {
+  const response = await fetch(`${resolveBaseUrl()}${path}`, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init.headers || {}),
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    },
+  })
+
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok || (data && typeof data === 'object' && 'success' in data && data.success === false)) {
+    const message = (data as ApiErrorShape)?.message || `Request failed with status ${response.status}`
+    throw new Error(message)
+  }
+
+  return data as T
+}
+
+const loadStoredSession = (): AccountSession => {
+  if (!isStorageAvailable()) {
+    return {
+      user: null,
+      accessToken: null,
+      refreshToken: null,
+      accessTokenExpiresAt: null,
+      refreshTokenExpiresAt: null,
+    }
+  }
+
+  const raw = browserStorage.getJsonWithFallback<AccountSession>(ACCOUNT_SESSION_KEY, LEGACY_ACCOUNT_SESSION_KEY)
+  return raw || {
+    user: null,
+    accessToken: null,
+    refreshToken: null,
+    accessTokenExpiresAt: null,
+    refreshTokenExpiresAt: null,
+  }
+}
+
+const saveStoredSession = (session: AccountSession) => {
+  if (!isStorageAvailable()) return
+  browserStorage.setJson(ACCOUNT_SESSION_KEY, session)
+}
+
+const clearStoredSession = () => {
+  if (!isStorageAvailable()) return
+  browserStorage.remove(ACCOUNT_SESSION_KEY)
+}
+
+export const accountService = {
+  async health() {
+    return httpRequest<{ success: boolean; stripeConfigured?: boolean }>('/api/health')
+  },
+
+  async listPlans() {
+    return httpRequest<{ success: boolean; plans: AccountPlan[] }>('/api/plans')
+  },
+
+  async register(payload: { email: string; password: string; displayName?: string }) {
+    return httpRequest<SessionPayload>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async login(payload: { email: string; password: string }) {
+    return httpRequest<SessionPayload>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async refresh(refreshToken: string) {
+    return httpRequest<SessionPayload>('/api/auth/refresh', {
+      method: 'POST',
+      body: JSON.stringify({ refreshToken }),
+    })
+  },
+
+  async me(accessToken: string) {
+    return httpRequest<{ success: boolean; user: AccountSnapshot }>('/api/auth/me', {}, accessToken)
+  },
+
+  async checkout(accessToken: string, payload: { planId: 'plus'; successUrl?: string; cancelUrl?: string }) {
+    return httpRequest<CheckoutResult>('/api/billing/checkout', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, accessToken)
+  },
+
+  async cancelSubscription(accessToken: string) {
+    return httpRequest<{ success: boolean; account: AccountSnapshot }>('/api/billing/subscription/cancel', {
+      method: 'POST',
+    }, accessToken)
+  },
+
+  async customerPortal(accessToken: string, payload?: { returnUrl?: string }) {
+    return httpRequest<PortalResult>('/api/billing/customer-portal', {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+    }, accessToken)
+  },
+
+  async openBillingPortal(accessToken: string, payload?: { returnUrl?: string }) {
+    return httpRequest<BillingPortalResult>('/api/billing/customer-portal', {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+    }, accessToken)
+  },
+
+  async billingPlans(accessToken?: string | null) {
+    return httpRequest<{ success: boolean; plans: AccountPlan[]; account?: AccountSnapshot }>('/api/billing/plans', {}, accessToken)
+  },
+
+  async activatePlus(accessToken: string) {
+    return httpRequest<{ success: boolean; account: AccountSnapshot }>('/api/billing/subscription/plus', {
+      method: 'POST',
+    }, accessToken)
+  },
+
+  async markPastDue(accessToken: string) {
+    return httpRequest<{ success: boolean; account: AccountSnapshot }>('/api/billing/mark-past-due', {
+      method: 'POST',
+    }, accessToken)
+  },
+
+  loadSession: loadStoredSession,
+
+  saveSession(session: AccountSession) {
+    saveStoredSession(session)
+  },
+
+  clearSession() {
+    clearStoredSession()
+  },
+
+  async logout(accessToken?: string | null) {
+    if (!accessToken) {
+      clearStoredSession()
+      return { success: true as const }
+    }
+
+    try {
+      await httpRequest<{ success: boolean }>('/api/auth/logout', { method: 'POST' }, accessToken)
+    } catch {
+      // Logout is best-effort. Local state still needs to be cleared even if the request fails.
+    } finally {
+      clearStoredSession()
+    }
+
+    return { success: true as const }
+  },
+
+  async persistSession(payload: SessionPayload) {
+    const session: AccountSession = {
+      user: payload.user,
+      accessToken: payload.accessToken || null,
+      refreshToken: payload.refreshToken || null,
+      accessTokenExpiresAt: payload.accessTokenExpiresIn ? toIso(payload.accessTokenExpiresIn) : null,
+      refreshTokenExpiresAt: payload.refreshTokenExpiresIn ? toIso(payload.refreshTokenExpiresIn) : null,
+    }
+    saveStoredSession(session)
+    return session
+  },
+
+  resolveBaseUrl,
+  openCheckoutUrl(checkoutUrl: string) {
+    return host.window.openUrl(checkoutUrl)
+  },
+  openPortalUrl(portalUrl: string) {
+    return host.window.openUrl(portalUrl)
+  },
+}
