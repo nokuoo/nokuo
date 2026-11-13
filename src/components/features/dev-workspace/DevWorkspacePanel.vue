@@ -41,6 +41,7 @@
           <DevWorkspaceNav
             v-model:searchQuery="workspaceSearchQuery"
             v-model:filterMode="workspaceFilterMode"
+            v-model:sortMode="workspaceSortMode"
             class="project-summary__filters"
           />
           <div class="project-summary__view-switcher" role="group" :aria-label="t('devWorkspace.toolbar.ariaLabel')">
@@ -353,10 +354,12 @@ import PasteRecognitionDrawer from './PasteRecognitionDrawer.vue'
 import ImportWizardDialog from '@/components/features/import/ImportWizardDialog.vue'
 import {
   filterWorkspaceItems,
+  sortWorkspaceItems,
   getConfigLastActivityAt,
   getConfigTypeLabel,
   getConfigTypeOptions,
   type WorkspaceFilterMode,
+  type WorkspaceSortMode,
 } from './devWorkspaceSchema'
 import { getPlatformTypeOptions } from './platformConfig'
 import { usePasteRecognition } from './usePasteRecognition'
@@ -405,6 +408,16 @@ const {
 })
 const workspaceSearchQuery = ref('')
 const workspaceFilterMode = ref<WorkspaceFilterMode>('all')
+const WORKSPACE_SORT_MODE_STORAGE_KEY = 'nokuo_dev_workspace_sort_mode'
+const LEGACY_WORKSPACE_SORT_MODE_STORAGE_KEY = 'melon_dev_workspace_sort_mode'
+const sortModeCandidates: WorkspaceSortMode[] = ['updated', 'recent', 'name', 'expiring', 'created']
+const savedSortMode = browserStorage.getStringWithFallback(
+  WORKSPACE_SORT_MODE_STORAGE_KEY,
+  LEGACY_WORKSPACE_SORT_MODE_STORAGE_KEY,
+)
+const workspaceSortMode = ref<WorkspaceSortMode>(
+  sortModeCandidates.find((mode) => mode === savedSortMode) || 'updated',
+)
 const WORKSPACE_VIEW_MODE_STORAGE_KEY = 'nokuo_dev_workspace_config_view_mode'
 const LEGACY_WORKSPACE_VIEW_MODE_STORAGE_KEY = 'melon_dev_workspace_config_view_mode'
 const workspaceViewMode = ref<'grid' | 'list'>(
@@ -507,11 +520,14 @@ const workspaceTitle = computed(() => {
   if (isPersonalSpace.value) return t('devWorkspace.personalSpace')
   return currentProject.value?.name || t('devWorkspace.unnamedProject')
 })
-const displayedItems = computed(() => filterWorkspaceItems(
-  store.currentItems,
-  workspaceSearchQuery.value,
-  workspaceFilterMode.value,
-))
+const displayedItems = computed(() => {
+  const filtered = filterWorkspaceItems(
+    store.currentItems,
+    workspaceSearchQuery.value,
+    workspaceFilterMode.value,
+  )
+  return sortWorkspaceItems(filtered, workspaceSortMode.value, (item) => store.getItemLastUsedAt(item.id) || undefined)
+})
 const displayedGridItems = computed(() => displayedItems.value)
 const recentUsedItems = computed(() => displayedItems.value
   .filter((item) => !!getConfigLocalLastUsedAt(item))
@@ -639,6 +655,10 @@ watch(showAddModal, (visible) => {
 
 watch(workspaceViewMode, (value) => {
   browserStorage.setString(WORKSPACE_VIEW_MODE_STORAGE_KEY, value)
+})
+
+watch(workspaceSortMode, (value) => {
+  browserStorage.setString(WORKSPACE_SORT_MODE_STORAGE_KEY, value)
 })
 
 function handleExternalOpenDetail(event: Event) {

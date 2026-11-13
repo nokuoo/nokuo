@@ -11,7 +11,13 @@ export interface WorkspaceFilterOption {
   label: string
 }
 
+export interface WorkspaceSortOption {
+  value: WorkspaceSortMode
+  label: string
+}
+
 export type WorkspaceFilterMode = 'all' | 'recent' | 'notes' | 'secrets'
+export type WorkspaceSortMode = 'updated' | 'created' | 'name' | 'recent' | 'expiring'
 
 const configTypeValues: ConfigType[] = [
   'website',
@@ -35,6 +41,16 @@ export function getWorkspaceFilterOptions(): WorkspaceFilterOption[] {
     { value: 'recent', label: t('devWorkspace.workspaceFilters.recent') },
     { value: 'notes', label: t('devWorkspace.workspaceFilters.notes') },
     { value: 'secrets', label: t('devWorkspace.workspaceFilters.secrets') },
+  ]
+}
+
+export function getWorkspaceSortOptions(): WorkspaceSortOption[] {
+  return [
+    { value: 'updated', label: t('devWorkspace.nav.sortOptions.updated') },
+    { value: 'recent', label: t('devWorkspace.nav.sortOptions.recent') },
+    { value: 'name', label: t('devWorkspace.nav.sortOptions.name') },
+    { value: 'expiring', label: t('devWorkspace.nav.sortOptions.expiring') },
+    { value: 'created', label: t('devWorkspace.nav.sortOptions.created') },
   ]
 }
 

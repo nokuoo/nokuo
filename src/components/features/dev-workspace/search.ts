@@ -1,6 +1,6 @@
 import type { ConfigItem } from '@/stores/devWorkspace'
 import { getProviderOption } from './platformConfig'
-import { getConfigTypeLabel, type WorkspaceFilterMode } from './labels'
+import { getConfigTypeLabel, type WorkspaceFilterMode, type WorkspaceSortMode } from './labels'
 import { getConfigTemplate } from './templates'
 
 function toText(value: unknown) {
@@ -151,6 +151,40 @@ export function hasSecretContent(item: ConfigItem) {
   }
 
   return false
+}
+
+/** 即将过期的排前面，无过期时间的排最后 */
+function expiryRank(item: ConfigItem) {
+  return item.expiresAt && item.expiresAt > 0 ? item.expiresAt : Number.POSITIVE_INFINITY
+}
+
+export function sortWorkspaceItems(
+  items: ConfigItem[],
+  mode: WorkspaceSortMode,
+  getLastUsedAt?: (item: ConfigItem) => number | undefined,
+) {
+  const sorted = [...items]
+
+  if (mode === 'name') {
+    return sorted.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+  }
+
+  if (mode === 'created') {
+    return sorted.sort((a, b) => b.createdAt - a.createdAt)
+  }
+
+  if (mode === 'recent') {
+    const activity = (item: ConfigItem) => (
+      getLastUsedAt?.(item) || getConfigLastActivityAt(item)
+    )
+    return sorted.sort((a, b) => activity(b) - activity(a))
+  }
+
+  if (mode === 'expiring') {
+    return sorted.sort((a, b) => expiryRank(a) - expiryRank(b))
+  }
+
+  return sorted.sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 export function filterWorkspaceItems(

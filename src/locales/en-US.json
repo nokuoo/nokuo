@@ -832,7 +832,8 @@
       "tooltips": {
         "openField": "Open {label}",
         "copyField": "Copy {label}"
-      }
+      },
+      "notesBadge": "Has notes"
     },
     "notes": {
       "title": "Notes",
@@ -1156,6 +1157,14 @@
         "recent": "Recent",
         "docs": "Linked docs",
         "secrets": "Has secrets"
+      },
+      "sortPlaceholder": "Sort",
+      "sortOptions": {
+        "updated": "Recently updated",
+        "recent": "Recently used",
+        "name": "Name",
+        "expiring": "Expiring soon",
+        "created": "Created"
       }
     },
     "exportDialog": {

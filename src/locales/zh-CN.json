@@ -834,7 +834,8 @@
       "tooltips": {
         "openField": "打开 {label}",
         "copyField": "复制 {label}"
-      }
+      },
+      "notesBadge": "有说明"
     },
     "notes": {
       "title": "说明",
@@ -1158,6 +1159,14 @@
         "recent": "最近使用",
         "docs": "已关联文档",
         "secrets": "含密钥"
+      },
+      "sortPlaceholder": "排序",
+      "sortOptions": {
+        "updated": "最近更新",
+        "recent": "最近使用",
+        "name": "名称",
+        "expiring": "即将过期",
+        "created": "创建时间"
       }
     },
     "exportDialog": {

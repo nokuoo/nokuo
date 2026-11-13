@@ -12,6 +12,12 @@
       :options="filterOptions"
       :placeholder="t('devWorkspace.nav.filterPlaceholder')"
     />
+    <AppSelect
+      v-model="sortModel"
+      class="nav-sort"
+      :options="sortOptions"
+      :placeholder="t('devWorkspace.nav.sortPlaceholder')"
+    />
   </div>
 </template>
 
@@ -20,18 +26,20 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Input } from '@/components/ui/input'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
-import { getWorkspaceFilterOptions, type WorkspaceFilterMode } from './devWorkspaceSchema'
+import { getWorkspaceFilterOptions, getWorkspaceSortOptions, type WorkspaceFilterMode, type WorkspaceSortMode } from './devWorkspaceSchema'
 
 const { t } = useI18n()
 
 const props = defineProps<{
   searchQuery: string
   filterMode: WorkspaceFilterMode
+  sortMode: WorkspaceSortMode
 }>()
 
 const emit = defineEmits<{
   (e: 'update:searchQuery', value: string): void
   (e: 'update:filterMode', value: WorkspaceFilterMode): void
+  (e: 'update:sortMode', value: WorkspaceSortMode): void
 }>()
 const searchModel = computed({
   get: () => props.searchQuery,
@@ -40,6 +48,16 @@ const searchModel = computed({
 const filterModel = computed({
   get: () => props.filterMode,
   set: (value: WorkspaceFilterMode) => emit('update:filterMode', value),
+})
+const sortModel = computed({
+  get: () => props.sortMode,
+  set: (value: WorkspaceSortMode) => emit('update:sortMode', value),
+})
+const sortOptions = computed(() => {
+  return getWorkspaceSortOptions().map((option) => ({
+    label: option.label,
+    value: option.value,
+  }))
 })
 const filterOptions = computed(() => {
   return getWorkspaceFilterOptions().map((option) => ({
@@ -67,6 +85,11 @@ const filterOptions = computed(() => {
   flex: 0 0 118px;
 }
 
+.nav-sort {
+  width: 128px;
+  flex: 0 0 128px;
+}
+
 @media (max-width: 920px) {
   .dev-workspace-nav {
     flex-wrap: wrap;
@@ -79,6 +102,11 @@ const filterOptions = computed(() => {
   .nav-filter {
     width: 128px;
     flex-basis: 128px;
+  }
+
+  .nav-sort {
+    width: 148px;
+    flex-basis: 148px;
   }
 }
 </style>

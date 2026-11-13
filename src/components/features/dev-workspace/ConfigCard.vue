@@ -16,6 +16,9 @@
             <component :is="iconComponent" :size="14" />
           </span>
           <span class="card-type-badge">{{ typeLabel }}</span>
+          <span v-if="itemHasNotes" class="card-notes-badge" :title="t('devWorkspace.configCard.notesBadge')">
+            <FileText :size="12" />
+          </span>
         </div>
         <div v-if="!readonly" ref="actionMenuRef" class="card-more-wrapper">
           <button class="card-more-btn" type="button" :title="t('devWorkspace.configCard.actions.moreActions')" @click.stop="showActionMenu = !showActionMenu">
@@ -113,6 +116,9 @@
             </span>
             <span class="card-type-badge">{{ typeLabel }}</span>
             <h3 class="list-card-name">{{ item.name }}</h3>
+            <span v-if="itemHasNotes" class="card-notes-badge" :title="t('devWorkspace.configCard.notesBadge')">
+              <FileText :size="12" />
+            </span>
           </div>
 
           <div class="list-card-fields">
@@ -198,13 +204,13 @@
 <script setup lang="ts">
 import { computed, ref, watch, onUnmounted, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Database, Server, KeyRound, Bot, Copy, Trash2, Pencil, Eye, EyeOff, Globe, LayoutPanelTop, UserRound, Puzzle, GitBranch, ChevronDown, CopyPlus, FolderInput, Power, Wifi, LoaderCircle, MoreHorizontal, RefreshCcw } from 'lucide-vue-next'
+import { Database, Server, KeyRound, Bot, Copy, Trash2, Pencil, Eye, EyeOff, Globe, LayoutPanelTop, UserRound, Puzzle, GitBranch, ChevronDown, CopyPlus, FolderInput, Power, Wifi, LoaderCircle, MoreHorizontal, RefreshCcw, FileText } from 'lucide-vue-next'
 import { notificationService } from '@/services/notification-service'
 import { confirmDialogService } from '@/services/confirm-dialog-service'
 import { host } from '@/platform/host'
 import type { ConfigItem } from '@/stores/devWorkspace'
 import { getProviderOption } from './platformConfig'
-import { getConfigLastActivityAt, getConfigTypeLabel, readItemValue } from './devWorkspaceSchema'
+import { getConfigLastActivityAt, getConfigTypeLabel, hasNotes, readItemValue } from './devWorkspaceSchema'
 import { clipboardService } from '@/services/clipboard-service'
 import { getExportFormats } from './config-export-formatters'
 import { getConfigTemplate, type ConfigCategoryId, type TemplateFieldDefinition } from './templates'
@@ -425,6 +431,8 @@ const iconComponent = computed(() => {
     }
     return icons[props.item.type] || Puzzle
 })
+
+const itemHasNotes = computed(() => hasNotes(props.item))
 
 const typeLabel = computed(() => {
     return getConfigTemplate(props.item.templateId)?.name || getConfigTypeLabel(props.item.type)
@@ -940,6 +948,18 @@ async function testConnection() {
 }
 
 /* ===== Type badge ===== */
+.card-notes-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--app-radius-sm);
+  background: color-mix(in srgb, var(--app-accent-soft) 70%, var(--app-surface));
+  color: var(--app-accent);
+  flex: 0 0 auto;
+}
+
 .card-type-badge {
   display: inline-flex;
   align-items: center;
