@@ -123,20 +123,21 @@
         </div>
 
         <footer class="drawer-footer">
-          <button class="footer-primary" type="button" :title="firstOpenField ? t('devWorkspace.configCard.tooltips.openField', { label: firstOpenField.label }) : t('devWorkspace.configCard.actions.editConfig')" @click="firstOpenField ? openPrimaryLink() : emit('edit', item)">
-            <component :is="firstOpenField ? Globe : Pencil" :size="15" />
-            <span>{{ firstOpenField ? t('devWorkspace.configCard.actions.open') : t('devWorkspace.configCard.actions.editConfig') }}</span>
+          <!-- 主按钮始终是「编辑配置」，避免不同配置类型下主操作悄悄变化导致误触 -->
+          <button class="footer-primary" type="button" :title="t('devWorkspace.configCard.actions.editConfig')" @click="emit('edit', item)">
+            <Pencil :size="15" />
+            <span>{{ t('devWorkspace.configCard.actions.editConfig') }}</span>
           </button>
 
           <div class="footer-secondary">
-            <div v-if="displayFields.some((field) => field.rawValue)" class="footer-divider" />
+            <button v-if="firstOpenField" class="footer-ghost" type="button" :title="t('devWorkspace.configCard.tooltips.openField', { label: firstOpenField.label })" @click="openPrimaryLink">
+              <Globe :size="15" />
+            </button>
+            <div v-if="firstOpenField" class="footer-divider" />
             <button v-if="displayFields.some((field) => field.rawValue)" class="footer-ghost" type="button" :title="plainVisible ? t('devWorkspace.configCard.actions.hidePlainText') : t('devWorkspace.configCard.actions.showPlainText')" @click="togglePlainText">
               <component :is="plainVisible ? EyeOff : Eye" :size="15" />
             </button>
-            <div v-if="firstOpenField" class="footer-divider" />
-            <button v-if="firstOpenField" class="footer-ghost" type="button" :title="t('devWorkspace.configCard.actions.editConfig')" @click="emit('edit', item)">
-              <Pencil :size="15" />
-            </button>
+            <div v-if="displayFields.some((field) => field.rawValue)" class="footer-divider" />
 
             <div v-if="copyFormats.length > 0" ref="copyMenuRef" class="copy-menu">
               <button class="footer-ghost has-chevron" type="button" :title="t('devWorkspace.configCard.actions.copyAs')" @click="showCopyMenu = !showCopyMenu">
@@ -352,9 +353,9 @@ function displayFieldValue(field: DetailField) {
   return field.value
 }
 
-function maskValue(value: string) {
-  if (value.length <= 8) return '••••••••'
-  return `${value.slice(0, 3)}••••${value.slice(-3)}`
+function maskValue(_value: string) {
+  // 始终全掩码，不暴露任何字符，避免从详情页表面泄漏密钥片段
+  return '••••••••'
 }
 
 function formatDate(timestamp: number) {
@@ -430,7 +431,7 @@ onUnmounted(() => {
   z-index: 1950;
   display: flex;
   justify-content: flex-end;
-  background: color-mix(in srgb, var(--app-overlay) 38%, transparent);
+  background: color-mix(in srgb, var(--app-overlay) 56%, transparent);
 }
 
 .config-detail-drawer {

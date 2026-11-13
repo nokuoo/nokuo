@@ -45,12 +45,16 @@
             <span v-if="project.id === currentProjectId" class="ps-current-badge">
               {{ t('projectManager.switcher.current') }}
             </span>
-            <span class="ps-meta__count">{{ getProjectItemCount(project.id) }}</span>
+            <span
+              class="ps-meta__count"
+              :title="t('projectManager.switcher.itemCount', { count: getProjectItemCount(project.id) })"
+              :aria-label="t('projectManager.switcher.itemCount', { count: getProjectItemCount(project.id) })"
+            >{{ getProjectItemCount(project.id) }}</span>
           </button>
         </div>
       </section>
 
-      <section class="ps-section">
+      <section v-if="allProjects.length > 0" class="ps-section">
         <div class="ps-section-head">
           <span class="ps-section-title">{{ t('projectManager.switcher.allProjects') }}</span>
           <button type="button" class="ps-sort-button">
@@ -82,7 +86,11 @@
             <span v-if="project.id === currentProjectId" class="ps-current-badge">
               {{ t('projectManager.switcher.current') }}
             </span>
-            <span class="ps-meta__count">{{ getProjectItemCount(project.id) }}</span>
+            <span
+              class="ps-meta__count"
+              :title="t('projectManager.switcher.itemCount', { count: getProjectItemCount(project.id) })"
+              :aria-label="t('projectManager.switcher.itemCount', { count: getProjectItemCount(project.id) })"
+            >{{ getProjectItemCount(project.id) }}</span>
           </button>
         </div>
       </section>
@@ -145,9 +153,11 @@ const recentProjects = computed(() => {
     .slice(0, 3)
 })
 
-const allProjects = computed(() => (
-  filteredProjects.value
-))
+// 「最近项目」分组已经展示过的项目不再在「全部项目」里重复出现
+const allProjects = computed(() => {
+  const recentIds = new Set(recentProjects.value.map((project) => project.id))
+  return filteredProjects.value.filter((project) => !recentIds.has(project.id))
+})
 
 const emptyText = computed(() => {
   if (searchQuery.value.trim()) return t('projectManager.switcher.noMatchedProject')

@@ -64,7 +64,7 @@
 
       <div class="card-fields">
         <div v-for="field in summaryFields" :key="field.key" class="card-field-row">
-          <span class="field-label">{{ field.label }}</span>
+          <span class="field-label" :title="field.label">{{ field.label }}</span>
           <button
             v-if="field.openValue"
             class="field-value is-link"
@@ -94,7 +94,8 @@
       </div>
 
       <div v-if="copyFormats.length > 1" ref="copyMenuRef" class="card-copy-menu">
-        <button class="card-copy-trigger" type="button" @click.stop="showCopyMenu = !showCopyMenu">
+        <button class="card-copy-trigger" type="button" :title="t('devWorkspace.configCard.actions.copyAs')" @click.stop="showCopyMenu = !showCopyMenu">
+          <Copy :size="12" class="copy-leading-icon" />
           <span>{{ primaryCopyLabel }}</span>
           <ChevronDown :size="11" class="copy-chevron" :class="{ 'is-open': showCopyMenu }" />
         </button>
@@ -148,6 +149,7 @@
         <div v-if="!readonly" class="list-card-actions">
           <div ref="copyMenuRef" class="card-copy-menu">
             <button class="card-copy-trigger" type="button" :title="t('devWorkspace.configCard.actions.copyAs')" @click.stop="handlePrimaryCopy">
+              <Copy :size="12" class="copy-leading-icon" />
               <span>{{ primaryCopyLabel }}</span>
               <ChevronDown v-if="copyFormats.length > 1" :size="11" class="copy-chevron" :class="{ 'is-open': showCopyMenu }" />
             </button>
@@ -807,8 +809,8 @@ function displayFieldValue(field: DisplayField) {
 
 function maskValue(value: string) {
     if (!value) return t('devWorkspace.configCard.details.notSet')
-    if (value.length <= 8) return '••••••••'
-    return `${value.slice(0, 3)}••••${value.slice(-3)}`
+    // 始终全掩码，不暴露任何字符，避免从卡片表面泄漏密钥片段
+    return '••••••••'
 }
 
 async function copyField(label: string, value: string) {
@@ -1044,7 +1046,8 @@ async function testConnection() {
   letter-spacing: 0.03em;
   text-transform: uppercase;
   white-space: nowrap;
-  flex: 0 0 58px;
+  /* 固定列宽保证同卡内纵向对齐，同时给到足够宽度容纳 AccessKey ID 等长标签 */
+  flex: 0 0 72px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1224,6 +1227,11 @@ async function testConnection() {
     background: color-mix(in srgb, var(--app-accent-soft) 58%, var(--app-surface));
     color: var(--app-accent);
   }
+}
+
+.copy-leading-icon {
+  flex: 0 0 auto;
+  color: var(--app-text-muted);
 }
 
 .copy-chevron {

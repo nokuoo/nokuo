@@ -1059,6 +1059,7 @@
         "archived": "Archived",
         "current": "Current",
         "switch": "Switch",
+        "itemCount": "{count} configs",
         "noMatchedProject": "No matching projects",
         "noProjects": "No projects yet",
         "noVisibleProject": "No visible projects",

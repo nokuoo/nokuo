@@ -65,7 +65,8 @@ const { t } = useI18n()
   border: 0;
   border-radius: var(--app-radius-md);
   background: transparent;
-  color: var(--app-danger);
+  /* 低频破坏性操作：默认中性色，悬停才呈现危险色，避免抢占视觉注意力 */
+  color: var(--app-text-muted);
   cursor: pointer;
   font: inherit;
   font-size: var(--app-font-base);

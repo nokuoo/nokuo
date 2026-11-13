@@ -1061,6 +1061,7 @@
         "archived": "已归档",
         "current": "当前",
         "switch": "切换",
+        "itemCount": "{count} 个配置",
         "noMatchedProject": "没有匹配的项目",
         "noProjects": "还没有项目",
         "noVisibleProject": "没有可显示的项目",
