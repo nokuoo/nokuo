@@ -164,7 +164,10 @@ export function buildConfigDraftFromParsedPaste(
   targetType: ConfigType = result.suggestedType,
 ): Record<string, any> {
   const fields = result.fields
-  const base = createDefaultConfig(targetType)
+  // createDefaultConfig 会把模板默认值同时写进 fields 和顶层。这里清空 fields，
+  // 让顶层字段成为唯一来源——否则 normalize 时 readDraftValue 会优先读到
+  // 模板默认值（例如 authType=password），把识别到的密钥配置覆盖掉。
+  const base: Record<string, any> = { ...createDefaultConfig(targetType), fields: {} }
   const rawText = result.rawText
   const template = resolveConfigTemplateForDraft(targetType, fields as Record<string, unknown>, rawText)
 
