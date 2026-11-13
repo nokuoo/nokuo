@@ -242,6 +242,31 @@ describe('dev workspace store', () => {
     expect(store.currentProjectId).toBe('project-1')
   })
 
+  it('refreshes project space items when a config is edited', async () => {
+    const { useDevWorkspaceStore } = await import('../devWorkspace')
+    const store = useDevWorkspaceStore()
+    await store.init()
+
+    await store.addProject('project-1', 'Project 1')
+    const item = await store.addProjectItem('project-1', {
+      type: 'database',
+      templateId: 'database',
+      categoryId: 'infrastructure',
+      name: 'Old config name',
+      environment: 'production',
+      status: 'active',
+      tags: [],
+      fields: { host: 'db.example.com' },
+    })
+
+    expect(item).toBeDefined()
+    expect(store.projectSpace?.projects[0]?.items[0]?.name).toBe('Old config name')
+
+    await store.updateProjectItem('project-1', item!.id, { name: 'Updated config name' })
+
+    expect(store.projectSpace?.projects[0]?.items[0]?.name).toBe('Updated config name')
+  })
+
   it('persists custom templates and prevents deleting an in-use template', async () => {
     const { useDevWorkspaceStore } = await import('../devWorkspace')
     const store = useDevWorkspaceStore()

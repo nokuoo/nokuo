@@ -349,7 +349,8 @@ function workspaceDataToProjectSpace(data: DevWorkspaceData): ProjectSpace {
   return {
     projects: data.projects.map((project) => ({
       ...project,
-      items: data.projectItems[project.id] || [],
+      // 复制数组会读取每个条目下标；配置被整体替换时，依赖 projectSpace 的视图也能及时刷新。
+      items: [...(data.projectItems[project.id] || [])],
     })),
   }
 }
