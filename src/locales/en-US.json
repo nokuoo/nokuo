@@ -577,6 +577,8 @@
     },
     "workspacePackage": "Workspace package",
     "workspacePackageHint": "Workspace package management",
+    "moreActions": "More actions",
+    "openSyncSettings": "Open sync settings",
     "exportWorkspacePackage": "Export workspace package",
     "exportWorkspacePackageHint": "Back up all projects and configs",
     "restoreWorkspacePackage": "Restore workspace package",

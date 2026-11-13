@@ -6,7 +6,7 @@
     @update:model-value="handleDialogUpdate"
   >
     <div class="settings-modal-body">
-      <SettingsView />
+      <SettingsView :initial-tab="initialTab" />
     </div>
   </AppDialog>
 </template>
@@ -15,10 +15,14 @@
 import { provide } from 'vue'
 import AppDialog from '@/components/ui/dialog/AppDialog.vue'
 import SettingsView from './SettingsView.vue'
+import type { SettingsTabId } from './settings-tabs'
 
-defineProps<{
+withDefaults(defineProps<{
   visible: boolean
-}>()
+  initialTab?: SettingsTabId
+}>(), {
+  initialTab: 'general',
+})
 
 const emit = defineEmits<{
   (e: 'close'): void

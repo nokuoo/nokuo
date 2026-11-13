@@ -1,6 +1,6 @@
 <template>
   <div class="dev-workspace-panel">
-    <div class="dev-workspace-content">
+    <div ref="contentRef" class="dev-workspace-content" @scroll.passive="handleContentScroll">
       <AppAlert v-if="!canUseWorkspace" :title="t('devWorkspace.unsupportedWarning')" type="warning" />
 
       <AppAlert v-else-if="loadError" :title="loadError" type="error" />
@@ -27,14 +27,22 @@
       </AppEmptyState>
 
       <template v-else>
-        <section class="project-summary">
+        <section class="project-summary" :class="{ 'is-stuck': isSummaryStuck }">
           <div class="project-summary__main">
             <div class="project-summary__eyebrow">
               <span>{{ currentProjectOwnerLabel }}</span>
-              <span class="workspace-sync-badge" :class="workspaceSyncBadge.state" :title="workspaceSyncBadge.title">
+              <button
+                type="button"
+                class="workspace-sync-badge"
+                :class="workspaceSyncBadge.state"
+                :title="workspaceSyncBadge.title"
+                :aria-label="t('devWorkspace.openSyncSettings')"
+                @click="openSyncSettings"
+              >
                 <component :is="workspaceSyncBadge.icon" :size="11" />
                 {{ workspaceSyncBadge.label }}
-              </span>
+                <ChevronRight :size="10" class="workspace-sync-badge__chevron" />
+              </button>
             </div>
             <h1 class="project-summary__title">{{ workspaceTitle }}</h1>
           </div>
@@ -99,34 +107,45 @@
               </WorkspaceActionButton>
             </div>
             <div class="project-summary__action-group project-summary__action-group--secondary">
-              <WorkspaceActionButton v-if="hasNativeHost" dropdown variant="secondary" :title="t('devWorkspace.workspacePackageHint')">
-                  <Download :size="14" />
-                  {{ t('devWorkspace.workspacePackage') }}
-                <template #content>
-                  <DropdownMenuItem>
-                    <button class="import-menu-entry" type="button" @click="handleExportPackage">
-                      <Download :size="14" />
-                      <span>
-                        <strong>{{ t('devWorkspace.exportWorkspacePackage') }}</strong>
-                        <small>{{ t('devWorkspace.exportWorkspacePackageHint') }}</small>
-                      </span>
-                    </button>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem>
-                    <button class="import-menu-entry danger" type="button" @click="handleImportPackage">
-                      <Upload :size="14" />
-                      <span>
-                        <strong>{{ t('devWorkspace.restoreWorkspacePackage') }}</strong>
-                        <small>{{ t('devWorkspace.restoreWorkspacePackageHint') }}</small>
-                      </span>
-                    </button>
-                  </DropdownMenuItem>
-                </template>
-              </WorkspaceActionButton>
-              <WorkspaceActionButton v-if="currentProjectAllItems.length > 0" variant="secondary" :title="t('devWorkspace.exportEnvironmentVariablesHint')" @click="showEnvExportDialog = true">
-                <FileCode :size="14" />
-                {{ t('devWorkspace.exportEnvironmentVariables') }}
-              </WorkspaceActionButton>
+              <div class="project-summary__more">
+                <WorkspaceActionButton
+                  dropdown
+                  variant="ghost"
+                  :title="t('devWorkspace.moreActions')"
+                  :aria-label="t('devWorkspace.moreActions')"
+                >
+                  <MoreHorizontal :size="16" />
+                  <template #content>
+                    <DropdownMenuItem v-if="hasNativeHost">
+                      <button class="import-menu-entry" type="button" @click="handleExportPackage">
+                        <Download :size="14" />
+                        <span>
+                          <strong>{{ t('devWorkspace.exportWorkspacePackage') }}</strong>
+                          <small>{{ t('devWorkspace.exportWorkspacePackageHint') }}</small>
+                        </span>
+                      </button>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem v-if="hasNativeHost">
+                      <button class="import-menu-entry danger" type="button" @click="handleImportPackage">
+                        <Upload :size="14" />
+                        <span>
+                          <strong>{{ t('devWorkspace.restoreWorkspacePackage') }}</strong>
+                          <small>{{ t('devWorkspace.restoreWorkspacePackageHint') }}</small>
+                        </span>
+                      </button>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem v-if="currentProjectAllItems.length > 0">
+                      <button class="import-menu-entry" type="button" @click="showEnvExportDialog = true">
+                        <FileCode :size="14" />
+                        <span>
+                          <strong>{{ t('devWorkspace.exportEnvironmentVariables') }}</strong>
+                          <small>{{ t('devWorkspace.exportEnvironmentVariablesHint') }}</small>
+                        </span>
+                      </button>
+                    </DropdownMenuItem>
+                  </template>
+                </WorkspaceActionButton>
+              </div>
             </div>
           </div>
         </section>
@@ -319,12 +338,14 @@ import { useI18n } from 'vue-i18n'
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronRight,
   ClipboardPaste,
   Clock,
   CloudOff,
   Download,
   FileCode,
   FileUp,
+  MoreHorizontal,
   Plus,
   RefreshCw,
   Upload,
@@ -821,6 +842,19 @@ function clearWorkspaceFilters() {
   workspaceFilterMode.value = 'all'
 }
 
+/** 同步状态徽标点击后直接跳到「设置 → 同步」，不再让用户自己找入口。 */
+function openSyncSettings() {
+  window.dispatchEvent(new CustomEvent('nokuo-open-sync-settings'))
+}
+
+const contentRef = ref<HTMLElement | null>(null)
+const isSummaryStuck = ref(false)
+
+/** 顶部操作栏吸顶后加一道投影，和滚动内容拉开层次。 */
+function handleContentScroll() {
+  isSummaryStuck.value = (contentRef.value?.scrollTop || 0) > 4
+}
+
 async function handleUpdate(updates: Partial<ConfigItem>) {
   if (!editingItem.value) {
     return
@@ -998,10 +1032,16 @@ async function handleImportPackage() {
   flex-direction: column;
   flex: 1;
   width: 100%;
-  padding: var(--app-space-3) 14px 14px;
+  /* 顶部内边距交给吸顶栏自己，避免滚动时内容从吸顶栏上方的空隙里透出来 */
+  padding: 0 14px 14px;
   overflow-y: auto;
   min-width: 0;
   background: color-mix(in srgb, var(--app-surface-muted) 38%, var(--app-surface));
+}
+
+/* 非列表态（提示 / 骨架 / 空态）自己补回顶部留白 */
+.dev-workspace-content > :first-child:not(.project-summary) {
+  margin-top: var(--app-space-3);
 }
 
 .import-menu-entry {
@@ -1048,15 +1088,24 @@ async function handleImportPackage() {
 }
 
 .project-summary {
+  position: sticky;
+  top: 0;
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
   margin: 0 0 8px;
-  padding: var(--app-space-2) 0;
+  padding: var(--app-space-3) 0 var(--app-space-2);
   border-bottom: 1px solid color-mix(in srgb, var(--app-border-soft) 72%, transparent);
-  background: transparent;
+  /* 与内容区底色一致，滚动内容从下方掠过时不透出 */
+  background: color-mix(in srgb, var(--app-surface-muted) 38%, var(--app-surface));
   box-shadow: none;
+  transition: box-shadow var(--app-motion-fast);
+}
+
+.project-summary.is-stuck {
+  box-shadow: 0 10px 18px -16px color-mix(in srgb, var(--app-text-primary) 55%, transparent);
 }
 
 .project-summary__main {
@@ -1102,6 +1151,13 @@ async function handleImportPackage() {
   border-left: 1px solid color-mix(in srgb, var(--app-border-soft) 72%, transparent);
 }
 
+/* 「更多」是图标按钮，收敛成正方形，避免和主操作抢视觉重量 */
+.project-summary__more :deep(.workspace-action-button) {
+  width: var(--app-control-md);
+  min-width: var(--app-control-md);
+  padding: 0;
+}
+
 .project-summary__eyebrow {
   display: flex;
   align-items: center;
@@ -1132,12 +1188,26 @@ async function handleImportPackage() {
   max-width: 156px;
   min-height: 18px;
   padding: 0 var(--app-space-15);
+  border: 0;
   border-radius: var(--app-radius-pill);
   background: var(--app-surface-subtle);
   color: var(--app-text-muted);
+  font: inherit;
   font-size: var(--app-font-xs);
   font-weight: 500;
   white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--app-motion-fast), color var(--app-motion-fast);
+}
+
+.workspace-sync-badge:hover {
+  background: color-mix(in srgb, var(--app-accent-soft) 60%, var(--app-surface));
+  color: var(--app-accent);
+}
+
+.workspace-sync-badge__chevron {
+  opacity: 0.55;
+  flex: 0 0 auto;
 }
 
 .workspace-sync-badge.synced {
@@ -1169,13 +1239,15 @@ async function handleImportPackage() {
   to { transform: rotate(360deg); }
 }
 
+/* 与下方配置列表用同一套卡片外观，让「快速跳转」和「完整列表」层次分明 */
 .recent-configs {
   display: grid;
   gap: var(--app-space-2);
-  margin: 0 0 8px;
-  padding: 2px 0 10px;
-  border-bottom: 1px solid color-mix(in srgb, var(--app-border-soft) 72%, transparent);
-  background: transparent;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--app-border-soft) 76%, transparent);
+  border-radius: var(--app-radius-lg);
+  background: color-mix(in srgb, var(--app-surface) 88%, var(--app-surface-muted));
 }
 
 .recent-configs__header {
@@ -1362,7 +1434,18 @@ async function handleImportPackage() {
 
 @media (max-width: 900px) {
   .dev-workspace-content {
-    padding: 10px;
+    padding: 0 10px 10px;
+  }
+
+  .dev-workspace-content > :first-child:not(.project-summary) {
+    margin-top: 10px;
+  }
+
+  /* 小窗口下操作栏会折成整列，吸顶会吃掉过多高度 */
+  .project-summary,
+  .project-summary.is-stuck {
+    position: static;
+    box-shadow: none;
   }
 
   .config-grid {
@@ -1375,7 +1458,7 @@ async function handleImportPackage() {
   }
 
   .project-summary {
-    padding: var(--app-space-2) 0;
+    padding: 10px 0 var(--app-space-2);
     align-items: stretch;
     flex-direction: column;
   }

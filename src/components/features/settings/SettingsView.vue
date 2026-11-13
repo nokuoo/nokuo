@@ -486,6 +486,13 @@ import { Input } from '@/components/ui/input'
 import AppSelect, { type AppSelectOption } from '@/components/ui/select/AppSelect.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { setAppLocale, type AppLocale, supportedLocales } from '@/i18n'
+import type { SettingsTabId } from './settings-tabs'
+
+const props = withDefaults(defineProps<{
+  initialTab?: SettingsTabId
+}>(), {
+  initialTab: 'general',
+})
 
 const i18n = useI18n()
 const { t } = i18n
@@ -527,7 +534,10 @@ watch(s3Draft, (draft) => {
   })
 }, { deep: true })
 
-const activeTab = ref<'general' | 'account' | 'team' | 'privacy' | 'updates' | 'security' | 'storage' | 'sync'>('general')
+const activeTab = ref<SettingsTabId>(props.initialTab)
+watch(() => props.initialTab, (tab) => {
+  if (tab) activeTab.value = tab
+})
 const isTesting = ref(false)
 const testResult = ref<{ success: boolean; message: string } | null>(null)
 const isSyncing = ref(false)

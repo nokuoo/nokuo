@@ -3,7 +3,7 @@
     <div class="console-body">
       <ConsoleSidebar
         :collapsed="isNavCollapsed"
-        @open-settings="isSettingsOpen = true"
+        @open-settings="openSettings()"
         @lock-vault="handleLockVault"
       />
       <main class="console-main">
@@ -11,7 +11,7 @@
       </main>
     </div>
 
-    <SettingsModal :visible="isSettingsOpen" @close="isSettingsOpen = false" />
+    <SettingsModal :visible="isSettingsOpen" :initial-tab="settingsInitialTab" @close="isSettingsOpen = false" />
     <GlobalSearchModal :visible="isSearchOpen" @close="isSearchOpen = false" @select-item="handleSearchSelect" />
     <CreateWorkspaceEntryModal
       v-model="isProjectCreateOpen"
@@ -30,6 +30,7 @@ import { useUiStore } from '@/stores/ui'
 import { useEventListener } from '@/hooks/use-event-listener'
 import ConsoleSidebar from './ConsoleSidebar.vue'
 import SettingsModal from '@/components/features/settings/SettingsModal.vue'
+import type { SettingsTabId } from '@/components/features/settings/settings-tabs'
 import GlobalSearchModal from '@/components/features/search/GlobalSearchModal.vue'
 import CreateWorkspaceEntryModal from '@/components/features/dev-workspace/CreateWorkspaceEntryModal.vue'
 
@@ -38,6 +39,7 @@ const vaultStore = useVaultStore()
 const devWorkspaceStore = useDevWorkspaceStore()
 const uiStore = useUiStore()
 const isSettingsOpen = ref(false)
+const settingsInitialTab = ref<SettingsTabId>('general')
 const isSearchOpen = ref(false)
 const isProjectCreateOpen = ref(false)
 const isNavCollapsed = computed(() => uiStore.isNavCollapsed)
@@ -45,6 +47,15 @@ const isNavCollapsed = computed(() => uiStore.isNavCollapsed)
 useEventListener('nokuo-open-search', () => {
   isSearchOpen.value = true
 })
+
+useEventListener('nokuo-open-sync-settings', () => {
+  openSettings('sync')
+})
+
+function openSettings(tab: SettingsTabId = 'general') {
+  settingsInitialTab.value = tab
+  isSettingsOpen.value = true
+}
 
 useEventListener('nokuo-open-project-manager-create', () => {
   isProjectCreateOpen.value = true
