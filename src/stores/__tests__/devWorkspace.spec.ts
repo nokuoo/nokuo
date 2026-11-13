@@ -110,7 +110,6 @@ describe('dev workspace store', () => {
             },
           ],
           projectItems: {},
-          projectDocumentLinks: [],
           customTemplates: [],
         }
         return JSON.stringify({
@@ -182,7 +181,6 @@ describe('dev workspace store', () => {
           ],
           personalItems: [],
           projectItems: { 'project-1': [], 'project-2': [] },
-          projectDocumentLinks: [],
           customTemplates: [],
         }
         return JSON.stringify({
@@ -224,7 +222,6 @@ describe('dev workspace store', () => {
           ],
           personalItems: [],
           projectItems: { 'project-1': [], 'project-2': [] },
-          projectDocumentLinks: [],
           customTemplates: [],
         }
         return JSON.stringify({

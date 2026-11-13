@@ -39,19 +39,11 @@
     "description": "正在下载并安装新版本，请等待应用自动重启。"
   },
   "sidebar": {
-    "notes": "文档",
-    "snippets": "碎片记录",
-    "diaries": "日记",
     "devWorkspace": "工作台",
-    "docsGroup": "文档与记录",
-    "trash": "回收站",
     "search": "搜索",
     "settings": "设置",
     "lockVault": "锁定 Vault",
-    "recent": "最近打开",
-    "favorites": "收藏",
-    "conflicts": "冲突/未同步",
-    "docCount": "{count} 篇文档"
+    "conflicts": "冲突/未同步"
   },
   "consoleSidebar": {
     "navLabel": "控制台导航",
@@ -64,14 +56,6 @@
     "selectProjectFirst": "请先创建或选择项目",
     "configGroup": "配置",
     "allConfigs": "全部配置",
-    "knowledgeGroup": "知识中心",
-    "notes": "文档",
-    "snippets": "碎片",
-    "diaries": "日记",
-    "toolsGroup": "工具",
-    "recent": "最近访问",
-    "favorites": "收藏",
-    "trash": "回收站",
     "config": {
       "website": "项目网址",
       "account": "账号密码",
@@ -611,12 +595,6 @@
     "moveToPrompt": "将“{name}”移动到：",
     "chooseTargetProject": "选择目标项目",
     "move": "移动",
-    "relatedDocumentLabel": "关联文档",
-    "searchRelatedDocPlaceholder": "搜索文档名称或路径...",
-    "searchRelatedDocAria": "搜索关联文档",
-    "clearRelatedDocSearchAria": "清空关联文档搜索",
-    "noMatchingDocs": "没有匹配的文档。",
-    "noRelatedDocs": "当前没有可关联的文档。",
     "selectModuleFirst": "先选择一个模块，再填写对应表单",
     "customTemplate": {
       "newTitle": "新建自定义模板",
@@ -672,14 +650,11 @@
       "quickActions": {
         "addConfigTitle": "添加配置",
         "addConfigHint": "网站、数据库、服务器、API 等",
-        "newDocumentTitle": "新建文档",
-        "newDocumentHint": "文档、笔记、知识管理",
         "importConfigTitle": "导入配置",
         "importConfigHint": "从其他项目批量导入",
         "newProjectTitle": "新建项目",
         "newProjectHint": "创建新的开发项目"
       },
-      "newDocumentName": "未命名文档",
       "panels": {
         "recentProjects": "最近项目",
         "projectOverview": "项目总览",
@@ -687,16 +662,13 @@
         "projectStatus": "项目状态",
         "recentConfigs": "最近配置",
         "configOverview": "配置总览",
-        "recentDocuments": "最近文档",
-        "knowledgeCenter": "知识中心",
         "projectDistribution": "项目分布",
         "configDistribution": "配置分布"
       },
       "empty": {
         "recentProjects": "还没有最近项目。先创建或打开一个项目。",
         "pending": "当前没有需要处理的事项。",
-        "recentConfigs": "还没有配置。可以从配置总览添加或粘贴识别。",
-        "recentDocuments": "还没有最近文档。"
+        "recentConfigs": "还没有配置。可以从配置总览添加或粘贴识别。"
       },
       "projectTypeLabels": {
         "personal": "个人研发",
@@ -713,12 +685,6 @@
         "synced": "已同步",
         "conflict": "{count} 冲突"
       },
-      "documentCategoryLabels": {
-        "snippets": "碎片",
-        "diaries": "日记",
-        "projectLinked": "项目关联文档",
-        "document": "文档"
-      },
       "ownerLabels": {
         "personalConfig": "个人配置",
         "uncategorized": "未分类"
@@ -728,10 +694,6 @@
         "noProjectDescription": "选择或创建项目后，项目总览和项目配置才有明确上下文。",
         "emptyProjectConfigTitle": "当前项目还没有配置",
         "emptyProjectConfigDescription": "先添加项目网址、账号、数据库或服务器配置。",
-        "noLinkedDocsTitle": "当前项目没有关联文档",
-        "noLinkedDocsDescription": "从项目上下文新建文档会自动关联当前项目。",
-        "missingRelatedDocsTitle": "{count} 个配置关联文档已不存在",
-        "missingRelatedDocsDescription": "建议进入配置总览清理失效关联。",
         "syncDisabledTitle": "云同步未启用",
         "syncDisabledDescription": "启用 S3/Vault 云同步后，工作台配置可随 Vault 备份。",
         "syncErrorTitle": "工作台配置同步失败",
@@ -895,12 +857,14 @@
       "activity": "记录",
       "createdAt": "创建于",
       "updatedAt": "更新于",
-      "relatedDocs": "关联文档",
       "history": "历史记录",
       "eventCreated": "已创建",
       "eventRotated": "已轮替",
       "eventEnabled": "已启用",
       "eventDisabled": "已禁用"
+    },
+    "previewDrawer": {
+      "close": "关闭"
     },
     "pasteDrawer": {
       "dialog": {
@@ -1018,24 +982,19 @@
         "delete": "删除"
       },
       "buttons": {
-        "configOverview": "配置总览",
-        "knowledgeCenter": "知识中心",
-        "unlink": "取消关联"
+        "configOverview": "配置总览"
       },
       "stats": {
         "configs": "配置总数",
-        "relatedDocs": "关联文档",
         "secrets": "敏感配置",
         "projectType": "项目类型"
       },
       "panels": {
         "quickActions": "快捷操作",
-        "relatedDocs": "关联文档",
         "manage": "管理"
       },
       "empty": {
         "projectNoConfigs": "暂无配置，去添加",
-        "noRelatedDocs": "还没有关联文档。",
         "selectProject": "选择左侧的项目查看详情，或新建一个项目。",
         "noMatchedProject": "没有匹配的项目",
         "noProjects": "还没有项目，点击右上角新建一个"
@@ -1066,15 +1025,6 @@
         "opensource": "开源项目",
         "other": "其他",
         "uncategorized": "未分类"
-      },
-      "relations": {
-        "spec": "需求 / 规格",
-        "api": "API 说明",
-        "deploy": "部署文档",
-        "note": "项目笔记",
-        "meeting": "会议纪要",
-        "other": "其他",
-        "projectLinked": "项目关联"
       },
       "notifications": {
         "projectNameRequired": "请填写项目名称",
@@ -1254,17 +1204,6 @@
         "description": "代码、构建、发布与环境配置"
       }
     },
-    "previewDrawer": {
-      "close": "关闭",
-      "openInEditor": "在编辑器打开",
-      "loadingDocument": "正在加载文档...",
-      "noPreview": "没有可预览的内容",
-      "relatedConfig": "关联配置",
-      "relatedDocument": "关联文档",
-      "configPreview": "配置预览",
-      "documentPreview": "文档预览",
-      "relatedDocMissing": "关联文档已不存在"
-    },
     "modulePicker": {
       "intro": "搜索模板、平台或字段名称，直接进入对应配置表单。",
       "searchPlaceholder": "搜索 API Key、AccessKey、Redis、Webhook...",
@@ -1324,7 +1263,6 @@
     "deleteConfigTitle": "删除配置",
     "deleteConfigMessage": "确认删除“{name}”吗？此操作不可撤销。",
     "deleteConfigConfirm": "删除",
-    "associatedDocMissing": "关联文档已不存在",
     "packageExported": "工作台包已导出",
     "exportFailed": "导出失败",
     "importWorkspacePackageTitle": "导入工作台包",

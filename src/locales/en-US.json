@@ -39,19 +39,11 @@
     "description": "The new version is being downloaded and installed. Wait for the app to restart automatically."
   },
   "sidebar": {
-    "notes": "Docs",
-    "snippets": "Quick Notes",
-    "diaries": "Diaries",
     "devWorkspace": "Workspace",
-    "docsGroup": "Docs & Records",
-    "trash": "Trash",
     "search": "Search",
     "settings": "Settings",
     "lockVault": "Lock Vault",
-    "recent": "Recent",
-    "favorites": "Favorites",
-    "conflicts": "Conflicts",
-    "docCount": "{count} docs"
+    "conflicts": "Conflicts"
   },
   "consoleSidebar": {
     "navLabel": "Console navigation",
@@ -64,14 +56,6 @@
     "selectProjectFirst": "Please create or select a project first",
     "configGroup": "Configs",
     "allConfigs": "All configs",
-    "knowledgeGroup": "Knowledge center",
-    "notes": "Docs",
-    "snippets": "Snippets",
-    "diaries": "Diaries",
-    "toolsGroup": "Tools",
-    "recent": "Recent",
-    "favorites": "Favorites",
-    "trash": "Trash",
     "config": {
       "website": "Project URLs",
       "account": "Accounts",
@@ -609,12 +593,6 @@
     "moveToPrompt": "Move “{name}” to:",
     "chooseTargetProject": "Choose target project",
     "move": "Move",
-    "relatedDocumentLabel": "Linked document",
-    "searchRelatedDocPlaceholder": "Search document name or path...",
-    "searchRelatedDocAria": "Search linked document",
-    "clearRelatedDocSearchAria": "Clear linked document search",
-    "noMatchingDocs": "No matching documents.",
-    "noRelatedDocs": "No documents are available for linking yet.",
     "selectModuleFirst": "Choose a module first, then fill in the form",
     "customTemplate": {
       "newTitle": "Create custom template",
@@ -670,14 +648,11 @@
       "quickActions": {
         "addConfigTitle": "Add config",
         "addConfigHint": "Website, database, server, API, and more",
-        "newDocumentTitle": "New document",
-        "newDocumentHint": "Docs, notes, and knowledge management",
         "importConfigTitle": "Import config",
         "importConfigHint": "Batch import from other projects",
         "newProjectTitle": "New project",
         "newProjectHint": "Create a new development project"
       },
-      "newDocumentName": "Untitled document",
       "panels": {
         "recentProjects": "Recent projects",
         "projectOverview": "Project overview",
@@ -685,16 +660,13 @@
         "projectStatus": "Project status",
         "recentConfigs": "Recent configs",
         "configOverview": "Config overview",
-        "recentDocuments": "Recent documents",
-        "knowledgeCenter": "Knowledge center",
         "projectDistribution": "Project distribution",
         "configDistribution": "Config distribution"
       },
       "empty": {
         "recentProjects": "No recent projects yet. Create or open one first.",
         "pending": "Nothing needs attention right now.",
-        "recentConfigs": "No configs yet. Add one from the config overview or use paste recognition.",
-        "recentDocuments": "No recent documents yet."
+        "recentConfigs": "No configs yet. Add one from the config overview or use paste recognition."
       },
       "projectTypeLabels": {
         "personal": "Personal dev",
@@ -711,12 +683,6 @@
         "synced": "Synced",
         "conflict": "{count} conflicts"
       },
-      "documentCategoryLabels": {
-        "snippets": "Snippets",
-        "diaries": "Diary",
-        "projectLinked": "Project-linked document",
-        "document": "Document"
-      },
       "ownerLabels": {
         "personalConfig": "Personal config",
         "uncategorized": "Uncategorized"
@@ -726,10 +692,6 @@
         "noProjectDescription": "Select or create a project first so the overview and project configs have context.",
         "emptyProjectConfigTitle": "This project has no configs yet",
         "emptyProjectConfigDescription": "Add a website, account, database, or server config first.",
-        "noLinkedDocsTitle": "This project has no linked documents",
-        "noLinkedDocsDescription": "Creating a new document from the project context will link it automatically.",
-        "missingRelatedDocsTitle": "{count} linked docs are missing",
-        "missingRelatedDocsDescription": "Open the config overview and clean up broken links.",
         "syncDisabledTitle": "Cloud sync disabled",
         "syncDisabledDescription": "Enable S3/Vault cloud sync and workspace configs will be backed up with the Vault.",
         "syncErrorTitle": "Workspace config sync failed",
@@ -893,12 +855,14 @@
       "activity": "Activity",
       "createdAt": "Created",
       "updatedAt": "Updated",
-      "relatedDocs": "Linked documents",
       "history": "History",
       "eventCreated": "Created",
       "eventRotated": "Rotated",
       "eventEnabled": "Enabled",
       "eventDisabled": "Disabled"
+    },
+    "previewDrawer": {
+      "close": "Close"
     },
     "pasteDrawer": {
       "dialog": {
@@ -1016,24 +980,19 @@
         "delete": "Delete"
       },
       "buttons": {
-        "configOverview": "Config overview",
-        "knowledgeCenter": "Knowledge center",
-        "unlink": "Unlink"
+        "configOverview": "Config overview"
       },
       "stats": {
         "configs": "Total configs",
-        "relatedDocs": "Linked docs",
         "secrets": "Sensitive configs",
         "projectType": "Project type"
       },
       "panels": {
         "quickActions": "Quick actions",
-        "relatedDocs": "Linked documents",
         "manage": "Manage"
       },
       "empty": {
         "projectNoConfigs": "No configs yet. Add one.",
-        "noRelatedDocs": "No linked documents yet.",
         "selectProject": "Select a project on the left to view details, or create a new project.",
         "noMatchedProject": "No matching projects",
         "noProjects": "No projects yet. Create one from the top right."
@@ -1064,15 +1023,6 @@
         "opensource": "Open source project",
         "other": "Other",
         "uncategorized": "Uncategorized"
-      },
-      "relations": {
-        "spec": "Requirement / spec",
-        "api": "API docs",
-        "deploy": "Deployment docs",
-        "note": "Project note",
-        "meeting": "Meeting notes",
-        "other": "Other",
-        "projectLinked": "Project linked"
       },
       "notifications": {
         "projectNameRequired": "Please enter a project name",
@@ -1252,17 +1202,6 @@
         "description": "Code, build, release, and environment config"
       }
     },
-    "previewDrawer": {
-      "close": "Close",
-      "openInEditor": "Open in editor",
-      "loadingDocument": "Loading document...",
-      "noPreview": "No preview available",
-      "relatedConfig": "Related config",
-      "relatedDocument": "Related document",
-      "configPreview": "Config preview",
-      "documentPreview": "Document preview",
-      "relatedDocMissing": "Related document no longer exists"
-    },
     "modulePicker": {
       "intro": "Search by template, platform, or field name and jump directly to the corresponding form.",
       "searchPlaceholder": "Search API Key, AccessKey, Redis, Webhook...",
@@ -1322,7 +1261,6 @@
     "deleteConfigTitle": "Delete config",
     "deleteConfigMessage": "Delete “{name}”? This action cannot be undone.",
     "deleteConfigConfirm": "Delete",
-    "associatedDocMissing": "The linked document no longer exists",
     "packageExported": "Workspace package exported",
     "exportFailed": "Export failed",
     "importWorkspacePackageTitle": "Import workspace package",
