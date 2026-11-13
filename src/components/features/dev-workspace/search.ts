@@ -44,6 +44,13 @@ export function hasNotes(item: ConfigItem) {
   return Boolean(extractNotesText(item.notes).trim())
 }
 
+/** 从说明中截取一段纯文本摘要，用于列表卡片 */
+export function getNotesExcerpt(notes: string | undefined, maxLength = 80) {
+  const text = extractNotesText(notes).replace(/\s+/g, ' ').trim()
+  if (!text) return ''
+  return text.length > maxLength ? `${text.slice(0, maxLength)}…` : text
+}
+
 export function getConfigSearchText(item: ConfigItem) {
   const template = getConfigTemplate(item.templateId)
   const parts = [

@@ -78,9 +78,7 @@ export interface Project {
   affiliation: string
   projectType: ProjectType
   tags: string[]
-  /** 短文本摘要，列表页展示用 */
-  description: string
-  /** 项目级富文本说明，Tiptap JSON 字符串 */
+  /** 项目级富文本说明，Tiptap JSON 字符串；列表摘要由此派生 */
   notes?: string
   archived: boolean
   createdAt: number
@@ -100,7 +98,7 @@ export interface ProjectSpace {
 }
 
 export interface MetaData {
-  projects: Array<Pick<Project, 'id' | 'name' | 'affiliation' | 'projectType' | 'tags' | 'description' | 'archived' | 'createdAt' | 'updatedAt'>>
+  projects: Array<Pick<Project, 'id' | 'name' | 'affiliation' | 'projectType' | 'tags' | 'archived' | 'createdAt' | 'updatedAt'>>
   recentProjectIds: string[]
 }
 
@@ -201,7 +199,6 @@ function normalizeProject(raw: unknown): Project | null {
     affiliation: toText(data.affiliation),
     projectType,
     tags: normalizeStringArray(data.tags),
-    description: toText(data.description),
     ...(toText(data.notes) ? { notes: toText(data.notes) } : {}),
     archived: Boolean(data.archived),
     createdAt,
@@ -242,7 +239,6 @@ function createMetaFromWorkspace(data: DevWorkspaceData, recentProjectIds: strin
       affiliation: project.affiliation,
       projectType: project.projectType,
       tags: project.tags,
-      description: project.description,
       archived: project.archived,
       createdAt: project.createdAt,
       updatedAt: project.updatedAt,
@@ -592,7 +588,7 @@ export const useDevWorkspaceStore = defineStore('devWorkspace', () => {
     await replaceWithPackage(raw)
   }
 
-  async function addProject(projectId: string, name: string, options: Partial<Pick<Project, 'affiliation' | 'projectType' | 'tags' | 'description' | 'archived'>> = {}) {
+  async function addProject(projectId: string, name: string, options: Partial<Pick<Project, 'affiliation' | 'projectType' | 'tags' | 'notes' | 'archived'>> = {}) {
     if (!workspaceData.value) return
     const timestamp = now()
     const newProject: Project = {
@@ -601,7 +597,7 @@ export const useDevWorkspaceStore = defineStore('devWorkspace', () => {
       affiliation: toText(options.affiliation),
       projectType: options.projectType || 'personal',
       tags: options.tags || [],
-      description: options.description || '',
+      ...(options.notes ? { notes: options.notes } : {}),
       archived: options.archived || false,
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -615,7 +611,7 @@ export const useDevWorkspaceStore = defineStore('devWorkspace', () => {
     return newProject
   }
 
-  async function updateProject(projectId: string, updates: Partial<Pick<Project, 'name' | 'affiliation' | 'projectType' | 'tags' | 'description' | 'archived'>>) {
+  async function updateProject(projectId: string, updates: Partial<Pick<Project, 'name' | 'affiliation' | 'projectType' | 'tags' | 'archived'>>) {
     if (!workspaceData.value) return
     const project = workspaceData.value.projects.find((item) => item.id === projectId)
     if (!project) return

@@ -61,7 +61,7 @@
           </div>
 
           <p class="project-card__desc">
-            {{ project.description || t('devWorkspace.projectManager.projectDescriptionPlaceholder') }}
+            {{ getProjectExcerpt(project.id) || t('devWorkspace.projectManager.projectDescriptionPlaceholder') }}
           </p>
 
           <footer class="project-card__footer">
@@ -122,7 +122,6 @@
       :mode="entryMode"
       :initial-name="editingProject?.name"
       :initial-affiliation="editingProject?.affiliation"
-      :initial-description="editingProject?.description"
       @create-project="handleCreateProject"
       @rename-project="handleRenameProject"
     />
@@ -139,6 +138,7 @@ import AppEmptyState from '@/components/ui/empty/AppEmptyState.vue'
 import { Input } from '@/components/ui/input'
 import CreateWorkspaceEntryModal from '@/components/features/dev-workspace/CreateWorkspaceEntryModal.vue'
 import { getProjectModuleLabels, hasSecretContent } from '@/components/features/dev-workspace/devWorkspaceSchema'
+import { getNotesExcerpt } from '@/components/features/dev-workspace/search'
 import ProjectDetailPanel from '@/components/features/projects/ProjectDetailPanel.vue'
 import { confirmDialogService } from '@/services/confirm-dialog-service'
 import { notificationService } from '@/services/notification-service'
@@ -174,7 +174,7 @@ const filteredProjects = computed(() => {
   return [...store.projects]
     .filter((project) => {
       if (!query) return true
-      return [project.name, project.affiliation, project.description, ...project.tags]
+      return [project.name, project.affiliation, getProjectExcerpt(project.id, 400), ...project.tags]
         .some((value) => value.toLowerCase().includes(query))
     })
     .sort((a, b) => {
@@ -230,6 +230,11 @@ function getProjectTypeLabel(projectType: ProjectType) {
   return projectTypeLabels.value[projectType] || t('devWorkspace.projectManager.projectTypes.uncategorized')
 }
 
+function getProjectExcerpt(projectId: string, maxLength = 80) {
+  const project = store.workspaceData?.projects.find((entry) => entry.id === projectId)
+  return getNotesExcerpt(project?.notes, maxLength)
+}
+
 function getProjectItemCount(projectId: string) {
   return store.workspaceData?.projectItems[projectId]?.length || 0
 }
@@ -250,10 +255,9 @@ function openEdit(project: Project) {
   entryVisible.value = true
 }
 
-async function handleCreateProject(payload: { name: string; affiliation: string; description?: string }) {
+async function handleCreateProject(payload: { name: string; affiliation: string }) {
   const project = await store.addProject(crypto.randomUUID(), payload.name, {
     affiliation: payload.affiliation,
-    description: payload.description || '',
   })
   if (project?.id) {
     selectedProjectId.value = project.id
@@ -261,12 +265,11 @@ async function handleCreateProject(payload: { name: string; affiliation: string;
   }
 }
 
-async function handleRenameProject(payload: { name: string; affiliation: string; description?: string }) {
+async function handleRenameProject(payload: { name: string; affiliation: string }) {
   if (!editingProject.value) return
   await store.updateProject(editingProject.value.id, {
     name: payload.name,
     affiliation: payload.affiliation,
-    description: payload.description || '',
   })
 }
 

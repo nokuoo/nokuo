@@ -61,10 +61,9 @@ async function handleSearchSelect(item: ConfigItem) {
   window.dispatchEvent(new CustomEvent('nokuo-open-config-detail', { detail: { id: item.id } }))
 }
 
-async function handleCreateProject(payload: { name: string; affiliation: string; description?: string }) {
+async function handleCreateProject(payload: { name: string; affiliation: string }) {
   const project = await devWorkspaceStore.addProject(crypto.randomUUID(), payload.name, {
     affiliation: payload.affiliation,
-    description: payload.description || '',
   })
   if (!project?.id) {
     return

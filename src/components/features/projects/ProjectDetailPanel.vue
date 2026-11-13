@@ -10,7 +10,7 @@
       <header class="project-detail-header">
         <span class="project-detail-eyebrow">{{ ownerLabel }}</span>
         <h2>{{ project.name }}</h2>
-        <p>{{ project.description || descriptionPlaceholder }}</p>
+        <p>{{ projectExcerpt || descriptionPlaceholder }}</p>
       </header>
 
       <section class="project-detail-metrics">
@@ -53,13 +53,25 @@
       </section>
 
       <section class="project-detail-section">
-        <NotesEditor
-          :key="project.id"
-          :model-value="project.notes || ''"
-          :doc-id="`project-notes-${project.id}`"
-          :persist="persistNotes"
-        />
+        <header class="project-detail-section__head">
+          <h3>{{ t('devWorkspace.notes.title') }}</h3>
+        </header>
+        <p v-if="projectExcerpt" class="project-notes-summary">{{ projectExcerpt }}</p>
+        <p v-else class="project-notes-summary is-empty">{{ t('devWorkspace.notes.empty') }}</p>
+        <button class="project-notes-open" type="button" @click="isNotesDrawerOpen = true">
+          <FileText :size="14" />
+          <span>{{ projectExcerpt ? t('devWorkspace.notes.open') : t('devWorkspace.notes.create') }}</span>
+        </button>
       </section>
+
+      <NotesDrawer
+        :title="project.name"
+        :kicker="projectTypeLabel"
+        :notes="project.notes || ''"
+        :doc-id="`project-notes-${project.id}`"
+        :persist="persistNotes"
+        v-model="isNotesDrawerOpen"
+      />
 
       <section class="project-detail-section">
         <header class="project-detail-section__head">
@@ -85,12 +97,15 @@
 </template>
 
 <script setup lang="ts">
-import { Archive, Pencil, Trash2 } from 'lucide-vue-next'
+import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { Archive, FileText, Pencil, Trash2 } from 'lucide-vue-next'
 import AppEmptyState from '@/components/ui/empty/AppEmptyState.vue'
 import type { ConfigType, Project } from '@/stores/devWorkspace'
 import { useDevWorkspaceStore } from '@/stores/devWorkspace'
 import { useSyncStore } from '@/stores/sync'
-import NotesEditor from '@/components/features/dev-workspace/NotesEditor.vue'
+import { getNotesExcerpt } from '@/components/features/dev-workspace/search'
+import NotesDrawer from '@/components/features/dev-workspace/NotesDrawer.vue'
 
 type ModuleStat = {
   type: ConfigType
@@ -130,6 +145,10 @@ const props = defineProps<{
   }
 }>()
 
+const { t } = useI18n()
+const projectExcerpt = computed(() => getNotesExcerpt(props.project?.notes, 120))
+const isNotesDrawerOpen = ref(false)
+
 const devWorkspaceStore = useDevWorkspaceStore()
 const syncStore = useSyncStore()
 
@@ -149,6 +168,43 @@ defineEmits<{
 </script>
 
 <style scoped>
+.project-notes-summary {
+  margin: 0;
+  color: var(--app-text-secondary);
+  font-size: var(--app-font-sm);
+  line-height: 1.55;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.project-notes-summary.is-empty {
+  color: var(--app-text-muted);
+}
+
+.project-notes-open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-15);
+  align-self: start;
+  min-height: 30px;
+  padding: 0 var(--app-space-3);
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface);
+  color: var(--app-text-secondary);
+  font-size: var(--app-font-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.project-notes-open:hover {
+  border-color: var(--app-border);
+  background: var(--app-surface-hover);
+  color: var(--app-text-primary);
+}
+
 .project-detail-panel {
   position: sticky;
   top: 14px;

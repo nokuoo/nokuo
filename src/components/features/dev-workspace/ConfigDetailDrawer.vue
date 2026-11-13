@@ -92,13 +92,15 @@
           </section>
 
           <section class="detail-section">
-            <NotesEditor
-              v-if="item"
-              :key="item.id"
-              :model-value="notesValue"
-              :doc-id="`config-notes-${item.id}`"
-              :persist="persistNotes"
-            />
+            <div class="section-title">
+              <span class="section-title-text">{{ t('devWorkspace.notes.title') }}</span>
+            </div>
+            <p v-if="notesExcerpt" class="notes-summary">{{ notesExcerpt }}</p>
+            <p v-else class="notes-summary is-empty">{{ t('devWorkspace.notes.empty') }}</p>
+            <button class="notes-open-btn" type="button" @click="isNotesDrawerOpen = true">
+              <FileText :size="14" />
+              <span>{{ notesExcerpt ? t('devWorkspace.notes.open') : t('devWorkspace.notes.create') }}</span>
+            </button>
           </section>
 
           <section v-if="lifecycleEvents.length > 0" class="detail-section">
@@ -159,6 +161,16 @@
           </div>
         </footer>
       </aside>
+
+      <NotesDrawer
+        v-if="item"
+        v-model="isNotesDrawerOpen"
+        :title="item.name"
+        :kicker="typeLabel"
+        :notes="notesValue"
+        :doc-id="`config-notes-${item.id}`"
+        :persist="persistNotes"
+      />
     </div>
   </Teleport>
 </template>
@@ -166,7 +178,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronDown, Copy, Eye, EyeOff, Globe, Pencil, X } from 'lucide-vue-next'
+import { ChevronDown, Copy, Eye, EyeOff, FileText, Globe, Pencil, X } from 'lucide-vue-next'
 import type { ConfigItem } from '@/stores/devWorkspace'
 import { useDevWorkspaceStore } from '@/stores/devWorkspace'
 import { useSyncStore } from '@/stores/sync'
@@ -178,7 +190,8 @@ import { getConfigTemplate } from './templates'
 import { getConfigTypeLabel, readItemValue } from './devWorkspaceSchema'
 import { getProviderOption } from './platformConfig'
 import { getExportFormats } from './config-export-formatters'
-import NotesEditor from './NotesEditor.vue'
+import NotesDrawer from './NotesDrawer.vue'
+import { getNotesExcerpt } from './search'
 
 interface DetailField {
   key: string
@@ -240,6 +253,8 @@ const managementEntries = computed(() => {
 })
 
 const notesValue = computed(() => props.item?.notes || '')
+const notesExcerpt = computed(() => getNotesExcerpt(props.item?.notes, 140))
+const isNotesDrawerOpen = ref(false)
 
 async function persistNotes(value: string) {
   if (!props.item) return
@@ -399,6 +414,7 @@ async function openLink(url: string) {
 
 function close() {
   document.removeEventListener('click', handleClickOutside)
+  isNotesDrawerOpen.value = false
   emit('update:modelValue', false)
 }
 
@@ -698,6 +714,46 @@ onUnmounted(() => {
   color: var(--app-text-primary);
   font-size: var(--app-font-sm);
   font-weight: 600;
+}
+
+/* ===== Notes ===== */
+.notes-summary {
+  margin: 0;
+  color: var(--app-text-secondary);
+  font-size: var(--app-font-sm);
+  line-height: 1.55;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.notes-summary.is-empty {
+  color: var(--app-text-muted);
+}
+
+.notes-open-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--app-space-15);
+  align-self: start;
+  min-height: 30px;
+  padding: 0 var(--app-space-3);
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface);
+  color: var(--app-text-secondary);
+  font-size: var(--app-font-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background-color 0.15s;
+}
+
+.notes-open-btn:hover {
+  border-color: color-mix(in srgb, var(--app-accent) 24%, var(--app-border-soft));
+  color: var(--app-accent);
+  background: color-mix(in srgb, var(--app-accent-soft) 60%, var(--app-surface));
 }
 
 /* ===== Timeline ===== */

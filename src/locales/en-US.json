@@ -839,7 +839,11 @@
       "placeholder": "Record purpose, caveats, runbook steps…",
       "saving": "Saving…",
       "saved": "Saved",
-      "saveFailed": "Save failed"
+      "saveFailed": "Save failed",
+      "close": "Close",
+      "empty": "No notes yet",
+      "open": "Open notes",
+      "create": "Add notes"
     },
     "configDetail": {
       "fields": "Full fields",
@@ -1086,8 +1090,6 @@
       "projectNamePlaceholder": "Enter project name",
       "affiliation": "Affiliation (optional)",
       "affiliationPlaceholder": "Enter a company, team, or partner name",
-      "description": "Summary",
-      "descriptionPlaceholder": "Enter a project summary (optional)",
       "cancel": "Cancel",
       "creating": "Creating...",
       "create": "Create",

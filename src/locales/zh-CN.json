@@ -841,7 +841,11 @@
       "placeholder": "记录这个条目的用途、注意事项、操作步骤…",
       "saving": "保存中…",
       "saved": "已保存",
-      "saveFailed": "保存失败"
+      "saveFailed": "保存失败",
+      "close": "关闭",
+      "empty": "还没有说明",
+      "open": "查看说明",
+      "create": "添加说明"
     },
     "configDetail": {
       "fields": "完整字段",
@@ -1088,8 +1092,6 @@
       "projectNamePlaceholder": "请输入项目名称",
       "affiliation": "归属（可选）",
       "affiliationPlaceholder": "输入公司、团队或合作方名称",
-      "description": "简介",
-      "descriptionPlaceholder": "输入项目简介（可选）",
       "cancel": "取消",
       "creating": "创建中...",
       "create": "创建",

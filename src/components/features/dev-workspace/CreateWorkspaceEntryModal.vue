@@ -13,14 +13,6 @@
       <FormField :label="t('devWorkspace.createWorkspaceEntry.affiliation')" orientation="vertical">
         <Input v-model="affiliation" :placeholder="t('devWorkspace.createWorkspaceEntry.affiliationPlaceholder')" />
       </FormField>
-      <FormField :label="t('devWorkspace.createWorkspaceEntry.description')" orientation="vertical">
-        <Input
-          v-model="description"
-          type="textarea"
-          :rows="3"
-          :placeholder="t('devWorkspace.createWorkspaceEntry.descriptionPlaceholder')"
-        />
-      </FormField>
     </div>
 
     <template #footer>
@@ -52,18 +44,16 @@ const props = defineProps<{
   mode: 'project' | 'rename-project'
   initialAffiliation?: string
   initialName?: string
-  initialDescription?: string
 }>()
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
-  (e: 'create-project', payload: { name: string; affiliation: string; description?: string }): void
-  (e: 'rename-project', payload: { name: string; affiliation: string; description?: string }): void
+  (e: 'create-project', payload: { name: string; affiliation: string }): void
+  (e: 'rename-project', payload: { name: string; affiliation: string }): void
 }>()
 
 const projectName = ref('')
 const affiliation = ref('')
-const description = ref('')
 const { t } = useI18n()
 
 const dialogVisible = computed({
@@ -82,7 +72,7 @@ const submitLabel = computed(() => {
 const canSubmit = computed(() => !!projectName.value.trim())
 
 watch(
-  () => [props.modelValue, props.mode, props.initialAffiliation, props.initialDescription] as const,
+  () => [props.modelValue, props.mode, props.initialAffiliation] as const,
   ([visible]) => {
     if (!visible) {
       return
@@ -90,7 +80,6 @@ watch(
 
     projectName.value = props.initialName || ''
     affiliation.value = props.initialAffiliation || ''
-    description.value = props.initialDescription || ''
   },
   { immediate: true }
 )
@@ -99,14 +88,14 @@ function handleSubmit() {
   if (props.mode === 'project') {
     const name = projectName.value.trim()
     if (!name) return
-    emit('create-project', { name, affiliation: affiliation.value.trim(), description: description.value.trim() })
+    emit('create-project', { name, affiliation: affiliation.value.trim() })
     dialogVisible.value = false
     return
   }
 
   const name = projectName.value.trim()
   if (!name) return
-  emit('rename-project', { name, affiliation: affiliation.value.trim(), description: description.value.trim() })
+  emit('rename-project', { name, affiliation: affiliation.value.trim() })
   dialogVisible.value = false
 }
 </script>

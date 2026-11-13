@@ -71,7 +71,13 @@ export function createDevWorkspacePreviewState(): { meta: MetaData; workspaceDat
     affiliation: '',
     projectType: 'internal' as const,
     tags: [tr('预览', 'Preview')],
-    description: tr('仅存在于浏览器内存中的开发验收数据', 'Development preview data stored only in browser memory'),
+    notes: JSON.stringify({
+      type: 'doc',
+      content: [{
+        type: 'paragraph',
+        content: [{ type: 'text', text: tr('仅存在于浏览器内存中的开发验收数据', 'Development preview data stored only in browser memory') }],
+      }],
+    }),
     archived: false,
     createdAt: now - 60 * day,
     updatedAt: now,
