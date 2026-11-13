@@ -137,6 +137,22 @@ describe('ConfigCard', () => {
     expect(wrapper.text()).not.toContain('secret-v3')
   })
 
+  it('shows and copies the useful mini-program fields while masking the secret', () => {
+    const item = normalizeConfigItem({
+      id: 'mini-1', type: 'platform', templateId: 'social-platform', name: 'Mini program',
+      fields: { platformType: 'social', provider: 'wechat-miniprogram', metadata: { appId: 'wx-test', appSecret: 'secret-test' } },
+      workspaceId: 'personal', projectId: null, createdAt: 1, updatedAt: 1,
+    })!
+    const wrapper = mount(ConfigCard, { global: { plugins: [i18n] }, props: { item } })
+    expect(wrapper.text()).toContain('微信小程序')
+    expect(wrapper.text()).toContain('wx-test')
+    expect(wrapper.text()).not.toContain('secret-test')
+    expect(wrapper.find('button[title="复制 AppSecret"]').exists()).toBe(true)
+
+    const list = mount(ConfigCard, { global: { plugins: [i18n] }, props: { item, layout: 'list' } })
+    expect(list.find('button[title="复制 AppSecret"]').exists()).toBe(true)
+  })
+
   it('shows at most three summary rows and keeps overflow details out of the card', () => {
     const item = normalizeConfigItem({
       id: 'database-1',

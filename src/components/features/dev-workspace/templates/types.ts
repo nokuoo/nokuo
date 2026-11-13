@@ -50,8 +50,13 @@ export interface TemplateFieldDefinition {
   secret?: boolean
   placeholder?: string
   aliases?: string[]
+  accept?: string
   options?: Array<{ label: string; value: string | number }>
   visibleWhen?: VisibleWhenCondition
+}
+
+export function isSensitiveTemplateField(field?: { secret?: boolean; type?: string }) {
+  return Boolean(field?.secret || field?.type === 'password')
 }
 
 function checkCondition(condition: VisibleWhenCondition, values: Record<string, unknown>): boolean {
@@ -72,7 +77,7 @@ function checkCondition(condition: VisibleWhenCondition, values: Record<string, 
   return result
 }
 
-export function isTemplateFieldVisible(field: TemplateFieldDefinition, values: Record<string, unknown>) {
+export function isTemplateFieldVisible(field: Pick<TemplateFieldDefinition, 'visibleWhen'>, values: Record<string, unknown>) {
   const condition = field.visibleWhen
   if (!condition) return true
   return checkCondition(condition, values)
@@ -135,18 +140,34 @@ export function isAuthType(value: unknown): value is AuthType {
 
 export interface TemplateOfficialTemplateDefinition {
   fileSlug?: string
+  legacySheetNames?: string[]
   sampleRows: Array<Record<string, string | number>>
+}
+
+export type ProviderFieldDefinition = Omit<TemplateFieldDefinition, 'type'> & {
+  type?: TemplateFieldType
+  placeholder: string
+  recommended?: boolean
+  group?: string
+  accept?: string
+  defaultValue?: string | number
 }
 
 export interface ProviderPreset {
   value: string
   label: string
-  fields: Array<{
-    key: string
-    label: string
-    placeholder: string
-    type?: 'text' | 'password'
-  }>
+  summaryKeys?: string[]
+  fields: ProviderFieldDefinition[]
+}
+
+export function getMissingRecommendedProviderFields(provider: Pick<ProviderPreset, 'fields'> | undefined, metadata: Record<string, unknown> = {}) {
+  const fields = provider?.fields || []
+  const values = {
+    ...Object.fromEntries(fields.filter((field) => field.defaultValue !== undefined).map((field) => [field.key, field.defaultValue])),
+    ...metadata,
+  }
+  return fields.filter((field) => field.recommended && isTemplateFieldVisible(field, values)
+    && (values[field.key] == null || String(values[field.key]).trim() === ''))
 }
 
 export interface ConfigTemplateDefinition {

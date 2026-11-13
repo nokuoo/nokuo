@@ -1,17 +1,10 @@
 import { t } from '@/i18n'
 import { getConfigTemplate } from './registry'
 import { isTemplateFieldVisible } from './types'
+import { readDraftValue } from '../normalization'
 
 function toText(value: unknown) {
   return String(value ?? '').trim()
-}
-
-function readDraftValue(draft: Record<string, any>, key: string): unknown {
-  const fields = draft.fields
-  if (fields && typeof fields === 'object' && Object.prototype.hasOwnProperty.call(fields, key)) {
-    return (fields as Record<string, unknown>)[key]
-  }
-  return draft[key]
 }
 
 export function validateTemplateDraft(draft: Record<string, any>): string | null {
@@ -30,7 +23,7 @@ export function validateTemplateDraft(draft: Record<string, any>): string | null
   if (!template) return null
 
   for (const field of template.fields) {
-    if (!isTemplateFieldVisible(field, draft)) continue
+    if (!isTemplateFieldVisible(field, { ...draft.fields, ...draft })) continue
     if (!field.required) continue
     const value = readDraftValue(draft, field.key)
     if (value === null || value === undefined || toText(value) === '') {

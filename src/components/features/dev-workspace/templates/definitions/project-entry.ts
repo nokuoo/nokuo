@@ -52,7 +52,7 @@ export function getProjectEntryTemplates(): TemplateDef[] {
     exportProfile: 'tls-certificate',
     officialTemplate: { sampleRows: [{ name: 'example.com certificate', content: '-----BEGIN CERTIFICATE-----', secret: '-----BEGIN PRIVATE KEY-----', expiresAt: '2027-01-01', environment: 'production', status: 'active', tags: 'tls,certificate' }] },
     defaultValues: { accessType: 'custom' },
-    fields: [getCommonNameField(), { key: 'content', label: tr('证书内容', 'Certificate content'), type: 'textarea', secret: true }, { key: 'secret', label: tr('私钥', 'Private key'), type: 'textarea', secret: true }, getNoteField()],
+    fields: [getCommonNameField(), { key: 'content', label: tr('证书内容', 'Certificate content'), type: 'textarea', secret: true, accept: '.pem,.crt,.txt' }, { key: 'secret', label: tr('私钥', 'Private key'), type: 'textarea', secret: true, accept: '.pem,.key,.txt' }, getNoteField()],
   },
   ]
 }

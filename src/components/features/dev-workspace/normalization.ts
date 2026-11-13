@@ -23,13 +23,14 @@ const normalizeStringArray = (value: unknown) => {
   return Array.from(new Set(value.map((item) => toText(item)).filter(Boolean)))
 }
 
-/** 从表单草稿读取字段值：优先 fields，其次读取当前表单顶层字段。 */
-function readDraftValue(draft: Record<string, any>, key: string): unknown {
+/** 表单和导入草稿的顶层值是当前编辑值，fields 用于兼容旧数据和保留未编辑字段。 */
+export function readDraftValue(draft: Record<string, any>, key: string): unknown {
+  if (Object.prototype.hasOwnProperty.call(draft, key)) return draft[key]
   const fields = draft.fields
   if (fields && typeof fields === 'object' && Object.prototype.hasOwnProperty.call(fields, key)) {
     return (fields as Record<string, unknown>)[key]
   }
-  return draft[key]
+  return undefined
 }
 
 function normalizeConfigFieldValue(value: unknown): ConfigFieldValue | undefined {
@@ -57,16 +58,25 @@ function normalizeConfigFieldValue(value: unknown): ConfigFieldValue | undefined
  * 遍历 template.fields，从 draft（兼容顶层属性和 draft.fields）提取每个字段的值，
  * 归一化后写入返回的 fields 字典。platform 的 metadata 子字段单独合并到 fields.metadata。
  */
-function buildFieldsFromTemplate(draft: Record<string, any>, templateId: string | undefined): Record<string, ConfigFieldValue> {
+function buildFieldsFromTemplate(draft: Record<string, any>, templateId: string | undefined, preferSavedFields = false): Record<string, ConfigFieldValue> {
   const template = getConfigTemplate(templateId)
   const fields: Record<string, ConfigFieldValue> = {}
+  const readValue = (key: string) => {
+    if (preferSavedFields && draft.fields && Object.prototype.hasOwnProperty.call(draft.fields, key)) {
+      return draft.fields[key]
+    }
+    return readDraftValue(draft, key)
+  }
 
   if (!template) {
     // 无模板时，把 draft 里所有非元信息字段透传到 fields（保留历史 fields + 顶层属性）
     const metaKeys = new Set(baseFieldKeys)
     const source = {
-      ...((draft.fields && typeof draft.fields === 'object') ? draft.fields : {}),
       ...Object.fromEntries(Object.entries(draft).filter(([key]) => !metaKeys.has(key))),
+      ...((draft.fields && typeof draft.fields === 'object' && preferSavedFields) ? draft.fields : {}),
+      ...((draft.fields && typeof draft.fields === 'object' && !preferSavedFields)
+        ? Object.fromEntries(Object.entries(draft.fields).filter(([key]) => !Object.prototype.hasOwnProperty.call(draft, key)))
+        : {}),
     }
     for (const [key, value] of Object.entries(source)) {
       const normalized = normalizeConfigFieldValue(value)
@@ -78,17 +88,17 @@ function buildFieldsFromTemplate(draft: Record<string, any>, templateId: string 
   // 按模板字段定义提取（保证字段集稳定、类型归一）
   for (const field of template.fields) {
     if (field.key === 'name') continue
-    const raw = readDraftValue(draft, field.key)
+    const raw = readValue(field.key)
     const normalized = normalizeConfigFieldValue(raw)
     if (normalized !== undefined) fields[field.key] = normalized
   }
 
   // platform 的 provider metadata 字段
   if (template.formType === 'platform') {
-    const platformType = toText(readDraftValue(draft, 'platformType') || fields.platformType)
-    const providerValue = toText(readDraftValue(draft, 'provider') || fields.provider)
+    const platformType = toText(readValue('platformType') || fields.platformType)
+    const providerValue = toText(readValue('provider') || fields.provider)
     const provider = platformType ? getProviderOption(platformType, providerValue) : undefined
-    const existingMetadata = (readDraftValue(draft, 'metadata') || {}) as Record<string, unknown>
+    const existingMetadata = (readValue('metadata') || {}) as Record<string, unknown>
     const metadata: Record<string, ConfigFieldValue> = {}
 
     for (const [key, value] of Object.entries(existingMetadata)) {
@@ -97,7 +107,10 @@ function buildFieldsFromTemplate(draft: Record<string, any>, templateId: string 
     }
 
     for (const providerField of provider?.fields || []) {
-      const raw = readDraftValue(draft, providerField.key)
+      // 已有 metadata 是表单编辑后的当前值；扁平字段仅用于兼容旧格式。
+      const raw = Object.prototype.hasOwnProperty.call(existingMetadata, providerField.key)
+        ? existingMetadata[providerField.key]
+        : readValue(providerField.key)
       const normalized = normalizeConfigFieldValue(raw)
       if (normalized !== undefined) metadata[providerField.key] = normalized
     }
@@ -114,7 +127,8 @@ function buildFieldsFromTemplate(draft: Record<string, any>, templateId: string 
     ? { ...draft.fields }
     : {}
   for (const [key, value] of Object.entries(draft)) {
-    if (!baseFieldKeys.has(key) && !declaredKeys.has(key)) {
+    if (!baseFieldKeys.has(key) && !declaredKeys.has(key)
+      && (!preferSavedFields || !Object.prototype.hasOwnProperty.call(extraSource, key))) {
       extraSource[key] = value
     }
   }
@@ -213,7 +227,7 @@ function normalizeBaseFields<T extends Record<string, any>>(draft: T, type: Conf
   }
 }
 
-export function buildConfigPayload(draft: Record<string, any>): ConfigDraftPayload | undefined {
+export function buildConfigPayload(draft: Record<string, any>, options: { preferSavedFields?: boolean } = {}): ConfigDraftPayload | undefined {
   const type = toText(draft.type) as ConfigType | ''
   if (!type) return undefined
 
@@ -236,7 +250,7 @@ export function buildConfigPayload(draft: Record<string, any>): ConfigDraftPaylo
   void _projectId
   void _lastAccessedAt
   void _notes
-  const fields = buildFieldsFromTemplate(rest, rest.templateId)
+  const fields = buildFieldsFromTemplate(rest, rest.templateId, options.preferSavedFields)
 
   return {
     ...rest,
@@ -250,7 +264,8 @@ export function normalizeConfigItem(raw: unknown, fallbackId?: string): ConfigIt
   const type = toText(draft.type) as ConfigType | ''
   if (!type) return null
 
-  const payload = buildConfigPayload({ ...draft, type })
+  // 持久化记录以 fields 为准，避免历史顶层冗余字段覆盖已保存的数据。
+  const payload = buildConfigPayload({ ...draft, type }, { preferSavedFields: true })
   if (!payload) return null
 
   const id = toText(draft.id) || fallbackId || crypto.randomUUID()

@@ -63,7 +63,15 @@ export function buildUpdatePayload(
       ? draft.fields[field]
       : (draft as unknown as Record<string, unknown>)[field]
     if (value !== undefined) {
-      nextFields[field] = value as ConfigFieldValue
+      const previous = nextFields[field]
+      // 同一服务商的部分导入仅更新提供的键，保留其他已保存凭据。
+      if (field === 'metadata' && previous && value && typeof previous === 'object' && typeof value === 'object'
+        && !Array.isArray(previous) && !Array.isArray(value)
+        && existingItem.fields.provider === draft.fields.provider) {
+        nextFields[field] = { ...previous, ...value }
+      } else {
+        nextFields[field] = value as ConfigFieldValue
+      }
       fieldsChanged = true
     }
   }

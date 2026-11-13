@@ -26,11 +26,11 @@ describe('platform config i18n', () => {
     setAppLocale('zh-CN')
     expect(getProviderDisplayLabel('social', 'wechat-official')).toBe('微信公众号')
     expect(getProviderOption('social', 'wechat-official')?.fields[2].label).toBe('Token（消息校验）')
-    expect(getSensitiveMetadataKeys('social', 'wechat-official')).toEqual(['appSecret'])
+    expect(getSensitiveMetadataKeys('social', 'wechat-official')).toEqual(['appSecret', 'token', 'encodingAesKey'])
 
     setAppLocale('en-US')
     expect(getProviderDisplayLabel('social', 'wechat-official')).toBe('WeChat Official Account')
     expect(getProviderOption('social', 'wechat-official')?.fields[2].label).toBe('Token (message verification)')
-    expect(getSensitiveMetadataKeys('social', 'wechat-official')).toEqual(['appSecret'])
+    expect(getSensitiveMetadataKeys('social', 'wechat-official')).toEqual(['appSecret', 'token', 'encodingAesKey'])
   })
 })

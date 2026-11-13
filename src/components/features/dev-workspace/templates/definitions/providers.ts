@@ -36,7 +36,7 @@ export function getCloudProviders(): ProviderPreset[] {
       label: tr('Google Cloud', 'Google Cloud'),
       fields: [
         { key: 'projectId', label: tr('项目 ID', 'Project ID'), placeholder: 'my-project' },
-        { key: 'serviceAccountJson', label: tr('服务账号 JSON', 'Service Account JSON'), placeholder: tr('粘贴 JSON 内容', 'Paste JSON content') },
+        { key: 'serviceAccountJson', label: tr('服务账号 JSON', 'Service Account JSON'), placeholder: tr('粘贴 JSON 内容', 'Paste JSON content'), type: 'textarea', secret: true, accept: '.json,.txt' },
       ],
     },
     {
@@ -64,23 +64,32 @@ export function getPaymentProviders(): ProviderPreset[] {
     {
       value: 'wechat-pay',
       label: tr('微信支付', 'WeChat Pay'),
+      summaryKeys: ['metadata.mchId', 'metadata.appId', 'metadata.apiv3Key', 'credential'],
       fields: [
-        { key: 'mchId', label: tr('商户号', 'Merchant ID'), placeholder: tr('19 位数字', '19 digits') },
-        { key: 'appId', label: 'App ID', placeholder: 'wx...' },
-        { key: 'serialNo', label: tr('证书序列号', 'Certificate serial number'), placeholder: tr('CA 证书序列号', 'CA certificate serial number') },
-        { key: 'privateKey', label: tr('商户私钥', 'Merchant private key'), placeholder: '-----BEGIN PRIVATE KEY-----', type: 'password' },
-        { key: 'apiv3Key', label: tr('APIv3 密钥', 'APIv3 key'), placeholder: '••••••••', type: 'password' },
-        { key: 'notifyUrl', label: tr('回调地址', 'Callback URL'), placeholder: 'https://your-domain.com/notify' },
+        { key: 'mchId', label: tr('商户号', 'Merchant ID'), placeholder: tr('微信支付商户号', 'WeChat Pay merchant ID'), recommended: true, group: tr('商户与应用', 'Merchant and app') },
+        { key: 'appId', label: 'AppID', placeholder: 'wx...', recommended: true, group: tr('商户与应用', 'Merchant and app') },
+        { key: 'serialNo', label: tr('商户 API 证书序列号', 'Merchant API certificate serial number'), placeholder: tr('商户 API 证书序列号', 'Merchant API certificate serial number'), recommended: true, group: tr('请求签名', 'Request signing') },
+        { key: 'privateKey', label: tr('商户 API 私钥', 'Merchant API private key'), placeholder: '-----BEGIN PRIVATE KEY-----', type: 'textarea', secret: true, recommended: true, accept: '.pem,.key,.txt', group: tr('请求签名', 'Request signing') },
+        { key: 'wechatpayPublicKeyId', label: tr('微信支付公钥 ID', 'WeChat Pay public key ID'), placeholder: 'PUB_KEY_ID_...', group: tr('平台验签', 'Platform verification') },
+        { key: 'wechatpayPublicKey', label: tr('微信支付公钥', 'WeChat Pay public key'), placeholder: '-----BEGIN PUBLIC KEY-----', type: 'textarea', accept: '.pem,.crt,.txt', group: tr('平台验签', 'Platform verification') },
+        { key: 'platformCertificate', label: tr('微信支付平台证书', 'WeChat Pay platform certificate'), placeholder: '-----BEGIN CERTIFICATE-----', type: 'textarea', accept: '.pem,.crt,.txt', group: tr('平台验签', 'Platform verification') },
+        { key: 'apiv3Key', label: tr('APIv3 密钥', 'APIv3 key'), placeholder: tr('32 位字母和数字', '32 letters and digits'), type: 'password', recommended: true, group: tr('回调与解密', 'Callback and decryption') },
+        { key: 'notifyUrl', label: tr('回调地址', 'Callback URL'), placeholder: 'https://example.com/notify', type: 'url', group: tr('回调与解密', 'Callback and decryption') },
       ],
     },
     {
       value: 'alipay',
       label: tr('支付宝', 'Alipay'),
+      summaryKeys: ['metadata.appId', 'metadata.keyMode', 'credential'],
       fields: [
-        { key: 'appId', label: 'AppID', placeholder: '2021...' },
-        { key: 'privateKey', label: tr('应用私钥', 'App private key'), placeholder: '-----BEGIN RSA PRIVATE KEY-----', type: 'password' },
-        { key: 'alipayPublicKey', label: tr('支付宝公钥', 'Alipay public key'), placeholder: '-----BEGIN PUBLIC KEY-----', type: 'password' },
-        { key: 'notifyUrl', label: tr('异步回调地址', 'Async callback URL'), placeholder: 'https://your-domain.com/notify' },
+        { key: 'appId', label: 'AppID', placeholder: '2021...', recommended: true, group: tr('应用信息', 'Application') },
+        { key: 'privateKey', label: tr('应用私钥', 'App private key'), placeholder: '-----BEGIN PRIVATE KEY-----', type: 'textarea', secret: true, recommended: true, accept: '.pem,.key,.txt', group: tr('应用签名', 'Application signing') },
+        { key: 'keyMode', label: tr('验签方式', 'Verification mode'), placeholder: tr('选择验签方式', 'Choose verification mode'), type: 'select', defaultValue: 'public-key', options: [{ label: tr('普通公钥', 'Public key'), value: 'public-key' }, { label: tr('公钥证书', 'Certificates'), value: 'certificate' }], group: tr('支付宝验签', 'Alipay verification') },
+        { key: 'alipayPublicKey', label: tr('支付宝公钥', 'Alipay public key'), placeholder: '-----BEGIN PUBLIC KEY-----', type: 'textarea', recommended: true, accept: '.pem,.key,.txt', visibleWhen: { field: 'keyMode', notEquals: 'certificate' }, group: tr('支付宝验签', 'Alipay verification') },
+        { key: 'appPublicCert', label: tr('应用公钥证书', 'Application public certificate'), placeholder: '-----BEGIN CERTIFICATE-----', type: 'textarea', recommended: true, accept: '.crt,.pem,.txt', visibleWhen: { field: 'keyMode', equals: 'certificate' }, group: tr('支付宝验签', 'Alipay verification') },
+        { key: 'alipayPublicCert', label: tr('支付宝公钥证书', 'Alipay public certificate'), placeholder: '-----BEGIN CERTIFICATE-----', type: 'textarea', recommended: true, accept: '.crt,.pem,.txt', visibleWhen: { field: 'keyMode', equals: 'certificate' }, group: tr('支付宝验签', 'Alipay verification') },
+        { key: 'alipayRootCert', label: tr('支付宝根证书', 'Alipay root certificate'), placeholder: '-----BEGIN CERTIFICATE-----', type: 'textarea', recommended: true, accept: '.crt,.pem,.txt', visibleWhen: { field: 'keyMode', equals: 'certificate' }, group: tr('支付宝验签', 'Alipay verification') },
+        { key: 'notifyUrl', label: tr('异步回调地址', 'Async callback URL'), placeholder: 'https://example.com/notify', type: 'url', group: tr('回调配置', 'Callback') },
       ],
     },
     {
@@ -164,16 +173,17 @@ export function getSocialProviders(): ProviderPreset[] {
       fields: [
         { key: 'appId', label: 'AppID', placeholder: 'wx...' },
         { key: 'appSecret', label: 'AppSecret', placeholder: '••••••••', type: 'password' },
-        { key: 'token', label: tr('Token（消息校验）', 'Token (message verification)'), placeholder: tr('自定义 Token', 'Custom token') },
-        { key: 'encodingAesKey', label: 'EncodingAESKey', placeholder: '43 characters' },
+        { key: 'token', label: tr('Token（消息校验）', 'Token (message verification)'), placeholder: tr('自定义 Token', 'Custom token'), type: 'password' },
+        { key: 'encodingAesKey', label: 'EncodingAESKey', placeholder: '43 characters', type: 'password' },
       ],
     },
     {
       value: 'wechat-miniprogram',
       label: tr('微信小程序', 'WeChat Mini Program'),
+      summaryKeys: ['metadata.appId', 'metadata.appSecret', 'credential'],
       fields: [
-        { key: 'appId', label: 'AppID', placeholder: 'wx...' },
-        { key: 'appSecret', label: 'AppSecret', placeholder: '••••••••', type: 'password' },
+        { key: 'appId', label: 'AppID', placeholder: 'wx...', recommended: true },
+        { key: 'appSecret', label: 'AppSecret', placeholder: '••••••••', type: 'password', recommended: true },
       ],
     },
     {
@@ -252,5 +262,71 @@ export function getMonitoringProviders(): ProviderPreset[] {
         { key: 'projectToken', label: tr('项目令牌', 'Project Token'), placeholder: '••••••••', type: 'password' },
       ],
     },
+    {
+      value: 'umeng', label: tr('友盟', 'Umeng'),
+      fields: [{ key: 'appKey', label: 'AppKey', placeholder: '5...' }],
+    },
+  ]
+}
+
+export function getMapProviders(): ProviderPreset[] {
+  return [
+    { value: 'amap', label: tr('高德地图', 'Amap'), fields: [
+      { key: 'webKey', label: tr('Web 服务 Key', 'Web service key'), placeholder: '••••••••', type: 'password' },
+      { key: 'secretKey', label: tr('安全密钥', 'Secret key'), placeholder: '••••••••', type: 'password' },
+    ] },
+    { value: 'baidu-map', label: tr('百度地图', 'Baidu Maps'), fields: [
+      { key: 'ak', label: 'AK', placeholder: '••••••••', type: 'password' },
+      { key: 'sk', label: 'SK', placeholder: '••••••••', type: 'password' },
+    ] },
+    { value: 'tencent-map', label: tr('腾讯地图', 'Tencent Maps'), fields: [
+      { key: 'key', label: 'Key', placeholder: '••••••••', type: 'password' },
+    ] },
+    { value: 'google-map', label: 'Google Maps', fields: [
+      { key: 'apiKey', label: 'API Key', placeholder: '••••••••', type: 'password' },
+    ] },
+  ]
+}
+
+export function getPushProviders(): ProviderPreset[] {
+  return [
+    { value: 'jpush', label: tr('极光推送', 'JPush'), fields: [
+      { key: 'appKey', label: 'AppKey', placeholder: 'AppKey' },
+      { key: 'masterSecret', label: 'MasterSecret', placeholder: '••••••••', type: 'password' },
+    ] },
+    { value: 'getui', label: tr('个推', 'Getui'), fields: [
+      { key: 'appId', label: 'AppID', placeholder: 'AppID' },
+      { key: 'appKey', label: 'AppKey', placeholder: 'AppKey' },
+      { key: 'masterSecret', label: 'MasterSecret', placeholder: '••••••••', type: 'password' },
+    ] },
+    { value: 'apns', label: 'APNs (Apple)', fields: [
+      { key: 'keyId', label: 'Key ID', placeholder: 'ABCDEFGHIJ' },
+      { key: 'teamId', label: 'Team ID', placeholder: 'ABCDEFGHIJ' },
+      { key: 'bundleId', label: 'Bundle ID', placeholder: 'com.example.app' },
+      { key: 'privateKey', label: 'APNs Auth Key (.p8)', placeholder: '-----BEGIN PRIVATE KEY-----', type: 'textarea', secret: true, accept: '.p8,.pem,.key,.txt' },
+    ] },
+    { value: 'fcm', label: 'FCM (Firebase)', fields: [
+      { key: 'projectId', label: tr('Firebase 项目 ID', 'Firebase project ID'), placeholder: 'my-firebase-project' },
+      { key: 'serviceAccountJson', label: tr('服务账号 JSON', 'Service account JSON'), placeholder: '{ ... }', type: 'textarea', secret: true, accept: '.json,.txt' },
+      { key: 'senderId', label: 'Sender ID', placeholder: tr('数字项目 ID', 'Numeric project ID') },
+      { key: 'serverKey', label: tr('旧版 Server Key（仅兼容）', 'Legacy server key (compatibility only)'), placeholder: '••••••••', type: 'password' },
+    ] },
+  ]
+}
+
+export function getCaptchaProviders(): ProviderPreset[] {
+  return [
+    { value: 'geetest', label: tr('极验 (GeeTest)', 'GeeTest'), fields: [
+      { key: 'captchaId', label: 'Captcha ID', placeholder: 'Captcha ID' },
+      { key: 'captchaKey', label: 'Captcha Key', placeholder: '••••••••', type: 'password' },
+    ] },
+    { value: 'recaptcha', label: 'reCAPTCHA (Google)', fields: [
+      { key: 'siteKey', label: 'Site Key', placeholder: '6L...' },
+      { key: 'secretKey', label: 'Secret Key', placeholder: '••••••••', type: 'password' },
+    ] },
+    { value: 'hcaptcha', label: 'hCaptcha', fields: [
+      { key: 'siteKey', label: 'Site Key', placeholder: '10000000-...' },
+      { key: 'secretKey', label: 'Secret Key', placeholder: '••••••••', type: 'password' },
+    ] },
   ]
 }

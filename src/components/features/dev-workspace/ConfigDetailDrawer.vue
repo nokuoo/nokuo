@@ -17,15 +17,24 @@
         </header>
 
         <div class="drawer-body">
-          <section v-if="displayFields.length > 0" class="detail-section">
+          <p v-if="missingRecommendedFields.length" class="status-hint">
+            {{ t('devWorkspace.dynamicForm.recommendedMissing', { fields: missingRecommendedFields.map((field) => field.label).join('、') }) }}
+          </p>
+          <section v-for="group in displayFieldGroups" :key="group.name" class="detail-section">
             <div class="section-title">
-              <span class="section-title-text">{{ t('devWorkspace.configDetail.fields') }}</span>
+              <span class="section-title-text">{{ group.name }}</span>
             </div>
             <div class="field-grid">
-              <article v-for="field in displayFields" :key="field.key" class="field-card">
+              <article v-for="field in group.fields" :key="field.key" class="field-card">
                 <div class="field-card-head">
                   <span class="field-card-label">{{ field.label }}</span>
                   <div class="field-card-actions">
+                    <button v-if="field.rawValue" class="ghost-icon-btn" type="button"
+                      :title="t(isFieldVisible(field) ? 'devWorkspace.configDetail.hideField' : 'devWorkspace.configDetail.showField', { label: field.label })"
+                      :aria-label="t(isFieldVisible(field) ? 'devWorkspace.configDetail.hideField' : 'devWorkspace.configDetail.showField', { label: field.label })"
+                      @click="toggleFieldVisibility(field)">
+                      <component :is="isFieldVisible(field) ? EyeOff : Eye" :size="13" />
+                    </button>
                     <button v-if="field.openValue" class="ghost-icon-btn" type="button" :title="t('devWorkspace.configCard.tooltips.openField', { label: field.label })" @click="openLink(field.openValue)">
                       <Globe :size="13" />
                     </button>
@@ -63,6 +72,7 @@
             <div class="section-title">
               <span class="section-title-text">{{ t('devWorkspace.configDetail.management') }}</span>
             </div>
+            <p class="status-hint">{{ t('devWorkspace.configDetail.statusHint') }}</p>
             <div class="activity-grid">
               <div v-for="entry in managementEntries" :key="entry.key" class="metric">
                 <span class="metric-label">{{ entry.label }}</span>
@@ -187,7 +197,7 @@ import { clipboardService } from '@/services/clipboard-service'
 import { notificationService } from '@/services/notification-service'
 import { confirmDialogService } from '@/services/confirm-dialog-service'
 import { host } from '@/platform/host'
-import { getConfigTemplate } from './templates'
+import { getConfigTemplate, getMissingRecommendedProviderFields, isSensitiveTemplateField } from './templates'
 import { getConfigTypeLabel, readItemValue } from './devWorkspaceSchema'
 import { getProviderOption } from './platformConfig'
 import { getExportFormats } from './config-export-formatters'
@@ -197,6 +207,7 @@ import { getNotesExcerpt } from './search'
 interface DetailField {
   key: string
   label: string
+  group?: string
   value: string
   rawValue?: string
   copyValue?: string
@@ -219,6 +230,7 @@ const { t, locale } = useI18n()
 const devWorkspaceStore = useDevWorkspaceStore()
 const syncStore = useSyncStore()
 const plainVisible = ref(false)
+const visibleFieldKeys = ref(new Set<string>())
 const showCopyMenu = ref(false)
 const copyMenuRef = ref<HTMLElement | null>(null)
 
@@ -266,6 +278,15 @@ async function persistNotes(value: string) {
 const lifecycleEvents = computed(() => props.item?.lifecycleEvents || [])
 const lastUsedAt = computed(() => props.lastUsedAt || props.item?.lastAccessedAt)
 const firstOpenField = computed(() => displayFields.value.find((field) => !!field.openValue))
+const missingRecommendedFields = computed(() => {
+  if (!props.item) return []
+  const template = getConfigTemplate(props.item.templateId)
+  if (template?.formType !== 'platform') return []
+  const platformType = String(readItemValue(props.item, 'platformType') || template.defaultValues?.platformType || '')
+  const provider = getProviderOption(platformType, String(readItemValue(props.item, 'provider') || ''))
+  const metadata = (readItemValue(props.item, 'metadata') || {}) as Record<string, unknown>
+  return getMissingRecommendedProviderFields(provider, metadata)
+})
 
 const displayFields = computed<DetailField[]>(() => {
   if (!props.item) return []
@@ -274,24 +295,42 @@ const displayFields = computed<DetailField[]>(() => {
   const noteFields: DetailField[] = []
 
   if (template) {
+    const platformType = String(readItemValue(props.item, 'platformType') || template.defaultValues?.platformType || '')
+    const providerValue = String(readItemValue(props.item, 'provider') || '')
+    const provider = template.formType === 'platform' ? getProviderOption(platformType, providerValue) : undefined
     for (const field of template.fields) {
       if (field.key === 'name') continue
       const value = readItemValue(props.item, field.key)
-      const displayField = toDetailField(field.key, field.label, value, field.secret || field.type === 'password', field.type === 'url' || field.type === 'textarea')
+      const displayField = toDetailField(field.key, field.label, value, isSensitiveTemplateField(field), field.type === 'url' || field.type === 'textarea')
       if (!displayField) continue
+      if (field.key === 'provider' && provider) displayField.value = provider.label
+      else if (field.options && !isSensitiveTemplateField(field)) displayField.value = field.options.find((option) => String(option.value) === String(value))?.label || displayField.value
       if (field.key === 'note') noteFields.push(displayField)
       else fields.push(displayField)
     }
 
     if (template.formType === 'platform') {
-      const platformType = String(readItemValue(props.item, 'platformType') || '')
-      const providerValue = String(readItemValue(props.item, 'provider') || '')
-      const provider = getProviderOption(platformType, providerValue)
       const metadata = (readItemValue(props.item, 'metadata') || {}) as Record<string, unknown>
       for (const field of provider?.fields || []) {
-        const displayField = toDetailField(`metadata.${field.key}`, field.label, metadata[field.key], field.type === 'password', field.type === 'password')
+        const value = metadata[field.key] ?? field.defaultValue
+        const displayField = toDetailField(`metadata.${field.key}`, field.label, value, isSensitiveTemplateField(field), field.type === 'textarea')
+        if (displayField && field.options && !isSensitiveTemplateField(field)) displayField.value = field.options.find((option) => String(option.value) === String(value))?.label || displayField.value
+        if (displayField) displayField.group = field.group
         if (displayField) fields.push(displayField)
       }
+      const knownMetadata = new Set((provider?.fields || []).map((field) => field.key))
+      for (const [key, value] of Object.entries(metadata)) {
+        if (knownMetadata.has(key)) continue
+        const displayField = toDetailField(`metadata.${key}`, key, value, true, true)
+        if (displayField) fields.push(displayField)
+      }
+    }
+
+    const declared = new Set([...template.fields.map((field) => field.key), 'metadata', 'platformType', 'accessType', 'websiteType'])
+    for (const [key, value] of Object.entries(props.item.fields)) {
+      if (declared.has(key)) continue
+      const displayField = toDetailField(key, key, value, true, true)
+      if (displayField) fields.push(displayField)
     }
   } else {
     for (const [key, value] of Object.entries(props.item.fields)) {
@@ -303,11 +342,33 @@ const displayFields = computed<DetailField[]>(() => {
   return [...fields, ...noteFields]
 })
 
+const displayFieldGroups = computed(() => {
+  const groups: Array<{ name: string; fields: DetailField[] }> = []
+  for (const field of displayFields.value) {
+    const name = field.group || t('devWorkspace.configDetail.fields')
+    let group = groups.find((entry) => entry.name === name)
+    if (!group) {
+      group = { name, fields: [] }
+      groups.push(group)
+    }
+    group.fields.push(field)
+  }
+  return groups
+})
+
 const copyFormats = computed(() => props.item ? getExportFormats(props.item) : [])
 
 watch(() => props.item?.id, () => {
   plainVisible.value = false
+  visibleFieldKeys.value = new Set()
   showCopyMenu.value = false
+})
+
+watch(() => props.modelValue, (visible) => {
+  if (!visible) {
+    plainVisible.value = false
+    visibleFieldKeys.value = new Set()
+  }
 })
 
 function handleClickOutside(event: MouseEvent) {
@@ -326,6 +387,23 @@ watch(showCopyMenu, (visible) => {
 
 function togglePlainText() {
   plainVisible.value = !plainVisible.value
+  visibleFieldKeys.value = new Set()
+}
+
+function isFieldVisible(field: DetailField) {
+  return plainVisible.value || visibleFieldKeys.value.has(field.key)
+}
+
+function toggleFieldVisibility(field: DetailField) {
+  if (plainVisible.value) {
+    plainVisible.value = false
+    visibleFieldKeys.value = new Set(displayFields.value.filter((entry) => entry.rawValue && entry.key !== field.key).map((entry) => entry.key))
+    return
+  }
+  const next = new Set(visibleFieldKeys.value)
+  if (next.has(field.key)) next.delete(field.key)
+  else next.add(field.key)
+  visibleFieldKeys.value = next
 }
 
 async function openPrimaryLink() {
@@ -343,13 +421,13 @@ function toDetailField(key: string, label: string, value: unknown, secret = fals
     value: secret ? maskValue(raw) : raw,
     rawValue: secret ? raw : undefined,
     copyValue: raw,
-    openValue: /^https?:\/\//i.test(raw) ? raw : undefined,
+    openValue: !secret && /^https?:\/\//i.test(raw) ? raw : undefined,
     monospace: monospace || secret,
   }
 }
 
 function displayFieldValue(field: DetailField) {
-  if (plainVisible.value && field.rawValue) return field.rawValue
+  if (isFieldVisible(field) && field.rawValue) return field.rawValue
   return field.value
 }
 
@@ -425,6 +503,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="scss">
+.status-hint { margin: 0 0 8px; color: var(--app-text-muted); font-size: var(--app-font-xs); }
 .config-detail-layer {
   position: fixed;
   inset: 0;

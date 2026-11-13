@@ -1,9 +1,14 @@
 <template>
   <DialogRoot :open="modelValue" @update:open="emit('update:modelValue', $event)">
     <DialogPortal>
-      <DialogOverlay class="app-dialog-overlay" :style="{ '--app-dialog-z-index': zIndex }" />
+      <DialogOverlay
+        class="app-dialog-overlay"
+        :class="{ 'is-drawer': placement === 'right' }"
+        :style="{ '--app-dialog-z-index': zIndex }"
+      />
       <DialogContent
         class="app-dialog-content"
+        :class="{ 'is-drawer': placement === 'right' }"
         :style="{ width, '--app-dialog-z-index': zIndex }"
         @interact-outside="handleInteractOutside"
       >
@@ -56,6 +61,8 @@ const props = withDefaults(defineProps<{
   zIndex?: number
   closeOnOutside?: boolean
   showCloseButton?: boolean
+  /** center = 居中弹窗；right = 右侧抽屉（整屏高，从右侧滑入） */
+  placement?: 'center' | 'right'
 }>(), {
   title: '',
   description: '',
@@ -63,6 +70,7 @@ const props = withDefaults(defineProps<{
   zIndex: 1210,
   closeOnOutside: true,
   showCloseButton: true,
+  placement: 'center',
 })
 
 const emit = defineEmits<{
@@ -94,6 +102,43 @@ function handleInteractOutside(event: Event) {
   transform: translate(-50%, -50%);
   z-index: var(--app-dialog-z-index, 1210);
   outline: none;
+}
+
+/* ===== 右侧抽屉 ===== */
+/* 抽屉与配置详情抽屉保持同一套遮罩观感：不加模糊，只压暗 */
+.app-dialog-overlay.is-drawer {
+  background: color-mix(in srgb, var(--app-overlay) 56%, transparent);
+  backdrop-filter: none;
+}
+
+.app-dialog-content.is-drawer {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: auto;
+  height: 100%;
+  max-height: 100vh;
+  max-width: 100vw;
+  transform: none;
+}
+
+.app-dialog-content.is-drawer[data-state='open'] {
+  animation: app-drawer-in var(--app-motion-fast, 0.16s) ease-out;
+}
+
+.app-dialog-content.is-drawer .app-dialog-shell {
+  height: 100%;
+  max-height: 100vh;
+  padding: 18px 20px;
+  border: 0;
+  border-left: 1px solid var(--app-border);
+  border-radius: 0;
+  box-shadow: var(--app-shadow-modal);
+}
+
+@keyframes app-drawer-in {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
 }
 
 .app-dialog-shell {
@@ -157,6 +202,11 @@ function handleInteractOutside(event: Event) {
 
 .app-dialog-body {
   overflow-y: auto;
+}
+
+.app-dialog-content.is-drawer .app-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .app-dialog-footer {

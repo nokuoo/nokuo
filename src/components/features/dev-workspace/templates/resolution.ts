@@ -60,6 +60,9 @@ export function resolveConfigTemplateForDraft(
       if (platformType === 'messaging') return getConfigTemplate('messaging')
       if (platformType === 'social') return getConfigTemplate('social-platform')
       if (platformType === 'monitoring' || platformType === 'analytics') return getConfigTemplate('observability')
+      if (platformType === 'map') return getConfigTemplate('map-service')
+      if (platformType === 'push') return getConfigTemplate('push-service')
+      if (platformType === 'captcha') return getConfigTemplate('captcha-service')
       return getDefaultTemplateForFormType('platform')
     }
     case 'devaccess': {

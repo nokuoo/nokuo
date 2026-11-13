@@ -1,5 +1,6 @@
 import { getAppLocale } from '@/i18n'
 import { getAllConfigTemplates } from './templates/registry'
+import { isSensitiveTemplateField, type ProviderFieldDefinition } from './templates/types'
 
 export type PlatformType =
   | 'cloud'
@@ -13,16 +14,12 @@ export type PlatformType =
   | 'captcha'
   | 'custom'
 
-export interface FieldDef {
-  key: string
-  label: string
-  placeholder: string
-  type?: 'text' | 'password'
-}
+export type FieldDef = ProviderFieldDefinition
 
 export interface ProviderOption {
   value: string
   label: string
+  summaryKeys?: string[]
   fields: FieldDef[]
 }
 
@@ -330,5 +327,5 @@ export function getProviderDisplayLabel(platformType: string, providerValue: str
 export function getSensitiveMetadataKeys(platformType: PlatformType, providerValue: string): string[] {
   const provider = getProviderOption(platformType, providerValue)
   if (!provider) return []
-  return provider.fields.filter((fieldDef) => fieldDef.type === 'password').map((fieldDef) => fieldDef.key)
+  return provider.fields.filter(isSensitiveTemplateField).map((fieldDef) => fieldDef.key)
 }

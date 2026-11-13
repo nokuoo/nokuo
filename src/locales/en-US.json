@@ -16,6 +16,8 @@
     "description": "Description (Optional)",
     "openLink": "Open Link",
     "edit": "Edit",
+    "editMultilineSecret": "Click to edit or reveal multiline content",
+    "hideMultilineSecret": "Hide multiline content",
     "clickToSetUrl": "Click to set URL",
     "enterPassword": "Enter password...",
     "confirmPasswordPlaceholder": "Confirm password...",
@@ -555,6 +557,7 @@
       "databaseConnectionString": "Database connection string",
       "envWithSecrets": "ENV (with secrets)",
       "sshConfig": "SSH config",
+      "sshPrivateKeyNeedsFile": "Save the private key to a file, then add its path as IdentityFile.",
       "sshCommand": "SSH command",
       "envPairs": "Environment key-value pairs",
       "rawEnvText": "Raw env text",
@@ -579,7 +582,10 @@
     "moreActions": "More actions",
     "openSyncSettings": "Open sync settings",
     "exportWorkspacePackage": "Export workspace package",
-    "exportWorkspacePackageHint": "Back up all projects and configs",
+    "exportWorkspacePackageHint": "Export plaintext JSON including secrets",
+    "exportPackagePlaintextTitle": "Export plaintext workspace package",
+    "exportPackagePlaintextMessage": "The JSON contains all project configs and secrets and is not protected by Vault encryption. Save it in a safe location.",
+    "exportPackagePlaintextConfirm": "Export",
     "restoreWorkspacePackage": "Restore workspace package",
     "restoreWorkspacePackageHint": "This will overwrite current workspace data",
     "exportEnvironmentVariables": "Export environment variables",
@@ -616,6 +622,8 @@
       "secret": "Sensitive",
       "deleteField": "Delete field",
       "emptyFields": "No fields added yet.",
+      "reservedFieldKey": "This key is reserved for system fields. Choose another key.",
+      "inUseFieldsChanged": "This template is in use. Existing field types, sensitivity, category, and data type cannot be removed or changed. You can add fields or change display labels.",
       "deleteTemplate": "Delete template",
       "saveTemplate": "Save template",
       "fieldTypes": {
@@ -905,10 +913,13 @@
     },
     "configDetail": {
       "fields": "Full fields",
+      "showField": "Show {label}",
+      "hideField": "Hide {label}",
       "tags": "Tags",
       "management": "Management info",
       "environment": "Environment",
       "status": "Config status",
+      "statusHint": "Status is recorded locally and does not verify the remote service.",
       "expiresAt": "Expiry date",
       "rotationInterval": "Rotation interval",
       "lastRotatedAt": "Last rotated",
@@ -1166,6 +1177,13 @@
       "provider": "Provider",
       "providerName": "Provider name",
       "providerNamePlaceholder": "Enter provider name",
+      "importFile": "Import from file",
+      "importFileFor": "Import {field} from file",
+      "fileTooLarge": "The file must be 1 MB or smaller",
+      "fileReadFailed": "Unable to read the file",
+      "recommendedMissing": "Common fields not yet filled: {fields}. You can save now and complete them later; check the requirements for your integration.",
+      "changeProviderTitle": "Change provider",
+      "changeProviderMessage": "Saving replaces the previous provider's fields. Cancel and create a new config to keep the original.",
       "managementInfo": "Management info",
       "advancedManagement": "Advanced info",
       "environment": "Environment",
@@ -1251,11 +1269,11 @@
     },
     "templateCategories": {
       "projectEntry": {
-        "name": "Project entry",
+        "name": "Sites and entry points",
         "description": "URLs, admin, domains, and certificates"
       },
       "credentials": {
-        "name": "Credentials",
+        "name": "Accounts and credentials",
         "description": "Accounts, access keys, and authentication"
       },
       "infrastructure": {
@@ -1263,11 +1281,11 @@
         "description": "Servers, databases, storage, and network"
       },
       "externalServices": {
-        "name": "External services",
+        "name": "Apps and services",
         "description": "AI, payment, messaging, and third-party capabilities"
       },
       "delivery": {
-        "name": "Delivery",
+        "name": "Development and deployment",
         "description": "Code, build, release, and environment config"
       }
     },
@@ -1276,6 +1294,7 @@
       "searchPlaceholder": "Search API Key, AccessKey, Redis, Webhook...",
       "dialogTitle": "Add config",
       "quickAccessSectionTitle": "Quick access",
+      "providerResults": "Add provider directly",
       "emptyResult": "No matching config templates",
       "allCategoryLabel": "All",
       "categoryLabel": "Config scenarios",
@@ -1284,6 +1303,7 @@
       "customBadge": "Custom",
       "editTemplate": "Edit template",
       "saveSuccess": "Custom template saved",
+      "saveFailed": "Failed to save template",
       "deleteTitle": "Delete custom template",
       "deleteMessage": "Delete “{name}”?",
       "deleteConfirm": "Delete",
@@ -1319,6 +1339,7 @@
     "moveFailed": "Move failed. Please confirm the target project still exists.",
     "moved": "Config moved",
     "saved": "Saved successfully",
+    "saveConfigFailed": "Saving did not finish. The config may have been saved locally; check it or retry.",
     "cloned": "Config cloned",
     "cloneSuffix": "copy",
     "deleted": "Deleted successfully",
@@ -2067,7 +2088,9 @@
   "importWizard": {
     "scope": {
       "label": "Import scope",
-      "currentProject": "Current project only"
+      "currentProject": "Current project only",
+      "currentPersonal": "Personal space only",
+      "personalName": "Personal space"
     },
     "steps": {
       "ariaLabel": "Import steps",
@@ -2224,7 +2247,9 @@
       "csvExported": "Official CSV template exported",
       "templateExportFailed": "Template export failed",
       "parseFailed": "Import parsing failed",
-      "importFailed": "Import failed"
+      "importFailed": "Import failed",
+      "targetUnavailable": "The import destination is unavailable. Select the space or project again.",
+      "importPartiallyFailed": "{error}. Some data may already be saved. You can retry here; check existing configs before starting a new import."
     }
   },
   "editor": {

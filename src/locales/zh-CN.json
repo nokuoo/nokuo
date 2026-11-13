@@ -16,6 +16,8 @@
     "description": "描述 (可选)",
     "openLink": "打开链接",
     "edit": "编辑",
+    "editMultilineSecret": "点击编辑或显示多行内容",
+    "hideMultilineSecret": "隐藏多行内容",
     "clickToSetUrl": "点击设置链接",
     "enterPassword": "请输入密码...",
     "confirmPasswordPlaceholder": "再次输入以确认...",
@@ -557,6 +559,7 @@
       "databaseConnectionString": "数据库连接串",
       "envWithSecrets": "ENV（含敏感值）",
       "sshConfig": "SSH 配置",
+      "sshPrivateKeyNeedsFile": "请先将私钥保存为文件，再添加 IdentityFile 文件路径。",
       "sshCommand": "SSH 命令",
       "envPairs": "环境变量键值对",
       "rawEnvText": "原始环境变量文本",
@@ -581,7 +584,10 @@
     "moreActions": "更多操作",
     "openSyncSettings": "打开同步设置",
     "exportWorkspacePackage": "导出工作台包",
-    "exportWorkspacePackageHint": "备份全部项目和配置",
+    "exportWorkspacePackageHint": "导出包含密钥的明文 JSON",
+    "exportPackagePlaintextTitle": "导出明文工作台包",
+    "exportPackagePlaintextMessage": "导出的 JSON 包含全部项目配置和密钥，文件不会受到 Vault 加密保护。请保存到安全的位置。",
+    "exportPackagePlaintextConfirm": "继续导出",
     "restoreWorkspacePackage": "恢复工作台包",
     "restoreWorkspacePackageHint": "会覆盖当前开发工作台数据",
     "exportEnvironmentVariables": "导出环境变量",
@@ -618,6 +624,8 @@
       "secret": "敏感",
       "deleteField": "删除字段",
       "emptyFields": "尚未添加字段。",
+      "reservedFieldKey": "字段键名与系统字段冲突，请使用其他键名。",
+      "inUseFieldsChanged": "此模板已有配置，不能删除或修改已有字段的类型、敏感属性、分类和数据类型。可新增字段或修改显示名称。",
       "deleteTemplate": "删除模板",
       "saveTemplate": "保存模板",
       "fieldTypes": {
@@ -786,7 +794,7 @@
         "other": "其他"
       },
       "statuses": {
-        "active": "生效中",
+        "active": "正常",
         "expiring": "即将过期",
         "expired": "已过期",
         "rotationDue": "需要轮换",
@@ -907,10 +915,13 @@
     },
     "configDetail": {
       "fields": "完整字段",
+      "showField": "显示 {label}",
+      "hideField": "隐藏 {label}",
       "tags": "标签",
       "management": "管理信息",
       "environment": "使用环境",
       "status": "配置状态",
+      "statusHint": "状态是本地记录，不代表远程服务已验证可用。",
       "expiresAt": "过期时间",
       "rotationInterval": "轮换周期",
       "lastRotatedAt": "上次轮换",
@@ -1168,6 +1179,13 @@
       "provider": "服务商",
       "providerName": "服务商名称",
       "providerNamePlaceholder": "输入服务商名称",
+      "importFile": "从文件导入",
+      "importFileFor": "从文件导入{field}",
+      "fileTooLarge": "文件不能超过 1 MB",
+      "fileReadFailed": "读取文件失败",
+      "recommendedMissing": "常用资料尚未填写：{fields}。可以先保存，之后再补充；具体接入要求请按业务核对。",
+      "changeProviderTitle": "切换服务商",
+      "changeProviderMessage": "保存后会替换原服务商的专用字段。如需保留原配置，请取消并新建一条配置。",
       "managementInfo": "管理信息",
       "advancedManagement": "高级信息",
       "environment": "使用环境",
@@ -1253,11 +1271,11 @@
     },
     "templateCategories": {
       "projectEntry": {
-        "name": "项目入口",
+        "name": "网站与入口",
         "description": "网址、后台、域名与证书"
       },
       "credentials": {
-        "name": "身份凭证",
+        "name": "账号与凭据",
         "description": "账号、访问密钥与身份认证"
       },
       "infrastructure": {
@@ -1265,11 +1283,11 @@
         "description": "服务器、数据库、存储与网络"
       },
       "externalServices": {
-        "name": "外部服务",
+        "name": "应用与外部服务",
         "description": "AI、支付、消息与第三方能力"
       },
       "delivery": {
-        "name": "开发交付",
+        "name": "开发与部署",
         "description": "代码、构建、发布与环境配置"
       }
     },
@@ -1278,6 +1296,7 @@
       "searchPlaceholder": "搜索 API Key、AccessKey、Redis、Webhook...",
       "dialogTitle": "添加配置",
       "quickAccessSectionTitle": "快速访问",
+      "providerResults": "直接添加服务商",
       "emptyResult": "没有匹配的配置模板",
       "allCategoryLabel": "全部",
       "categoryLabel": "配置场景",
@@ -1286,6 +1305,7 @@
       "customBadge": "自定义",
       "editTemplate": "编辑模板",
       "saveSuccess": "自定义模板已保存",
+      "saveFailed": "模板保存失败",
       "deleteTitle": "删除自定义模板",
       "deleteMessage": "确认删除“{name}”吗？",
       "deleteConfirm": "删除",
@@ -1321,6 +1341,7 @@
     "moveFailed": "移动失败，请确认目标项目仍然存在",
     "moved": "配置已移动",
     "saved": "保存成功",
+    "saveConfigFailed": "保存未完成，配置可能已写入本地；可检查后重试。",
     "cloned": "配置已克隆",
     "cloneSuffix": "副本",
     "deleted": "删除成功",
@@ -1973,7 +1994,9 @@
   "importWizard": {
     "scope": {
       "label": "导入范围",
-      "currentProject": "仅当前项目"
+      "currentProject": "仅当前项目",
+      "currentPersonal": "仅个人空间",
+      "personalName": "个人空间"
     },
     "steps": {
       "ariaLabel": "导入步骤",
@@ -2130,7 +2153,9 @@
       "csvExported": "官方 CSV 模板已导出",
       "templateExportFailed": "模板导出失败",
       "parseFailed": "导入解析失败",
-      "importFailed": "导入失败"
+      "importFailed": "导入失败",
+      "targetUnavailable": "导入目标已不存在，请重新选择空间或项目。",
+      "importPartiallyFailed": "{error}。部分数据可能已经保存，可留在当前页面重试；重新导入前请检查现有配置。"
     }
   },
   "fileTree": {

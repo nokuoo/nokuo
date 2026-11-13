@@ -1,7 +1,7 @@
 import type { ConfigItem } from '@/stores/devWorkspace'
 import { getProviderOption } from './platformConfig'
 import { getConfigTypeLabel, type WorkspaceFilterMode, type WorkspaceSortMode } from './labels'
-import { getConfigTemplate } from './templates'
+import { getConfigTemplate, isSensitiveTemplateField } from './templates'
 
 function toText(value: unknown) {
   return String(value ?? '').trim()
@@ -66,7 +66,7 @@ export function getConfigSearchText(item: ConfigItem) {
 
   for (const field of template?.fields || []) {
     parts.push(field.label, ...(field.aliases || []))
-    if (!field.secret) {
+    if (!isSensitiveTemplateField(field)) {
       const value = readItemValue(item, field.key)
       if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
         parts.push(String(value))
@@ -74,26 +74,18 @@ export function getConfigSearchText(item: ConfigItem) {
     }
   }
 
-  const declaredKeys = new Set((template?.fields || []).map((field) => field.key))
-  for (const [key, value] of Object.entries(item.fields || {})) {
-    if (key === 'metadata') {
-      const metadata = value as Record<string, unknown> | undefined
-      if (metadata) {
-        for (const metaValue of Object.values(metadata)) {
-          if (typeof metaValue === 'string') parts.push(metaValue)
-        }
-      }
-      continue
-    }
-    if (declaredKeys.has(key)) continue
-    if (typeof value === 'string' || typeof value === 'number') parts.push(String(value))
-  }
-
   if (item.type === 'platform') {
-    const platformType = String(readItemValue(item, 'platformType') || '')
+    const platformType = String(readItemValue(item, 'platformType') || template?.defaultValues?.platformType || '')
     const providerValue = String(readItemValue(item, 'provider') || '')
+    const provider = getProviderOption(platformType, providerValue)
+    const metadata = readItemValue(item, 'metadata') as Record<string, unknown> | undefined
     parts.push(platformType)
-    parts.push(String(getProviderOption(platformType, providerValue)?.label || providerValue || ''))
+    parts.push(String(provider?.label || providerValue || ''))
+    for (const field of provider?.fields || []) {
+      parts.push(field.label, field.key, ...(field.aliases || []))
+      const value = metadata?.[field.key]
+      if (!isSensitiveTemplateField(field) && ['string', 'number', 'boolean'].includes(typeof value)) parts.push(String(value))
+    }
   }
 
   const notesText = extractNotesText(item.notes)
@@ -110,7 +102,7 @@ export function matchesConfigSearch(item: ConfigItem, query: string) {
 
 export function hasSecretContent(item: ConfigItem) {
   const template = getConfigTemplate(item.templateId)
-  if (template?.fields.some((field) => field.secret && Boolean(readItemValue(item, field.key)))) {
+  if (template?.fields.some((field) => isSensitiveTemplateField(field) && Boolean(readItemValue(item, field.key)))) {
     return true
   }
 
@@ -124,7 +116,7 @@ export function hasSecretContent(item: ConfigItem) {
 
   const secretKeys = new Set(
     (template?.fields || [])
-      .filter((field) => field.secret)
+      .filter(isSensitiveTemplateField)
       .map((field) => field.key),
   )
 
@@ -137,13 +129,15 @@ export function hasSecretContent(item: ConfigItem) {
   const metadata = item.fields?.metadata as Record<string, unknown> | undefined
   if (metadata) {
     if (template?.formType === 'platform') {
-      const platformType = String(readItemValue(item, 'platformType') || '')
+      const platformType = String(readItemValue(item, 'platformType') || template.defaultValues?.platformType || '')
       const providerValue = String(readItemValue(item, 'provider') || '')
       const provider = platformType ? getProviderOption(platformType, providerValue) : undefined
       const metaSecretKeys = new Set(
-        (provider?.fields || []).filter((field) => field.type === 'password').map((field) => field.key),
+        (provider?.fields || []).filter(isSensitiveTemplateField).map((field) => field.key),
       )
       if (scan(metadata, metaSecretKeys)) return true
+      const knownKeys = new Set((provider?.fields || []).map((field) => field.key))
+      if (Object.entries(metadata).some(([key, value]) => !knownKeys.has(key) && Boolean(value))) return true
     }
     if (Object.values(metadata).some((value) => typeof value === 'string' && value)) {
       if (!template) return true

@@ -321,6 +321,16 @@ describe('config-export-formatters', () => {
   // ─── Server ───────────────────────────────────────────────────────────────
 
   describe('server', () => {
+    it('never inserts PEM content as an SSH IdentityFile path', () => {
+      const pem = '-----BEGIN PRIVATE KEY-----\nAUDIT_ONLY\n-----END PRIVATE KEY-----'
+      const item = makeServer({ fields: { authType: 'key', privateKey: pem } })
+      const config = getExportFormats(item).find((format) => format.id === 'ssh-config')!
+
+      expect(config.value).not.toContain(pem)
+      expect(config.value).not.toContain('IdentityFile -----BEGIN')
+      expect(config.value).toContain('IdentityFile')
+    })
+
     it('generates SSH config with Host, HostName, User, Port', () => {
       const item = makeServer()
       const formats = getExportFormats(item)
@@ -491,6 +501,19 @@ describe('config-export-formatters', () => {
   // ─── Platform ─────────────────────────────────────────────────────────────
 
   describe('platform', () => {
+    it('includes provider metadata in the single-item Docker Compose export', () => {
+      const pem = '-----BEGIN PRIVATE KEY-----\nAUDIT_ONLY\n-----END PRIVATE KEY-----'
+      const item = makePlatform({
+        templateId: 'payment',
+        fields: { provider: 'wechat-pay', metadata: { mchId: '123', privateKey: pem, apiv3Key: 'audit-key' } },
+      })
+      const compose = getExportFormats(item).find((format) => format.id === 'docker-compose-env')!
+
+      expect(compose.value).toContain('PLATFORM_MCH_ID: 123')
+      expect(compose.value).toContain(`PLATFORM_PRIVATE_KEY: ${JSON.stringify(pem)}`)
+      expect(compose.value).toContain('PLATFORM_APIV3_KEY: audit-key')
+    })
+
     it('exports metadata keys in .env', () => {
       const item = makePlatform()
       const formats = getExportFormats(item)
@@ -579,6 +602,28 @@ describe('config-export-formatters', () => {
   // ─── General ──────────────────────────────────────────────────────────────
 
   describe('general', () => {
+    it('includes specialized and custom fields in JSON exports', () => {
+      const domain = makeWebsite({
+        templateId: 'domain-dns',
+        fields: { domain: 'example.test', registrar: 'Example', dnsProvider: 'DNS' },
+      })
+      const json = getExportFormats(domain).find((format) => format.id === 'json')!
+      expect(JSON.parse(json.value)).toMatchObject({ domain: 'example.test', registrar: 'Example', dnsProvider: 'DNS' })
+
+      setCustomConfigTemplates([{
+        id: 'custom-app', name: 'Custom app', description: '', categoryId: 'credentials', formType: 'apikey',
+        keywords: [], tags: [], icon: 'key-round', order: 1, source: 'custom', exportProfile: 'access-credential',
+        fields: [{ key: 'appKey', label: 'App key', type: 'text' }, { key: 'appSecret', label: 'Secret', type: 'password', secret: true }],
+      }])
+      try {
+        const custom = makeApiKey({ templateId: 'custom-app', fields: { appKey: 'app-id', appSecret: 'app-secret' } })
+        const customJson = getExportFormats(custom).find((format) => format.id === 'json')!
+        expect(JSON.parse(customJson.value)).toMatchObject({ appKey: 'app-id', appSecret: 'app-secret' })
+      } finally {
+        setCustomConfigTemplates([])
+      }
+    })
+
     it('hasAvailableFormats returns true for valid config', () => {
       expect(hasAvailableFormats(makeDatabase())).toBe(true)
       expect(hasAvailableFormats(makeServer())).toBe(true)

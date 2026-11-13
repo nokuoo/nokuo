@@ -220,10 +220,10 @@ describe('ConsoleSidebar', () => {
       },
     })
 
-    expect(wrapper.text()).toContain('API Keys')
-    expect(wrapper.text()).not.toContain('AI 配置')
-    expect(wrapper.text()).not.toContain('数据库')
-    expect(wrapper.find('button[title="API Keys"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.text()).toContain('账号与凭据')
+    expect(wrapper.text()).toContain('应用与外部服务')
+    expect(wrapper.text()).toContain('基础设施')
+    expect(wrapper.find('button[title="账号与凭据"]').attributes('disabled')).toBeUndefined()
   })
 
   it('shows empty project modules so the first config can be created', () => {
@@ -246,9 +246,9 @@ describe('ConsoleSidebar', () => {
       },
     })
 
-    expect(wrapper.text()).toContain('数据库')
-    expect(wrapper.text()).toContain('服务器')
-    expect(wrapper.text()).toContain('API Keys')
+    expect(wrapper.text()).toContain('基础设施')
+    expect(wrapper.text()).toContain('应用与外部服务')
+    expect(wrapper.text()).toContain('账号与凭据')
   })
 
   it('shows config counts on the right and hides zero counts', () => {
@@ -319,8 +319,8 @@ describe('ConsoleSidebar', () => {
       },
     })
 
-    expect(wrapper.findAll('.sidebar-count-badge').map((badge) => badge.text())).toEqual(['3', '2', '1'])
-    expect(wrapper.find('button[title="API Keys"] .sidebar-count-badge').exists()).toBe(false)
+    expect(wrapper.findAll('.sidebar-count-badge').map((badge) => badge.text())).toEqual(['3', '3'])
+    expect(wrapper.find('button[title="账号与凭据"] .sidebar-count-badge').exists()).toBe(false)
   })
 
   it('emits lock-vault from the exposed footer lock button', async () => {
@@ -361,12 +361,12 @@ describe('ConsoleSidebar', () => {
       },
     })
 
-    expect(wrapper.text()).toContain('数据库')
+    expect(wrapper.text()).toContain('基础设施')
 
     setAppLocale('en-US')
     await nextTick()
 
-    expect(wrapper.text()).toContain('Database')
+    expect(wrapper.text()).toContain('Infrastructure')
     expect(wrapper.text()).toContain('Configs')
     expect(wrapper.text()).not.toContain('Knowledge center')
     expect(wrapper.text()).not.toContain('Workspace')

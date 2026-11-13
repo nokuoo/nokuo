@@ -2,7 +2,7 @@ import type { ConfigItem } from '@/stores/devWorkspace'
 import { t } from '@/i18n'
 import { getConfigTypeLabel, type ConfigDraftPayload } from '../../dev-workspace/devWorkspaceSchema'
 import { getFieldLabel } from '../../dev-workspace/paste-recognition/dictionaries'
-import { getConfigTemplate } from '../../dev-workspace/templates'
+import { getConfigTemplate, isSensitiveTemplateField, isTemplateFieldVisible } from '../../dev-workspace/templates'
 import { validateTemplateDraft } from '../../dev-workspace/templates/validation'
 import type {
   ImportDraft,
@@ -130,7 +130,7 @@ function getRequiredFieldIssues(draft: ConfigDraftPayload, providedFields: strin
 
   if (template) {
     for (const field of template.fields) {
-      if (!field.required || hasField(field.key)) continue
+      if (!field.required || !isTemplateFieldVisible(field, draft.fields) || hasField(field.key)) continue
       pushRequiredIssue(issues, field.key, field.label)
     }
 
@@ -322,6 +322,7 @@ const sensitiveImportFieldKeys = new Set([
   'apiKey',
   'privateKey',
   'credential',
+  'metadata',
 ])
 
 function buildImportPreviewFields(
@@ -342,7 +343,7 @@ function buildImportPreviewFields(
       label: getConfigTemplate(draft.templateId)?.fields.find((item) => item.key === field)?.label || getImportFieldLabel(field),
       newValue,
       oldValue,
-      sensitive: isSensitiveImportField(field),
+      sensitive: isSensitiveImportField(field) || isSensitiveTemplateField(getConfigTemplate(draft.templateId)?.fields.find((item) => item.key === field)),
       changed: oldValue === undefined ? true : oldValue !== newValue,
     }
   })

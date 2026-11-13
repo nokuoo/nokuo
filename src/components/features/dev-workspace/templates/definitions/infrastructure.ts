@@ -50,7 +50,7 @@ export function getInfrastructureTemplates(): TemplateDef[] {
     ] }, { key: 'host', label: tr('主机', 'Host'), type: 'text', required: true }, { key: 'port', label: tr('端口', 'Port'), type: 'number' }, { key: 'username', label: tr('用户名', 'Username'), type: 'text', required: true, visibleWhen: { field: 'serverType', in: ['ssh', 'other'] } }, { key: 'authType', label: tr('认证方式', 'Auth type'), type: 'select', required: true, visibleWhen: { field: 'serverType', in: ['ssh', 'other'] }, options: [
       { label: tr('密码', 'Password'), value: 'password' },
       { label: tr('私钥', 'Private key'), value: 'key' },
-    ] }, { key: 'password', label: tr('密码', 'Password'), type: 'password', secret: true, visibleWhen: { field: 'authType', equals: 'password', and: [{ field: 'serverType', in: ['ssh', 'other'] }] } }, { key: 'privateKey', label: tr('私钥', 'Private key'), type: 'textarea', secret: true, visibleWhen: { field: 'authType', equals: 'key', and: [{ field: 'serverType', in: ['ssh', 'other'] }] } }, getNoteField()],
+    ] }, { key: 'password', label: tr('密码', 'Password'), type: 'password', secret: true, visibleWhen: { field: 'authType', equals: 'password', and: [{ field: 'serverType', in: ['ssh', 'other'] }] } }, { key: 'privateKey', label: tr('私钥', 'Private key'), type: 'textarea', secret: true, accept: '.pem,.key,.txt', visibleWhen: { field: 'authType', equals: 'key', and: [{ field: 'serverType', in: ['ssh', 'other'] }] } }, getNoteField()],
   },
   {
     id: 'cache-service', categoryId: 'infrastructure', formType: 'database', name: tr('缓存 / Redis', 'Cache / Redis'),

@@ -264,6 +264,23 @@ describe('dev workspace store', () => {
     expect(store.projectSpace?.projects[0]?.items[0]?.name).toBe('Updated config name')
   })
 
+  it('retries a partially failed creation without adding a duplicate', async () => {
+    const { useDevWorkspaceStore } = await import('../devWorkspace')
+    const store = useDevWorkspaceStore()
+    await store.init()
+    await store.addProject('project-1', 'Project 1')
+    const item = {
+      type: 'database' as const, templateId: 'database', categoryId: 'infrastructure', name: 'Database',
+      environment: 'production' as const, status: 'active' as const, tags: [], fields: { host: 'db.example.com' },
+    }
+    vaultStoreMock.writeVaultText.mockRejectedValueOnce(new Error('sync enqueue failed'))
+    await expect(store.addProjectItem('project-1', item, { id: 'retry-id' })).rejects.toThrow('sync enqueue failed')
+    await store.addProjectItem('project-1', { ...item, fields: { host: 'updated.example.com' } }, { id: 'retry-id' })
+
+    expect(store.workspaceData?.projectItems['project-1']).toHaveLength(1)
+    expect(store.workspaceData?.projectItems['project-1'][0].fields.host).toBe('updated.example.com')
+  })
+
   it('persists custom templates and prevents deleting an in-use template', async () => {
     const { useDevWorkspaceStore } = await import('../devWorkspace')
     const store = useDevWorkspaceStore()
@@ -285,6 +302,54 @@ describe('dev workspace store', () => {
     } as any)
 
     await expect(store.deleteCustomTemplate(template!.id)).rejects.toThrow('该模板仍被配置使用')
+  })
+
+  it('protects the fields, category and type of custom templates in use', async () => {
+    const { useDevWorkspaceStore } = await import('../devWorkspace')
+    const store = useDevWorkspaceStore()
+    await store.init()
+    const template = await store.addCustomTemplate({
+      categoryId: 'credentials', formType: 'apikey', name: 'Token', description: '',
+      keywords: [], tags: [], icon: 'settings-2', order: 1000,
+      fields: [
+        { key: 'name', label: 'Name', type: 'text', required: true },
+        { key: 'token', label: 'Token', type: 'textarea', secret: true },
+      ],
+    })
+    await store.setWorkspaceScope('personal')
+    await store.addItemToCurrentContext({
+      type: 'apikey', templateId: template!.id, categoryId: 'credentials', name: 'Production',
+      environment: 'production', status: 'active', tags: [], fields: { token: 'sample' },
+    })
+    await expect(store.updateCustomTemplate(template!.id, { fields: template!.fields.slice(0, 1) })).rejects.toThrow()
+    await expect(store.updateCustomTemplate(template!.id, { fields: [template!.fields[0], { ...template!.fields[1], secret: false }] })).rejects.toThrow()
+    await expect(store.updateCustomTemplate(template!.id, { categoryId: 'infrastructure' })).rejects.toThrow()
+    await expect(store.updateCustomTemplate(template!.id, { formType: 'server' })).rejects.toThrow()
+    await expect(store.updateCustomTemplate(template!.id, {
+      fields: [...template!.fields, { key: 'note', label: 'Note', type: 'text' }],
+    })).resolves.toBeTruthy()
+    expect(store.workspaceData?.personalItems[0].fields.token).toBe('sample')
+  })
+
+  it('retries a personal import in its original workspace without creating duplicates', async () => {
+    const { useDevWorkspaceStore } = await import('../devWorkspace')
+    const store = useDevWorkspaceStore()
+    await store.init()
+    await store.addProject('project-1', 'Project')
+    await store.setWorkspaceScope('personal')
+    const context = { ...store.getCurrentWorkspaceContext() }
+    const item = {
+      type: 'apikey' as const, templateId: 'access-credential', categoryId: 'credentials', name: 'Imported',
+      environment: 'production' as const, status: 'active' as const, tags: [], fields: { key: 'sample' },
+    }
+    vaultStoreMock.writeVaultText.mockRejectedValueOnce(new Error('sync enqueue failed'))
+    await expect(store.addItemsToWorkspace(context, [item], ['import-id'])).rejects.toThrow('sync enqueue failed')
+    await store.setWorkspaceScope('project')
+    await store.addItemsToWorkspace(context, [item], ['import-id'])
+    await store.updateItemInWorkspace(context, 'import-id', { name: 'Updated' })
+    expect(store.workspaceData?.personalItems).toHaveLength(1)
+    expect(store.workspaceData?.personalItems[0]).toMatchObject({ id: 'import-id', name: 'Updated', projectId: null })
+    expect(store.workspaceData?.projectItems['project-1']).toHaveLength(0)
   })
 
   it('records credential rotation and schedules the next reminder', async () => {
@@ -323,6 +388,26 @@ describe('dev workspace store', () => {
       environment: 'production', status: 'active', tags: [], fields: { host: '10.0.0.1' }, lifecycleEvents: [],
     })
     expect(projectItem).toMatchObject({ workspaceId: 'project:project-1', projectId: 'project-1' })
+  })
+
+  it('filters by the template category while retaining legacy type filters', async () => {
+    const { useDevWorkspaceStore } = await import('../devWorkspace')
+    const store = useDevWorkspaceStore()
+    await store.init()
+    await store.setWorkspaceScope('personal')
+    await store.addItemToCurrentContext({
+      type: 'platform', templateId: 'object-storage', categoryId: 'infrastructure', name: 'Bucket',
+      environment: 'production', status: 'active', tags: [], fields: {},
+    })
+    await store.addItemToCurrentContext({
+      type: 'platform', templateId: 'payment', categoryId: 'external-services', name: 'Payment',
+      environment: 'production', status: 'active', tags: [], fields: {},
+    })
+
+    store.setCurrentProjectModule('infrastructure')
+    expect(store.currentItems.map((item) => item.name)).toEqual(['Bucket'])
+    store.setCurrentProjectModule('platform')
+    expect(store.currentItems).toHaveLength(2)
   })
 
   it('keeps config usage local so opening details does not queue workspace sync', async () => {

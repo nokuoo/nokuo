@@ -18,6 +18,40 @@ function createFile(bytes: Uint8Array, name: string, type: string) {
 }
 
 describe('dev workspace import system', () => {
+  it('imports supplied database type and port when optional columns are absent', () => {
+    const drafts = parseOfficialTemplateCsv(
+      'dev-workspace-database-template.csv',
+      'name,dbType,host,port,database,username\n生产数据库,postgresql,db.example.com,5432,app,app_user',
+      'database',
+    )
+
+    expect(drafts[0].draft?.fields).toMatchObject({ dbType: 'postgresql', host: 'db.example.com', port: '5432' })
+    expect(drafts[0].draft?.tags).toEqual([])
+    expect(drafts[0].providedFields).not.toContain('tags')
+  })
+
+  it('imports payment and mini-program provider fields without defaulting to another platform', () => {
+    const payment = parseOfficialTemplateCsv(
+      'payment.csv',
+      'name,provider,metadata.mchId,metadata.appId,metadata.apiv3Key\n微信支付,wechat-pay,merchant-id,wx-app,audit-secret',
+      'payment',
+    )[0]
+    expect(payment.draft?.fields).toMatchObject({
+      platformType: 'payment', provider: 'wechat-pay',
+      metadata: { mchId: 'merchant-id', appId: 'wx-app', apiv3Key: 'audit-secret' },
+    })
+    expect(buildImportReviewItems([payment], [])[0].previewFields.find((field) => field.key === 'metadata')?.sensitive).toBe(true)
+
+    const mini = parseOfficialTemplateCsv(
+      'mini.csv',
+      'name,provider,metadata.appId,metadata.appSecret\n小程序,wechat-miniprogram,wx-app,audit-secret',
+      'social-platform',
+    )[0]
+    expect(mini.draft?.fields).toMatchObject({
+      platformType: 'social', provider: 'wechat-miniprogram', metadata: { appId: 'wx-app', appSecret: 'audit-secret' },
+    })
+  })
+
   it('parses official single-type CSV template rows', () => {
     const drafts = parseOfficialTemplateCsv(
       'dev-workspace-login-account-template.csv',
@@ -73,6 +107,19 @@ describe('dev workspace import system', () => {
     expect(drafts.map((item) => item.draft?.type)).toContain('website')
     expect(drafts.map((item) => item.draft?.type)).toContain('database')
     expect(drafts.map((item) => item.source.sheetName)).toContain('server')
+  })
+
+  it('continues to recognize the old Chinese mini-program worksheet name', async () => {
+    const XLSX = await import('xlsx')
+    const workbook = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet([
+      { name: '旧小程序', provider: 'wechat-miniprogram', 'metadata.appId': 'wx-old' },
+    ]), '社交 小程序')
+    const bytes = XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }) as Uint8Array
+    const drafts = await parseOfficialTemplateFile(createFile(bytes, 'old-template.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'))
+    expect(drafts).toHaveLength(1)
+    expect(drafts[0].draft).toMatchObject({ templateId: 'social-platform', name: '旧小程序' })
+    expect(drafts[0].draft?.fields).toMatchObject({ platformType: 'social', metadata: { appId: 'wx-old' } })
   })
 
   it('maps password CSV rows and skips unsupported bitwarden rows', () => {

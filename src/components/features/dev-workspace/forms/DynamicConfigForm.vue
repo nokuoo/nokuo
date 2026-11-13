@@ -9,6 +9,9 @@
     </div>
 
     <div class="form-fields">
+      <FormField :label="t('devWorkspace.dynamicForm.environment')">
+        <AppSelect v-model="localForm.environment" :options="environmentOptions" :aria-label="t('devWorkspace.dynamicForm.environment')" />
+      </FormField>
       <FormField
         v-for="field in mainTemplateFields"
         :key="field.key"
@@ -19,18 +22,24 @@
             v-if="field.type === 'select'"
             :model-value="localForm[field.key]"
             :options="field.options || []"
+            :aria-label="resolveFieldLabel(field)"
             :placeholder="field.placeholder || t('devWorkspace.dynamicForm.selectFieldPlaceholder', { label: field.label })"
             @update:model-value="setFieldValue(field.key, $event)"
           />
         <Input
           v-else
           :model-value="localForm[field.key]"
+          :aria-label="resolveFieldLabel(field)"
           :type="resolveInputType(field.type)"
           :placeholder="field.placeholder"
           :show-password="field.secret"
           :rows="field.type === 'textarea' ? 4 : undefined"
           @update:model-value="setFieldValue(field.key, $event)"
         />
+        <label v-if="field.accept" class="field-file-picker">
+          <Upload :size="14" />{{ t('devWorkspace.dynamicForm.importFile') }}
+          <input type="file" :accept="field.accept" :aria-label="t('devWorkspace.dynamicForm.importFileFor', { field: field.label })" @change="importFieldFile($event, field.key, false)" />
+        </label>
       </FormField>
 
       <template v-if="platformPreset">
@@ -39,28 +48,47 @@
           <AppSelect
             :model-value="providerSelection"
             :options="providerOptions"
+            :aria-label="t('devWorkspace.dynamicForm.provider')"
             :placeholder="t('devWorkspace.dynamicForm.selectProvider')"
             @update:model-value="handleProviderChange"
           />
         </FormField>
 
         <FormField v-if="customProviderMode" :label="t('devWorkspace.dynamicForm.providerName')" required>
-          <Input v-model="localForm.provider" :placeholder="t('devWorkspace.dynamicForm.providerNamePlaceholder')" />
+          <Input v-model="localForm.provider" :aria-label="t('devWorkspace.dynamicForm.providerName')" :placeholder="t('devWorkspace.dynamicForm.providerNamePlaceholder')" />
         </FormField>
 
-        <FormField
-          v-for="field in providerFields"
-          :key="field.key"
-          :label="field.label"
-        >
-          <Input
-            :model-value="localForm.metadata?.[field.key]"
-            :type="field.type === 'password' ? 'password' : 'text'"
-            :placeholder="field.placeholder"
-            :show-password="field.type === 'password'"
-            @update:model-value="setMetadataValue(field.key, $event)"
-          />
-        </FormField>
+        <p v-if="missingRecommendedFields.length" class="recommended-hint">
+          {{ t('devWorkspace.dynamicForm.recommendedMissing', { fields: missingRecommendedFields.map((field) => field.label).join('、') }) }}
+        </p>
+
+        <template v-for="(field, index) in providerFields" :key="`${providerSelection}-${field.key}`">
+          <div v-if="field.group && field.group !== providerFields[index - 1]?.group" class="fields-divider">{{ field.group }}</div>
+          <FormField :label="field.label" :required="field.required">
+            <AppSelect
+              v-if="field.type === 'select'"
+              :model-value="providerFieldValues[field.key]"
+              :options="field.options || []"
+              :placeholder="field.placeholder"
+              :aria-label="field.label"
+              @update:model-value="setMetadataValue(field.key, $event)"
+            />
+            <Input
+              v-else
+              :model-value="localForm.metadata?.[field.key]"
+              :type="resolveInputType(field.type || 'text')"
+              :aria-label="field.label"
+              :placeholder="field.placeholder"
+              :show-password="field.secret || field.type === 'password'"
+              :rows="field.type === 'textarea' ? 4 : undefined"
+              @update:model-value="setMetadataValue(field.key, $event)"
+            />
+            <label v-if="field.accept" class="field-file-picker">
+              <Upload :size="14" />{{ t('devWorkspace.dynamicForm.importFile') }}
+              <input type="file" :accept="field.accept" :aria-label="t('devWorkspace.dynamicForm.importFileFor', { field: field.label })" @change="importFieldFile($event, field.key, true)" />
+            </label>
+          </FormField>
+        </template>
       </template>
 
       <FormField
@@ -71,6 +99,7 @@
       >
         <Input
           :model-value="localForm[field.key]"
+          :aria-label="resolveFieldLabel(field)"
           :type="resolveInputType(field.type)"
           :placeholder="field.placeholder"
           :show-password="field.secret"
@@ -86,9 +115,6 @@
         <ChevronDown :size="15" :class="{ open: managementExpanded }" />
       </button>
       <div v-if="managementExpanded" class="management-grid">
-        <FormField :label="t('devWorkspace.dynamicForm.environment')">
-          <AppSelect v-model="localForm.environment" :options="environmentOptions" />
-        </FormField>
         <FormField :label="t('devWorkspace.dynamicForm.status')">
           <AppSelect v-model="localForm.status" :options="statusOptions" />
         </FormField>
@@ -112,12 +138,13 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronDown } from 'lucide-vue-next'
+import { ChevronDown, Upload } from 'lucide-vue-next'
 import { Input } from '@/components/ui/input'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import FormField from '@/components/ui/form/FormField.vue'
-import { getConfigCategory, getConfigTemplate, isTemplateFieldVisible, type TemplateFieldType } from '../templates'
+import { getConfigCategory, getConfigTemplate, getMissingRecommendedProviderFields, isTemplateFieldVisible, type TemplateFieldType } from '../templates'
 import { getAppLocale } from '@/i18n'
+import { notificationService } from '@/services/notification-service'
 
 const props = defineProps<{
   modelValue: Record<string, any>
@@ -133,6 +160,7 @@ const tagText = ref('')
 const syncing = ref(false)
 const customProviderMode = ref(false)
 const managementExpanded = ref(false)
+const providerDrafts = ref<Record<string, Record<string, unknown>>>({})
 const previousDefaultPort = ref<number | undefined>(undefined)
 const template = computed(() => getConfigTemplate(localForm.templateId))
 const categoryName = computed(() => template.value ? getConfigCategory(template.value.categoryId)?.name : '')
@@ -156,9 +184,16 @@ const providerOptions = computed(() => (platformPreset.value?.providers || []).m
   label: provider.label,
   value: provider.value,
 })).concat({ label: t('devWorkspace.dynamicForm.otherProvider'), value: '__other__' }))
-const providerSelection = computed(() => customProviderMode.value ? '__other__' : localForm.provider)
-const selectedProvider = computed(() => platformPreset.value?.providers.find((provider) => provider.value === localForm.provider))
-const providerFields = computed(() => selectedProvider.value?.fields || [])
+const selectedProvider = computed(() => platformPreset.value?.providers.find((provider) => (
+  provider.value === localForm.provider || provider.label === localForm.provider
+)))
+const providerSelection = computed(() => customProviderMode.value ? '__other__' : selectedProvider.value?.value || localForm.provider)
+const providerFieldValues = computed(() => ({
+  ...Object.fromEntries((selectedProvider.value?.fields || []).filter((field) => field.defaultValue !== undefined).map((field) => [field.key, field.defaultValue])),
+  ...(localForm.metadata || {}),
+}))
+const providerFields = computed(() => (selectedProvider.value?.fields || []).filter((field) => isTemplateFieldVisible(field, providerFieldValues.value)))
+const missingRecommendedFields = computed(() => getMissingRecommendedProviderFields(selectedProvider.value, localForm.metadata || {}))
 const expiryDate = computed(() => {
   if (!localForm.expiresAt) return ''
   const date = new Date(Number(localForm.expiresAt))
@@ -228,15 +263,33 @@ function setFieldValue(key: string, value: string | number) {
 }
 
 function handleProviderChange(value: string | number) {
+  const previous = customProviderMode.value ? '__other__' : selectedProvider.value?.value || String(localForm.provider || '')
+  if (previous) providerDrafts.value[previous] = { ...(localForm.metadata || {}) }
   customProviderMode.value = value === '__other__'
   localForm.provider = customProviderMode.value ? '' : String(value)
-  localForm.metadata = {}
+  localForm.metadata = { ...(providerDrafts.value[String(value)] || {}) }
 }
 
 function setMetadataValue(key: string, value: string | number) {
   localForm.metadata = {
     ...(localForm.metadata || {}),
     [key]: value,
+  }
+}
+
+async function importFieldFile(event: Event, key: string, metadata: boolean) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  try {
+    if (file.size > 1024 * 1024) throw new Error(t('devWorkspace.dynamicForm.fileTooLarge'))
+    const content = await file.text()
+    if (metadata) setMetadataValue(key, content)
+    else setFieldValue(key, content)
+  } catch (error) {
+    notificationService.warning(error instanceof Error ? error.message : t('devWorkspace.dynamicForm.fileReadFailed'))
+  } finally {
+    input.value = ''
   }
 }
 
@@ -324,17 +377,24 @@ watch(
     }
     Object.assign(localForm, value || {})
     tagText.value = Array.isArray(value?.tags) ? value.tags.join(', ') : ''
-    managementExpanded.value = hasManagementValues(value)
-    customProviderMode.value = Boolean(
-      value?.provider
-      && platformPreset.value
-      && !platformPreset.value.providers.some((provider) => provider.value === value.provider),
-    )
     previousDefaultPort.value = getDefaultPort(localForm)
     await nextTick()
     syncing.value = false
   },
   { immediate: true, deep: true },
+)
+
+watch(
+  () => [props.modelValue?.id, props.modelValue?.templateId],
+  () => {
+    const value = props.modelValue
+    providerDrafts.value = {}
+    managementExpanded.value = hasManagementValues(value)
+    const providers = getConfigTemplate(value?.templateId)?.providers || []
+    customProviderMode.value = Boolean(value?.provider && providers.length
+      && !providers.some((provider) => provider.value === value.provider || provider.label === value.provider))
+  },
+  { immediate: true },
 )
 
 watch([localForm, tagText], () => {
@@ -364,6 +424,7 @@ watch(
 </script>
 
 <style scoped lang="scss">
+.recommended-hint { margin: 0; color: var(--app-text-secondary); font-size: var(--app-font-xs); line-height: 1.5; }
 .dynamic-form {
   display: grid;
   gap: 14px;
@@ -403,6 +464,29 @@ watch(
 .form-fields {
   display: grid;
   gap: 14px;
+}
+
+.field-file-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  color: var(--app-accent);
+  font-size: var(--app-font-sm);
+  cursor: pointer;
+}
+
+.field-file-picker input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.field-file-picker:focus-within {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 2px;
 }
 
 .fields-divider {

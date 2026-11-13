@@ -3,8 +3,10 @@
     :model-value="dialogVisible"
     @update:model-value="dialogVisible = $event"
     :title="dialogTitle"
-    width="760px"
+    placement="right"
+    width="min(600px, 100vw)"
     :close-on-outside="false"
+    :show-close-button="!saving"
   >
     <div class="modal-form">
       <AppAlert
@@ -54,9 +56,9 @@
 
     <template #footer>
       <div class="modal-actions">
-        <AppButton variant="secondary" @click="dialogVisible = false">{{ t('common.cancel') }}</AppButton>
-        <AppButton variant="primary" @click="handleSubmit" :disabled="!formData.name || !formData.type">
-        {{ submitLabel }}
+        <AppButton variant="secondary" :disabled="saving || confirmingProviderChange" @click="dialogVisible = false">{{ t('common.cancel') }}</AppButton>
+        <AppButton variant="primary" @click="handleSubmit" :disabled="saving || confirmingProviderChange || !formData.name || !formData.type">
+        {{ saving ? t('devWorkspace.notes.saving') : submitLabel }}
         </AppButton>
       </div>
     </template>
@@ -75,6 +77,7 @@ import AppEmptyState from '@/components/ui/empty/AppEmptyState.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import FormField from '@/components/ui/form/FormField.vue'
 import { notificationService } from '@/services/notification-service'
+import { confirmDialogService } from '@/services/confirm-dialog-service'
 import DynamicConfigForm from './forms/DynamicConfigForm.vue'
 import { ClipboardPaste } from 'lucide-vue-next'
 import {
@@ -97,6 +100,7 @@ const props = defineProps<{
   item?: ConfigItem | null
   initialType?: ConfigItem['type'] | null
   initialFormData?: Record<string, any> | null
+  saving?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -108,6 +112,7 @@ const emit = defineEmits<{
 
 const store = useDevWorkspaceStore()
 const { t } = useI18n()
+const confirmingProviderChange = ref(false)
 
 const isEditMode = computed(() => !!props.item)
 const shouldChooseType = computed(() => !isEditMode.value && !props.initialType)
@@ -119,10 +124,11 @@ const configTypeSelectOptions = computed(() => {
 
 const dialogVisible = computed({
   get: () => props.modelValue,
-  set: (val) => emit('update:modelValue', val),
+  set: (val) => { if (!props.saving && !confirmingProviderChange.value) emit('update:modelValue', val) },
 })
 
 const currentGroupName = computed(() => {
+  if (store.currentWorkspaceScope === 'personal') return t('devWorkspace.personalSpace')
   if (store.currentProjectId) {
     const project = store.meta?.projects.find((project) => project.id === store.currentProjectId)
     return project?.name || t('devWorkspace.unnamedProject')
@@ -275,10 +281,31 @@ function buildPayload(): ConfigPayload | undefined {
   return buildConfigPayload(formData) as ConfigPayload | undefined
 }
 
-function handleSubmit() {
+async function handleSubmit() {
+  if (props.saving || confirmingProviderChange.value) return
   const item = buildPayload()
   if (!item) {
     return
+  }
+
+  const previousProvider = props.item?.fields?.provider
+  const previousMetadata = props.item?.fields?.metadata
+  if (isEditMode.value && previousProvider && previousProvider !== item.fields.provider
+    && previousMetadata && typeof previousMetadata === 'object' && Object.keys(previousMetadata).length > 0) {
+    confirmingProviderChange.value = true
+    let confirmed = false
+    try {
+      confirmed = await confirmDialogService.confirm({
+        title: t('devWorkspace.dynamicForm.changeProviderTitle'),
+        message: t('devWorkspace.dynamicForm.changeProviderMessage'),
+        tone: 'danger',
+        confirmLabel: t('common.confirm'),
+        cancelLabel: t('common.cancel'),
+      })
+    } finally {
+      confirmingProviderChange.value = false
+    }
+    if (!confirmed) return
   }
 
   if (isEditMode.value) {
@@ -286,8 +313,6 @@ function handleSubmit() {
   } else {
     emit('add', item)
   }
-
-  dialogVisible.value = false
 }
 </script>
 

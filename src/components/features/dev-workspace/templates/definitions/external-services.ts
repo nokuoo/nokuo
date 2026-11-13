@@ -1,9 +1,20 @@
 import { getAppLocale } from '@/i18n'
 import { getCommonNameField, getNoteField, type TemplateDef } from './fields'
-import { getMonitoringProviders, getMessagingProviders, getPaymentProviders, getSocialProviders } from './providers'
+import { getCaptchaProviders, getMapProviders, getMonitoringProviders, getMessagingProviders, getPaymentProviders, getPushProviders, getSocialProviders } from './providers'
 
 function tr(zh: string, en: string) {
   return getAppLocale() === 'zh-CN' ? zh : en
+}
+
+function getIntegrationFields() {
+  return [
+    getCommonNameField(),
+    { key: 'provider', label: tr('服务商', 'Provider'), type: 'text' as const, required: true },
+    { key: 'consoleUrl', label: tr('控制台地址', 'Console URL'), type: 'url' as const },
+    { key: 'username', label: tr('账号 / 应用 ID', 'Account / app ID'), type: 'text' as const },
+    { key: 'credential', label: tr('密钥', 'Secret'), type: 'password' as const, secret: true },
+    getNoteField(),
+  ]
 }
 
 export function getExternalServicesTemplates(): TemplateDef[] {
@@ -42,11 +53,11 @@ export function getExternalServicesTemplates(): TemplateDef[] {
     fields: [getCommonNameField(), { key: 'provider', label: tr('服务商', 'Provider'), type: 'text', required: true }, { key: 'consoleUrl', label: tr('控制台地址', 'Console URL'), type: 'url' }, { key: 'username', label: tr('账号 / 发件人', 'Account / sender'), type: 'text' }, { key: 'credential', label: tr('API key / SMTP password', 'API key / SMTP password'), type: 'password', secret: true }, getNoteField()],
   },
   {
-    id: 'social-platform', categoryId: 'external-services', formType: 'platform', name: tr('社交 / 小程序', 'Social / mini program'),
+    id: 'social-platform', categoryId: 'external-services', formType: 'platform', name: tr('开放平台 / 小程序', 'Platforms / mini programs'),
     description: tr('微信、企业微信、钉钉、飞书和小程序。', 'WeChat, WeCom, DingTalk, Feishu, and mini programs.'), keywords: ['wechat', 'mini program', 'wecom', 'dingtalk', 'feishu', '小程序'],
     tags: ['WeChat', 'Mini program', 'Feishu'], icon: 'messages-square', order: 40,
     exportProfile: 'platform',
-    officialTemplate: { sampleRows: [{ name: 'WeChat mini program', provider: 'WeChat', consoleUrl: 'https://mp.weixin.qq.com', username: 'wx_appid', credential: 'app-secret', environment: 'production', status: 'active', tags: 'wechat,miniprogram' }] },
+    officialTemplate: { legacySheetNames: ['社交 小程序'], sampleRows: [{ name: 'WeChat mini program', provider: 'WeChat', consoleUrl: 'https://mp.weixin.qq.com', username: 'wx_appid', credential: 'app-secret', environment: 'production', status: 'active', tags: 'wechat,miniprogram' }] },
     defaultValues: { platformType: 'social' },
     providers: getSocialProviders(),
     fields: [getCommonNameField(), { key: 'provider', label: tr('平台', 'Platform'), type: 'text', required: true }, { key: 'consoleUrl', label: tr('管理地址', 'Admin URL'), type: 'url' }, { key: 'username', label: tr('App ID / Corp ID', 'App ID / Corp ID'), type: 'text' }, { key: 'credential', label: tr('App secret', 'App secret'), type: 'password', secret: true }, getNoteField()],
@@ -60,6 +71,27 @@ export function getExternalServicesTemplates(): TemplateDef[] {
     defaultValues: { platformType: 'monitoring' },
     providers: getMonitoringProviders(),
     fields: [getCommonNameField(), { key: 'provider', label: tr('服务商', 'Provider'), type: 'text', required: true }, { key: 'consoleUrl', label: tr('控制台地址', 'Console URL'), type: 'url' }, { key: 'username', label: tr('组织 / 项目', 'Organization / project'), type: 'text' }, { key: 'credential', label: tr('DSN / token', 'DSN / token'), type: 'password', secret: true }, getNoteField()],
+  },
+  {
+    id: 'map-service', categoryId: 'external-services', formType: 'platform', name: tr('地图服务', 'Map services'),
+    description: tr('高德、百度、腾讯和 Google 地图应用凭据。', 'Credentials for Amap, Baidu, Tencent and Google Maps.'),
+    keywords: ['map', 'amap', 'maps', '地图', '高德', '百度地图', '腾讯地图'], tags: ['Amap', 'Maps'], icon: 'map', order: 52,
+    exportProfile: 'platform', defaultValues: { platformType: 'map' }, providers: getMapProviders(), fields: getIntegrationFields(),
+    officialTemplate: { sampleRows: [{ name: 'Map application', provider: 'amap', 'metadata.webKey': 'example-key' }] },
+  },
+  {
+    id: 'push-service', categoryId: 'external-services', formType: 'platform', name: tr('推送通知', 'Push notifications'),
+    description: tr('极光推送、个推、APNs 和 Firebase 推送。', 'JPush, Getui, APNs and Firebase push notifications.'),
+    keywords: ['push', 'jpush', 'getui', 'apns', 'fcm', '推送', '极光', '个推'], tags: ['APNs', 'FCM'], icon: 'bell', order: 54,
+    exportProfile: 'platform', defaultValues: { platformType: 'push' }, providers: getPushProviders(), fields: getIntegrationFields(),
+    officialTemplate: { sampleRows: [{ name: 'Push application', provider: 'jpush', 'metadata.appKey': 'example-app' }] },
+  },
+  {
+    id: 'captcha-service', categoryId: 'external-services', formType: 'platform', name: tr('验证码服务', 'Captcha services'),
+    description: tr('极验、reCAPTCHA 和 hCaptcha 的站点与密钥。', 'Site keys and secrets for GeeTest, reCAPTCHA and hCaptcha.'),
+    keywords: ['captcha', 'geetest', 'recaptcha', 'hcaptcha', '验证码', '极验'], tags: ['CAPTCHA', 'GeeTest'], icon: 'shield-check', order: 56,
+    exportProfile: 'platform', defaultValues: { platformType: 'captcha' }, providers: getCaptchaProviders(), fields: getIntegrationFields(),
+    officialTemplate: { sampleRows: [{ name: 'Captcha application', provider: 'recaptcha', 'metadata.siteKey': 'example-site-key' }] },
   },
   {
     id: 'webhook', categoryId: 'external-services', formType: 'apikey', name: tr('Webhook / 回调', 'Webhook / callback'),

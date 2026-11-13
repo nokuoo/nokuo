@@ -137,14 +137,14 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import AppEmptyState from '@/components/ui/empty/AppEmptyState.vue'
 import { Input } from '@/components/ui/input'
 import CreateWorkspaceEntryModal from '@/components/features/dev-workspace/CreateWorkspaceEntryModal.vue'
-import { getProjectModuleLabels, hasSecretContent } from '@/components/features/dev-workspace/devWorkspaceSchema'
+import { hasSecretContent } from '@/components/features/dev-workspace/devWorkspaceSchema'
+import { getConfigCategories, type ConfigCategoryId } from '@/components/features/dev-workspace/templates'
 import { getNotesExcerpt } from '@/components/features/dev-workspace/search'
 import ProjectDetailPanel from '@/components/features/projects/ProjectDetailPanel.vue'
 import { confirmDialogService } from '@/services/confirm-dialog-service'
 import { notificationService } from '@/services/notification-service'
 import {
   useDevWorkspaceStore,
-  type ConfigType,
   type Project,
   type ProjectType,
 } from '@/stores/devWorkspace'
@@ -204,15 +204,15 @@ const projectOwnerLabel = computed(() => {
 const secretItemCount = computed(() => selectedProjectItems.value.filter(hasSecretContent).length)
 const moduleStats = computed(() => {
   const counts = selectedProjectItems.value.reduce<Record<string, number>>((acc, item) => {
-    acc[item.type] = (acc[item.type] || 0) + 1
+    acc[item.categoryId] = (acc[item.categoryId] || 0) + 1
     return acc
   }, {})
 
-  return Object.entries(getProjectModuleLabels())
-    .map(([type, label]) => ({
-      type: type as ConfigType,
-      label: t(`devWorkspace.projectManager.modules.${type}` as any) || label,
-      count: counts[type] || 0,
+  return getConfigCategories()
+    .map((category) => ({
+      type: category.id,
+      label: category.name,
+      count: counts[category.id] || 0,
     }))
     .filter((item) => item.count > 0)
 })
@@ -280,7 +280,7 @@ async function openConfigOverview() {
   void router.push('/dev-workspace')
 }
 
-async function openModule(type: ConfigType) {
+async function openModule(type: ConfigCategoryId) {
   if (!selectedProject.value) return
   await store.setCurrentProject(selectedProject.value.id)
   store.setCurrentProjectModule(type)

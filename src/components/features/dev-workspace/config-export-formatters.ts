@@ -43,16 +43,8 @@ function toYaml(value: unknown, indent = 0): string {
     .join('\n')
 }
 
-function toEnvironmentKey(type: string, key: string) {
-  const normalized = key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[^A-Za-z0-9]+/g, '_').toUpperCase()
-  return `${getExportFormatPrefix(type)}_${normalized}`
-}
-
 function buildDockerComposeEnvironment(item: ConfigItem) {
-  const entries = Object.entries(item.fields || {})
-    .filter(([, value]) => ['string', 'number', 'boolean'].includes(typeof value) && value !== '')
-    .map(([key, value]) => `  ${toEnvironmentKey(item.type, key)}: ${toYamlScalar(value)}`)
-  return ['environment:', ...entries].join('\n')
+  return buildProjectEnvAggregate([item], { format: 'docker-compose' })
 }
 
 const toEnvLine = (key: string, value: string | number | boolean | undefined | null): string => {
@@ -86,12 +78,18 @@ function pick(item: ConfigItem, keys: string[]) {
 }
 
 function buildJson(item: ConfigItem, keys: string[]) {
+  const reserved = new Set(['type', 'name', 'templateId', 'categoryId', 'fields'])
+  const fields = Object.entries(item.fields || {}).filter(([, value]) => value !== undefined && value !== '')
+  const additional = Object.fromEntries(fields.filter(([key]) => !reserved.has(key)))
+  const conflicts = Object.fromEntries(fields.filter(([key]) => reserved.has(key)))
   return toJson({
     type: item.type,
     name: item.name,
     templateId: item.templateId,
     categoryId: item.categoryId,
     ...pick(item, keys),
+    ...additional,
+    ...(Object.keys(conflicts).length ? { fields: conflicts } : {}),
   })
 }
 
@@ -218,7 +216,12 @@ function buildServerSshConfig(item: ConfigItem): string {
   lines.push(`  User ${fieldVal(item, 'username') || ''}`)
   lines.push(`  Port ${fieldVal(item, 'port') || 22}`)
   if (fieldVal(item, 'authType') === 'key' && fieldVal(item, 'privateKey')) {
-    lines.push(`  IdentityFile ${fieldVal(item, 'privateKey')}`)
+    const privateKey = String(fieldVal(item, 'privateKey'))
+    if (/-----BEGIN [^-]*PRIVATE KEY-----|[\r\n]/.test(privateKey)) {
+      lines.push(`  # ${t('devWorkspace.exportFormats.sshPrivateKeyNeedsFile')}`)
+    } else {
+      lines.push(`  IdentityFile ${privateKey}`)
+    }
   } else if (fieldVal(item, 'authType') === 'password' && fieldVal(item, 'password')) {
     lines.push('  # Auth method: password')
   }
@@ -472,6 +475,7 @@ function getObjectStorageSecret(item: ConfigItem) {
   return metadata?.secretAccessKey
     || metadata?.accessKeySecret
     || metadata?.secretKey
+    || fieldVal(item, 'accessKeySecret')
     || fieldVal(item, 'credential')
     || ''
 }
@@ -480,6 +484,8 @@ function getObjectStorageAccessKeyId(item: ConfigItem) {
   const metadata = readItemValue(item, 'metadata') as Record<string, any> | undefined
   return metadata?.accessKeyId
     || metadata?.accessKeyID
+    || metadata?.secretId
+    || fieldVal(item, 'accessKeyId')
     || fieldVal(item, 'username')
     || ''
 }
@@ -666,6 +672,14 @@ export function getExportFormats(item: ConfigItem): ExportFormatOption[] {
 
   const finalFormats = [...baseFormats]
 
+  if (template?.source === 'custom' && !finalFormats.some((format) => format.id === 'json')) {
+    finalFormats.push({
+      id: 'json',
+      label: t('devWorkspace.exportFormats.jsonObject'),
+      value: buildJson(item, []),
+    })
+  }
+
   finalFormats.push({
     id: 'plain-text',
     label: t('devWorkspace.exportFormats.plainText'),
@@ -686,7 +700,7 @@ export function getExportFormats(item: ConfigItem): ExportFormatOption[] {
     id: 'docker-compose-env',
     label: t('devWorkspace.exportFormats.dockerComposeEnv'),
     value: buildDockerComposeEnvironment(item),
-    disabledReason: Object.keys(item.fields || {}).length > 0 ? undefined : t('devWorkspace.exportFormats.noExportableFields'),
+    disabledReason: collectConfigEnvEntries(item).length > 0 ? undefined : t('devWorkspace.exportFormats.noExportableFields'),
   })
 
   return finalFormats

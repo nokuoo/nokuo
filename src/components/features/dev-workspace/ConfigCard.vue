@@ -132,6 +132,10 @@
               <span v-else class="list-field-value" :class="{ monospace: field.monospace }">
                 {{ displayFieldValue(field) }}
               </span>
+              <button v-if="field.copyValue" class="field-copy-btn" type="button"
+                :title="t('devWorkspace.configCard.tooltips.copyField', { label: field.label })"
+                :aria-label="t('devWorkspace.configCard.tooltips.copyField', { label: field.label })"
+                @click.stop="copyField(field.label, field.copyValue)"><Copy :size="12" /></button>
             </span>
           </div>
 
@@ -215,7 +219,7 @@ import { getProviderOption } from './platformConfig'
 import { getConfigLastActivityAt, getConfigTypeLabel, hasNotes, readItemValue } from './devWorkspaceSchema'
 import { clipboardService } from '@/services/clipboard-service'
 import { getExportFormats } from './config-export-formatters'
-import { getConfigTemplate, type ConfigCategoryId, type TemplateFieldDefinition } from './templates'
+import { getConfigTemplate, isSensitiveTemplateField, isTemplateFieldVisible, type ConfigCategoryId, type TemplateFieldDefinition } from './templates'
 
 const props = withDefaults(defineProps<{
     item: ConfigItem
@@ -437,7 +441,11 @@ const iconComponent = computed(() => {
 const itemHasNotes = computed(() => hasNotes(props.item))
 
 const typeLabel = computed(() => {
-    return getConfigTemplate(props.item.templateId)?.name || getConfigTypeLabel(props.item.type)
+    const template = getConfigTemplate(props.item.templateId)
+    const provider = template?.formType === 'platform'
+        ? getProviderOption(String(readItemValue(props.item, 'platformType') || template.defaultValues?.platformType || ''), String(readItemValue(props.item, 'provider') || ''))
+        : undefined
+    return (provider?.summaryKeys ? provider.label : template?.name) || getConfigTypeLabel(props.item.type)
 })
 
 const environmentLabel = computed(() => environmentLabels.value[props.item.environment] || props.item.environment)
@@ -514,7 +522,7 @@ function toDisplayField(field: TemplateFieldDefinition, value: unknown, keyPrefi
         value: field.secret ? maskValue(serialized) : displayValue,
         rawValue: field.secret ? serialized : undefined,
         copyValue: serialized,
-        openValue: field.type === 'url' ? serialized : undefined,
+        openValue: field.type === 'url' && !field.secret ? serialized : undefined,
         monospace: field.type === 'password' || field.type === 'url' || field.type === 'textarea',
     }
 }
@@ -523,23 +531,30 @@ const templateDisplayFields = computed<DisplayField[]>(() => {
     const template = getConfigTemplate(props.item.templateId)
     if (!template) return allFields.value
 
+    const platformType = String(readItemValue(props.item, 'platformType') || template.defaultValues?.platformType || '')
+    const providerValue = String(readItemValue(props.item, 'provider') || '')
+    const provider = template.formType === 'platform' ? getProviderOption(platformType, providerValue) : undefined
+
     const fields = template.fields
-        .filter((field) => field.key !== 'name')
-        .map((field) => toDisplayField(field, readFieldValue(field)))
+        .filter((field) => field.key !== 'name' && isTemplateFieldVisible(field, props.item.fields))
+        .map((field) => {
+            const displayField = toDisplayField({ ...field, secret: isSensitiveTemplateField(field) }, readFieldValue(field))
+            if (displayField && field.key === 'provider' && provider) displayField.value = provider.label
+            return displayField
+        })
         .filter((field): field is DisplayField => !!field)
 
     if (template.formType === 'platform') {
-        const platformType = String(readItemValue(props.item, 'platformType') || '')
-        const providerValue = String(readItemValue(props.item, 'provider') || '')
-        const provider = getProviderOption(platformType, providerValue)
         const metadata = (readItemValue(props.item, 'metadata') || {}) as Record<string, unknown>
         for (const field of provider?.fields || []) {
+            if (!isTemplateFieldVisible(field, metadata)) continue
             const displayField = toDisplayField({
                 key: field.key,
                 label: field.label,
-                type: field.type === 'password' ? 'password' : 'text',
-                secret: field.type === 'password',
-            }, metadata[field.key], 'metadata.')
+                type: field.type || 'text',
+                options: field.options,
+                secret: isSensitiveTemplateField(field),
+            }, metadata[field.key] ?? field.defaultValue, 'metadata.')
             if (displayField) fields.push(displayField)
         }
     }
@@ -751,6 +766,15 @@ const orderedDisplayFields = computed(() => templateDisplayFields.value
     .map(({ field }) => field))
 
 const summaryFields = computed(() => {
+    const template = getConfigTemplate(props.item.templateId)
+    const provider = template?.formType === 'platform'
+        ? getProviderOption(String(readItemValue(props.item, 'platformType') || template.defaultValues?.platformType || ''), String(readItemValue(props.item, 'provider') || ''))
+        : undefined
+    if (provider?.summaryKeys?.length) {
+        const selected = provider.summaryKeys.map((key) => templateDisplayFields.value.find((field) => field.key === key))
+            .filter((field): field is DisplayField => Boolean(field))
+        if (selected.length) return selected.slice(0, DEFAULT_SUMMARY_FIELD_COUNT)
+    }
     return orderedDisplayFields.value.slice(0, DEFAULT_SUMMARY_FIELD_COUNT)
 })
 
@@ -1107,6 +1131,11 @@ async function testConnection() {
 }
 
 .card-field-row:hover .field-copy-btn {
+  opacity: 1;
+}
+
+.list-field:hover .field-copy-btn,
+.field-copy-btn:focus-visible {
   opacity: 1;
 }
 

@@ -47,6 +47,7 @@
           <button type="button" :title="t('devWorkspace.customTemplate.deleteField')" @click="removeField(index)"><Trash2 :size="15" /></button>
         </div>
         <p v-if="form.fields.length === 0" class="field-empty">{{ t('devWorkspace.customTemplate.emptyFields') }}</p>
+        <p v-if="hasReservedFieldKey" class="field-error">{{ t('devWorkspace.customTemplate.reservedFieldKey') }}</p>
       </div>
     </div>
 
@@ -70,6 +71,7 @@ import AppDialog from '@/components/ui/dialog/AppDialog.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import FormField from '@/components/ui/form/FormField.vue'
 import { Input } from '@/components/ui/input'
+import { baseFieldKeys } from './devWorkspaceSchema'
 import { getConfigCategories, type ConfigTemplateDefinition, type TemplateFieldType, type TemplateFormType } from './templates'
 
 interface EditableField {
@@ -109,8 +111,12 @@ const fieldTypeOptions = computed(() => {
   ].map((value) => ({ label: t(`devWorkspace.customTemplate.fieldTypes.${value}`), value }))
 })
 const normalizedFields = computed(() => form.fields.map((field) => ({ ...field, key: field.key.trim(), label: field.label.trim() })))
+const hasReservedFieldKey = computed(() => normalizedFields.value.some((field) =>
+  baseFieldKeys.has(field.key) || ['metadata', '__proto__', 'prototype', 'constructor'].includes(field.key),
+))
 const canSubmit = computed(() => Boolean(
   form.name.trim()
+  && !hasReservedFieldKey.value
   && normalizedFields.value.every((field) => field.key && field.label)
   && new Set(normalizedFields.value.map((field) => field.key)).size === normalizedFields.value.length,
 ))
@@ -167,6 +173,7 @@ watch(dialogVisible, (visible) => {
 .field-section__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .field-section__header div { display: grid; gap: 3px; }
 .field-section__header span, .field-empty { color: var(--app-text-muted); font-size: 12px; }
+.field-error { color: var(--app-danger); font-size: 12px; }
 .field-row { display: grid; grid-template-columns: 1.1fr 1fr 130px auto auto 32px; align-items: center; gap: 8px; }
 .field-row label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--app-text-secondary); font-size: 12px; }
 .field-row button { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: var(--app-radius-md); background: transparent; color: var(--app-text-muted); cursor: pointer; }

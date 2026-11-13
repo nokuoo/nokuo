@@ -98,6 +98,7 @@ export interface TemplateSheetDefinition {
   categoryId: ConfigCategoryId
   type: TemplateFormType
   fileSlug: string
+  legacySheetNames?: string[]
   label: string
   columns: TemplateColumnDefinition[]
   sampleRows: Array<Record<string, string | number>>

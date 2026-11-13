@@ -289,11 +289,11 @@
       </template>
     </div>
 
-    <AddConfigModal v-model="showAddModal" :item="editingItem" :initial-type="selectedModuleType"
-      :initial-form-data="prefillFormData" @add="handleAdd" @update="handleUpdate"
+    <ConfigEditorDrawer v-model="showAddModal" :item="editingItem" :initial-type="selectedModuleType"
+      :initial-form-data="prefillFormData" :saving="isSavingConfig" @add="handleAdd" @update="handleUpdate"
       @openImport="handleOpenImportFromPaste" />
 
-    <ModulePickerModal v-model="showModulePicker" @select="handleModuleSelect" />
+    <ModulePickerModal v-model="showModulePicker" :initial-category="pickerCategory" @select="handleModuleSelect" />
 
     <ProjectEnvExportDialog
       v-model="showEnvExportDialog"
@@ -383,10 +383,10 @@ import { browserStorage } from '@/services/browser-storage'
 import DevWorkspaceNav from './DevWorkspaceNav.vue'
 import ConfigCard from './ConfigCard.vue'
 import ConfigDetailDrawer from './ConfigDetailDrawer.vue'
-import AddConfigModal from './AddConfigModal.vue'
+import ConfigEditorDrawer from './ConfigEditorDrawer.vue'
 import ModulePickerModal from './ModulePickerModal.vue'
 import ProjectEnvExportDialog from './ProjectEnvExportDialog.vue'
-import type { ConfigTemplateSelection } from './templates'
+import { getConfigCategories, getDefaultTemplateForFormType, type ConfigCategoryId, type ConfigTemplateSelection } from './templates'
 import PasteRecognitionDrawer from './PasteRecognitionDrawer.vue'
 import ImportWizardDialog from '@/components/features/import/ImportWizardDialog.vue'
 import ScanSystemDirsModal from './ScanSystemDirsModal.vue'
@@ -416,9 +416,16 @@ const vaultStore = useVaultStore()
 const { t, locale } = useI18n()
 const canShowImportActions = computed(() => import.meta.env.DEV || hasNativeHost)
 const showAddModal = ref(false)
+const isSavingConfig = ref(false)
+const pendingCreateId = ref<string | null>(null)
 const showModulePicker = ref(false)
 const editingItem = ref<ConfigItem | null>(null)
 const selectedModuleType = ref<ConfigItem['type'] | null>(null)
+const pickerCategory = computed(() => {
+  const current = store.currentProjectModule
+  if (getConfigCategories().some((category) => category.id === current)) return current as ConfigCategoryId
+  return current === 'all' ? 'all' : getDefaultTemplateForFormType(current as ConfigItem['type'])?.categoryId || 'all'
+})
 const prefillFormData = ref<Record<string, any> | null>(null)
 const loadError = ref('')
 const configDetailDrawerVisible = ref(false)
@@ -429,7 +436,7 @@ const showScanModal = ref(false)
 const canImportIntoCurrentContext = computed(() => (
   store.currentWorkspaceScope === 'personal' || Boolean(store.currentProjectId)
 ))
-const importWizardPresetSource = ref<ImportSourceKind>('official-template-xlsx')
+const importWizardPresetSource = ref<ImportSourceKind | null>('official-template-xlsx')
 const showPasteDrawer = ref(false)
 const showMoveDialog = ref(false)
 const showEnvExportDialog = ref(false)
@@ -693,6 +700,7 @@ watch(showAddModal, (visible) => {
   if (!visible) {
     editingItem.value = null
     selectedModuleType.value = null
+    pendingCreateId.value = null
   }
 })
 
@@ -715,6 +723,8 @@ function handleExternalOpenDetail(event: Event) {
 
 onMounted(async () => {
   window.addEventListener('nokuo-open-config-detail', handleExternalOpenDetail as EventListener)
+  window.addEventListener('nokuo-open-config-add', handleExternalStartAdd)
+  window.addEventListener('nokuo-open-config-import', handleExternalStartImport)
   if (!hasNativeHost) {
     return
   }
@@ -729,33 +739,54 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('nokuo-open-config-detail', handleExternalOpenDetail as EventListener)
+  window.removeEventListener('nokuo-open-config-add', handleExternalStartAdd)
+  window.removeEventListener('nokuo-open-config-import', handleExternalStartImport)
 })
 
-async function handleAdd(item: Omit<ConfigItem, 'id' | 'createdAt' | 'updatedAt' | 'workspaceId' | 'projectId'>, successMessage = t('devWorkspace.addSuccess')) {
-  if (store.currentWorkspaceScope === 'personal') {
-    await store.addItemToCurrentContext(item)
-    notificationService.success(successMessage)
-  } else if (store.currentProjectId) {
-    await store.addProjectItem(store.currentProjectId, item)
-    notificationService.success(successMessage)
+function handleExternalStartAdd() {
+  if (!canImportIntoCurrentContext.value) {
+    notificationService.warning(t('devWorkspace.selectProjectFirst'))
+    return
   }
+  handleStartAdd()
+}
 
-  workspaceFilterMode.value = 'all'
-  showAddModal.value = false
-  prefillFormData.value = null
+function handleExternalStartImport() {
+  if (!canImportIntoCurrentContext.value) {
+    notificationService.warning(t('devWorkspace.selectProjectFirst'))
+    return
+  }
+  importWizardPresetSource.value = null
+  showImportWizard.value = true
+}
+
+async function handleAdd(item: Omit<ConfigItem, 'id' | 'createdAt' | 'updatedAt' | 'workspaceId' | 'projectId'>, successMessage = t('devWorkspace.addSuccess')) {
+  if (isSavingConfig.value) return
+  isSavingConfig.value = true
+  // 重试沿用同一 ID，避免本地已写入但同步入队失败时重复创建。
+  const id = showAddModal.value ? (pendingCreateId.value ||= crypto.randomUUID()) : undefined
+  try {
+    const created = store.currentWorkspaceScope === 'personal'
+      ? await store.addItemToCurrentContext(item, { id })
+      : store.currentProjectId
+        ? await store.addProjectItem(store.currentProjectId, item, { id })
+        : undefined
+    if (!created) throw new Error(t('devWorkspace.selectProjectFirst'))
+    notificationService.success(successMessage)
+    workspaceFilterMode.value = 'all'
+    showAddModal.value = false
+    prefillFormData.value = null
+  } catch (error) {
+    notificationService.error(`${t('devWorkspace.saveConfigFailed')} ${error instanceof Error ? error.message : ''}`.trim())
+  } finally {
+    isSavingConfig.value = false
+  }
 }
 
 function handleStartAdd() {
   prefillFormData.value = null
   if (isProjectSpace.value || isPersonalSpace.value) {
-    if (store.currentProjectModule === 'all') {
-      showModulePicker.value = true
-      return
-    }
-
-    selectedModuleType.value = store.currentProjectModule
-    showAddModal.value = true
-    return
+    showModulePicker.value = true
   }
 }
 
@@ -769,7 +800,7 @@ function handleModuleSelect(selection: ConfigTemplateSelection) {
 }
 
 function handleOpenTemplateImportWizard() {
-  if (!store.currentProjectId) {
+  if (!canImportIntoCurrentContext.value) {
     notificationService.warning(t('devWorkspace.selectProjectFirst'))
     return
   }
@@ -779,7 +810,7 @@ function handleOpenTemplateImportWizard() {
 }
 
 function handleOpenPasswordImportWizard() {
-  if (!store.currentProjectId) {
+  if (!canImportIntoCurrentContext.value) {
     notificationService.warning(t('devWorkspace.selectProjectFirst'))
     return
   }
@@ -789,7 +820,7 @@ function handleOpenPasswordImportWizard() {
 }
 
 function handleOpenStructuredImportWizard() {
-  if (!store.currentProjectId) {
+  if (!canImportIntoCurrentContext.value) {
     notificationService.warning(t('devWorkspace.selectProjectFirst'))
     return
   }
@@ -799,7 +830,7 @@ function handleOpenStructuredImportWizard() {
 }
 
 function handleOpenImportFromPaste() {
-  if (!store.currentProjectId) {
+  if (!canImportIntoCurrentContext.value) {
     notificationService.warning(t('devWorkspace.selectProjectFirst'))
     return
   }
@@ -815,7 +846,7 @@ const panelConfigTypeOptions = computed(() => {
 })
 
 function handleStartPaste() {
-  if (!store.currentProjectId) {
+  if (!canImportIntoCurrentContext.value) {
     notificationService.warning(t('devWorkspace.selectProjectFirst'))
     return
   }
@@ -893,19 +924,25 @@ function handleContentScroll() {
 }
 
 async function handleUpdate(updates: Partial<ConfigItem>) {
-  if (!editingItem.value) {
+  if (!editingItem.value || isSavingConfig.value) {
     return
   }
-
-  if (store.currentWorkspaceScope === 'personal') {
-    await store.updateItemInCurrentContext(editingItem.value.id, updates)
+  isSavingConfig.value = true
+  try {
+    if (store.currentWorkspaceScope === 'personal') {
+      await store.updateItemInCurrentContext(editingItem.value.id, updates)
+    } else if (store.currentProjectId) {
+      await store.updateProjectItem(store.currentProjectId, editingItem.value.id, updates)
+    } else {
+      throw new Error(t('devWorkspace.selectProjectFirst'))
+    }
     notificationService.success(t('devWorkspace.saved'))
-  } else if (store.currentProjectId) {
-    await store.updateProjectItem(store.currentProjectId, editingItem.value.id, updates)
-    notificationService.success(t('devWorkspace.saved'))
+    showAddModal.value = false
+  } catch (error) {
+    notificationService.error(`${t('devWorkspace.saveConfigFailed')} ${error instanceof Error ? error.message : ''}`.trim())
+  } finally {
+    isSavingConfig.value = false
   }
-
-  showAddModal.value = false
 }
 
 async function handleClone(item: ConfigItem) {
@@ -988,6 +1025,14 @@ async function handleDelete(item: ConfigItem) {
 
 async function handleExportPackage() {
   try {
+    const confirmed = await confirmDialogService.confirm({
+      title: t('devWorkspace.exportPackagePlaintextTitle'),
+      message: t('devWorkspace.exportPackagePlaintextMessage'),
+      tone: 'danger',
+      confirmLabel: t('devWorkspace.exportPackagePlaintextConfirm'),
+      cancelLabel: t('common.cancel'),
+    })
+    if (!confirmed) return
     const pkg = await store.exportPackage()
     await host.dialog.exportJsonFile(JSON.stringify(pkg, null, 2), DEV_WORKSPACE_PACKAGE_FILE_NAME)
     notificationService.success(t('devWorkspace.packageExported'))

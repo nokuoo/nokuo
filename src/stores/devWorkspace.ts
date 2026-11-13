@@ -4,6 +4,7 @@ import { host } from '@/platform/host'
 import { useVaultStore } from './vault'
 import { browserStorage } from '@/services/browser-storage'
 import { cryptoService, type EncryptedData } from '@/utils/crypto'
+import { t } from '@/i18n'
 import { normalizeConfigItem } from '@/components/features/dev-workspace/devWorkspaceSchema'
 import {
   DEV_WORKSPACE_SCHEMA_VERSION,
@@ -16,10 +17,11 @@ import {
 import {
   setCustomConfigTemplates,
   type ConfigTemplateDefinition,
+  type ConfigCategoryId,
 } from '@/components/features/dev-workspace/templates'
 
 export type ConfigType = 'database' | 'server' | 'apikey' | 'aiprovider' | 'website' | 'panel' | 'account' | 'platform' | 'devaccess'
-export type ProjectModuleView = 'all' | ConfigType
+export type ProjectModuleView = 'all' | ConfigType | ConfigCategoryId
 export type ConfigEnvironment = 'production' | 'staging' | 'testing' | 'development' | 'other'
 export type ConfigStatus = 'active' | 'expiring' | 'expired' | 'rotation-due' | 'disabled'
 export type ConfigFieldValue = string | number | boolean | null | ConfigFieldValue[] | { [key: string]: ConfigFieldValue }
@@ -345,7 +347,7 @@ export const useDevWorkspaceStore = defineStore('devWorkspace', () => {
     if (!workspaceData.value || !currentProjectId.value) return []
     const items = workspaceData.value.projectItems[currentProjectId.value] || []
     if (currentProjectModule.value === 'all') return items
-    return items.filter((item) => item.type === currentProjectModule.value)
+    return items.filter((item) => item.categoryId === currentProjectModule.value || item.type === currentProjectModule.value)
   })
 
   const currentItems = computed(() => getCurrentItems())
@@ -658,7 +660,7 @@ export const useDevWorkspaceStore = defineStore('devWorkspace', () => {
     if (currentWorkspaceScope.value === 'personal') {
       const items = workspaceData.value.personalItems
       if (currentProjectModule.value === 'all') return items
-      return items.filter((item) => item.type === currentProjectModule.value)
+      return items.filter((item) => item.categoryId === currentProjectModule.value || item.type === currentProjectModule.value)
     }
 
     return currentProjectItems.value
@@ -672,24 +674,28 @@ export const useDevWorkspaceStore = defineStore('devWorkspace', () => {
     return workspaceData.value.projectItems[context.projectId]
   }
 
-  async function addItemToCurrentContext(item: Omit<ConfigItem, 'id' | 'createdAt' | 'updatedAt' | 'workspaceId' | 'projectId'>) {
+  async function addItemToCurrentContext(item: Omit<ConfigItem, 'id' | 'createdAt' | 'updatedAt' | 'workspaceId' | 'projectId'>, options: { id?: string } = {}) {
     const context = getCurrentWorkspaceContext()
     const targetItems = getMutableItemsForContext(context)
     if (!targetItems || !context.workspaceId) return
     const timestamp = now()
+    const itemId = options.id || generateId()
+    const existingIndex = targetItems.findIndex((entry) => entry.id === itemId)
+    const existing = existingIndex >= 0 ? targetItems[existingIndex] : undefined
     const newItem = {
       ...item,
-      id: generateId(),
+      id: itemId,
       workspaceId: context.workspaceId,
       projectId: context.projectId,
-      createdAt: timestamp,
+      createdAt: existing?.createdAt || timestamp,
       updatedAt: timestamp,
-      lifecycleEvents: [
+      lifecycleEvents: existing?.lifecycleEvents || [
         ...(item.lifecycleEvents || []),
         { id: generateId(), type: 'created' as const, timestamp },
       ],
     } as ConfigItem
-    targetItems.push(newItem)
+    if (existingIndex >= 0) targetItems[existingIndex] = newItem
+    else targetItems.push(newItem)
     await saveWorkspaceData()
     return newItem
   }
@@ -746,23 +752,28 @@ export const useDevWorkspaceStore = defineStore('devWorkspace', () => {
     return movedItem
   }
 
-  async function addProjectItem(projectId: string, item: Omit<ConfigItem, 'id' | 'createdAt' | 'updatedAt' | 'workspaceId' | 'projectId'>) {
+  async function addProjectItem(projectId: string, item: Omit<ConfigItem, 'id' | 'createdAt' | 'updatedAt' | 'workspaceId' | 'projectId'>, options: { id?: string } = {}) {
     if (!workspaceData.value) return
     workspaceData.value.projectItems[projectId] ??= []
     const timestamp = now()
+    const itemId = options.id || generateId()
+    const items = workspaceData.value.projectItems[projectId]
+    const existingIndex = items.findIndex((entry) => entry.id === itemId)
+    const existing = existingIndex >= 0 ? items[existingIndex] : undefined
     const newItem = {
       ...item,
-      id: generateId(),
+      id: itemId,
       workspaceId: projectWorkspaceId(projectId),
       projectId,
-      createdAt: timestamp,
+      createdAt: existing?.createdAt || timestamp,
       updatedAt: timestamp,
-      lifecycleEvents: [
+      lifecycleEvents: existing?.lifecycleEvents || [
         ...(item.lifecycleEvents || []),
         { id: generateId(), type: 'created' as const, timestamp },
       ],
     } as ConfigItem
-    workspaceData.value.projectItems[projectId].push(newItem)
+    if (existingIndex >= 0) items[existingIndex] = newItem
+    else items.push(newItem)
     await saveWorkspaceData()
     return newItem
   }
@@ -786,6 +797,55 @@ export const useDevWorkspaceStore = defineStore('devWorkspace', () => {
     workspaceData.value.projectItems[projectId].push(...newItems)
     await saveWorkspaceData()
     return newItems
+  }
+
+  async function addItemsToWorkspace(
+    context: WorkspaceContext,
+    items: Array<Omit<ConfigItem, 'id' | 'createdAt' | 'updatedAt' | 'workspaceId' | 'projectId'>>,
+    ids: string[],
+  ) {
+    if (!workspaceData.value || (context.scope === 'project'
+      && (!context.projectId || !workspaceData.value.projects.some((project) => project.id === context.projectId)))) {
+      throw new Error(t('importWizard.notifications.targetUnavailable'))
+    }
+    const targetItems = getMutableItemsForContext(context)
+    if (!targetItems || !context.workspaceId || ids.length !== items.length) {
+      throw new Error(t('importWizard.notifications.targetUnavailable'))
+    }
+    const timestamp = now()
+    const result = items.map((item, index) => {
+      const existingIndex = targetItems.findIndex((entry) => entry.id === ids[index])
+      const existing = existingIndex >= 0 ? targetItems[existingIndex] : undefined
+      const created = {
+        ...item,
+        id: ids[index],
+        workspaceId: context.workspaceId,
+        projectId: context.projectId,
+        createdAt: existing?.createdAt || timestamp + index,
+        updatedAt: timestamp + index,
+        lifecycleEvents: existing?.lifecycleEvents || [
+          ...(item.lifecycleEvents || []),
+          { id: generateId(), type: 'created' as const, timestamp: timestamp + index },
+        ],
+      } as ConfigItem
+      if (existingIndex >= 0) targetItems[existingIndex] = created
+      else targetItems.push(created)
+      return created
+    })
+    await saveWorkspaceData()
+    return result
+  }
+
+  async function updateItemInWorkspace(context: WorkspaceContext, itemId: string, updates: Partial<ConfigItem>) {
+    if (!workspaceData.value || (context.scope === 'project'
+      && (!context.projectId || !workspaceData.value.projects.some((project) => project.id === context.projectId)))) {
+      throw new Error(t('importWizard.notifications.targetUnavailable'))
+    }
+    const items = getMutableItemsForContext(context)
+    const index = items?.findIndex((item) => item.id === itemId) ?? -1
+    if (!items || index < 0) throw new Error(t('importWizard.notifications.targetUnavailable'))
+    items[index] = { ...items[index], ...updates, workspaceId: items[index].workspaceId, projectId: items[index].projectId, updatedAt: now() }
+    await saveWorkspaceData()
   }
 
   async function updateProjectItem(projectId: string, itemId: string, updates: Partial<ConfigItem>) {
@@ -934,6 +994,20 @@ export const useDevWorkspaceStore = defineStore('devWorkspace', () => {
     if (!workspaceData.value) return null
     const index = workspaceData.value.customTemplates.findIndex((template) => template.id === templateId)
     if (index === -1) return null
+    const current = workspaceData.value.customTemplates[index]
+    const inUse = [workspaceData.value.personalItems, ...Object.values(workspaceData.value.projectItems)]
+      .some((items) => items.some((item) => item.templateId === templateId))
+    if (inUse) {
+      const nextFields = updates.fields || current.fields
+      const fieldsChanged = current.fields.some((field) => {
+        const next = nextFields.find((entry) => entry.key === field.key)
+        return !next || next.type !== field.type || (field.secret && !next.secret)
+      })
+      if (fieldsChanged || (updates.formType && updates.formType !== current.formType)
+        || (updates.categoryId && updates.categoryId !== current.categoryId)) {
+        throw new Error(t('devWorkspace.customTemplate.inUseFieldsChanged'))
+      }
+    }
     workspaceData.value.customTemplates[index] = {
       ...workspaceData.value.customTemplates[index],
       ...updates,
@@ -1002,6 +1076,8 @@ export const useDevWorkspaceStore = defineStore('devWorkspace', () => {
     deleteProject,
     addProjectItem,
     addProjectItems,
+    addItemsToWorkspace,
+    updateItemInWorkspace,
     updateProjectItem,
     deleteProjectItem,
     addItemToCurrentContext,

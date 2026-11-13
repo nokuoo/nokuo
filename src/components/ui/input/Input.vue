@@ -1,12 +1,34 @@
 <template>
-  <div v-if="isTextarea" class="app-input-shell is-textarea">
+  <div v-if="isTextarea" class="app-input-shell is-textarea" :class="{ 'has-password-toggle': showPassword }">
     <textarea
+      v-if="!showPassword || revealed"
+      ref="textareaRef"
       class="app-input app-input--textarea"
       v-bind="$attrs"
       :value="stringValue"
       :rows="rows"
       @input="$emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
     />
+    <input
+      v-else
+      type="password"
+      class="app-input app-input--textarea app-input--masked-multiline"
+      v-bind="$attrs"
+      :value="stringValue"
+      :placeholder="t('common.editMultilineSecret')"
+      readonly
+      @click="showTextarea"
+    />
+    <button
+      v-if="showPassword"
+      type="button"
+      class="app-input-toggle"
+      :aria-label="revealed ? t('common.hideMultilineSecret') : t('common.editMultilineSecret')"
+      @click="revealed ? revealed = false : showTextarea()"
+    >
+      <Eye v-if="!revealed" :size="16" />
+      <EyeOff v-else :size="16" />
+    </button>
   </div>
 
   <div v-else class="app-input-shell" :class="{ 'has-password-toggle': isPasswordField && showPassword }">
@@ -42,8 +64,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { Eye, EyeOff, X } from 'lucide-vue-next'
+import { t } from '@/i18n'
 import './input.scss'
 
 interface InputProps {
@@ -66,6 +89,11 @@ const props = withDefaults(defineProps<InputProps>(), {
 })
 
 const revealed = ref(false)
+const textareaRef = ref<HTMLTextAreaElement | null>(null)
+function showTextarea() {
+  revealed.value = true
+  void nextTick(() => textareaRef.value?.focus())
+}
 const isTextarea = computed(() => props.type === 'textarea')
 const isPasswordField = computed(() => props.type === 'password')
 const resolvedType = computed(() => (revealed.value ? 'text' : props.type))

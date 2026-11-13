@@ -13,7 +13,7 @@
         <div class="import-scope">
           <span>{{ t('importWizard.scope.label') }}</span>
           <strong>{{ currentProjectName }}</strong>
-          <p>{{ t('importWizard.scope.currentProject') }}</p>
+          <p>{{ t(importTarget?.scope === 'personal' ? 'importWizard.scope.currentPersonal' : 'importWizard.scope.currentProject') }}</p>
         </div>
 
         <div class="import-wizard__steps" :aria-label="t('importWizard.steps.ariaLabel')">
@@ -39,7 +39,7 @@
       </aside>
 
       <main class="import-wizard__main">
-        <AppAlert v-if="!store.currentProjectId" :title="t('importWizard.alerts.selectProjectFirst')" type="warning" />
+        <AppAlert v-if="!hasImportTarget" :title="t('importWizard.alerts.selectProjectFirst')" type="warning" />
 
         <template v-else>
           <section v-if="wizard.step === 1" class="wizard-panel source-grid">
@@ -440,7 +440,7 @@ import FormField from '@/components/ui/form/FormField.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import { host } from '@/platform/host'
 import { notificationService } from '@/services/notification-service'
-import { useDevWorkspaceStore, type ConfigItem } from '@/stores/devWorkspace'
+import { useDevWorkspaceStore, type ConfigItem, type WorkspaceContext } from '@/stores/devWorkspace'
 import {
   buildImportReviewItems,
   buildOfficialTemplateCsv,
@@ -481,6 +481,8 @@ const officialFileInput = ref<HTMLInputElement | null>(null)
 const passwordFileInput = ref<HTMLInputElement | null>(null)
 const structuredFileInput = ref<HTMLInputElement | null>(null)
 const revealedSensitiveFieldKeys = ref(new Set<string>())
+const importTarget = ref<WorkspaceContext | null>(null)
+const pendingCreateIds = new Map<string, string>()
 type WizardStep = 1 | 2 | 3 | 4
 const wizard = reactive({
   step: 1 as WizardStep,
@@ -553,9 +555,11 @@ const dialogDescription = computed(() => {
   return t('importWizard.dialog.templatePreview')
 })
 
+const hasImportTarget = computed(() => Boolean(importTarget.value?.workspaceId))
 const targetProjectItems = computed(() => {
-  if (!store.currentProjectId) return [] as ConfigItem[]
-  return store.projectSpace?.projects.find((project) => project.id === store.currentProjectId)?.items || []
+  if (importTarget.value?.scope === 'personal') return store.workspaceData?.personalItems || []
+  if (!importTarget.value?.projectId) return [] as ConfigItem[]
+  return store.workspaceData?.projectItems[importTarget.value.projectId] || []
 })
 const pendingDuplicateCount = computed(() => wizard.reviewItems.filter(isPendingStrongDuplicate).length)
 const readyCount = computed(() => wizard.reviewItems.filter((item) => item.status === 'valid' && !isPendingStrongDuplicate(item)).length)
@@ -564,8 +568,9 @@ const unsupportedCount = computed(() => wizard.reviewItems.filter((item) => item
 const hasUnresolvedDuplicates = computed(() => wizard.reviewItems.some(isPendingStrongDuplicate))
 const canSubmitReview = computed(() => canSubmitImportReview(wizard.reviewItems))
 const currentProjectName = computed(() => {
-  if (!store.currentProjectId) return t('importWizard.project.notSelected')
-  return store.projectSpace?.projects.find((project) => project.id === store.currentProjectId)?.name || t('importWizard.project.unnamed')
+  if (importTarget.value?.scope === 'personal') return t('importWizard.scope.personalName')
+  if (!importTarget.value?.projectId) return t('importWizard.project.notSelected')
+  return store.projectSpace?.projects.find((project) => project.id === importTarget.value?.projectId)?.name || t('importWizard.project.unnamed')
 })
 const selectedSourceLabel = computed(() => {
   return availableSources.value.find((source) => source.value === wizard.source)?.label || t('importWizard.selection.notSelected')
@@ -631,6 +636,7 @@ const reviewGroups = computed(() => {
 
 watch(() => props.modelValue, (visible) => {
   if (visible) {
+    importTarget.value = { ...store.getCurrentWorkspaceContext() }
     resetWizard()
   }
 })
@@ -730,7 +736,7 @@ async function handleOfficialFileChange(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file || !store.currentProjectId) return
+  if (!file || !hasImportTarget.value) return
 
   wizard.fileName = file.name
   await parseIntoReview(async () => parseOfficialTemplateFile(file, wizard.templateCsvTemplateId))
@@ -740,7 +746,7 @@ async function handlePasswordFileChange(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file || !store.currentProjectId) return
+  if (!file || !hasImportTarget.value) return
 
   wizard.fileName = file.name
   await parseIntoReview(async () => parsePasswordCsvFile(file, wizard.passwordProvider === 'auto' ? null : wizard.passwordProvider))
@@ -750,7 +756,7 @@ async function handleStructuredFileChange(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file || !store.currentProjectId) return
+  if (!file || !hasImportTarget.value) return
 
   wizard.fileName = file.name
   await parseIntoReview(() => parseStructuredConfigFile(file))
@@ -764,6 +770,8 @@ async function parseIntoReview(loader: () => Promise<ImportDraft[]>) {
   try {
     const drafts = await loader()
     wizard.reviewItems = buildImportReviewItems(drafts, targetProjectItems.value)
+    pendingCreateIds.clear()
+    for (const item of wizard.reviewItems) pendingCreateIds.set(item.id, crypto.randomUUID())
     wizard.step = 3
   } catch (error) {
     notificationService.error(error instanceof Error ? error.message : t('importWizard.notifications.parseFailed'))
@@ -777,6 +785,7 @@ function resetImportState() {
   wizard.reviewItems = []
   wizard.executionSummary = null
   revealedSensitiveFieldKeys.value = new Set()
+  pendingCreateIds.clear()
 }
 
 function setItemResolution(item: ImportReviewItem, resolution: 'create' | 'update' | 'skip') {
@@ -804,18 +813,26 @@ function getStatusLabel(item: ImportReviewItem) {
 }
 
 async function handleSubmit() {
-  if (!store.currentProjectId || !canSubmitReview.value) return
+  const target = importTarget.value
+  if (!target || !hasImportTarget.value || !canSubmitReview.value) return
 
   wizard.isProcessing = true
   try {
-    wizard.executionSummary = await executeImportReviewItems(store.currentProjectId, wizard.reviewItems, {
-      addProjectItems: store.addProjectItems,
-      updateProjectItem: store.updateProjectItem,
+    wizard.executionSummary = await executeImportReviewItems(target.projectId || '', wizard.reviewItems, {
+      addProjectItems: (_projectId, items) => {
+        const ids = wizard.reviewItems
+          .filter((item) => item.status === 'valid' && item.resolution === 'create' && item.draft)
+          .map((item) => pendingCreateIds.get(item.id)!)
+        return store.addItemsToWorkspace(target, items, ids)
+      },
+      updateProjectItem: (_projectId, itemId, updates) => store.updateItemInWorkspace(target, itemId, updates),
     })
     emit('completed')
     wizard.step = 4
   } catch (error) {
-    notificationService.error(error instanceof Error ? error.message : t('importWizard.notifications.importFailed'))
+    notificationService.error(t('importWizard.notifications.importPartiallyFailed', {
+      error: error instanceof Error ? error.message : t('importWizard.notifications.importFailed'),
+    }))
   } finally {
     wizard.isProcessing = false
   }

@@ -5,6 +5,7 @@ import {
 } from '../../dev-workspace/devWorkspaceSchema'
 import { t } from '@/i18n'
 import type { ConfigType } from '@/stores/devWorkspace'
+import { getConfigTemplate } from '../../dev-workspace/templates'
 import type { ImportDraft } from '../types'
 import {
   createImportId,
@@ -78,7 +79,7 @@ export async function parseOfficialTemplateWorkbook(file: File): Promise<ImportD
 
   for (const sheet of getTemplateSheetDefinitions()) {
     const sheetName = workbook.SheetNames.find((name) => {
-      return name === sheet.fileSlug || name === getTemplateSheetName(sheet, 'zh-CN')
+      return name === sheet.fileSlug || name === getTemplateSheetName(sheet, 'zh-CN') || sheet.legacySheetNames?.includes(name)
     })
     const worksheet = sheetName ? workbook.Sheets[sheetName] : null
     if (!worksheet) continue
@@ -102,7 +103,7 @@ async function blobToArrayBuffer(blob: Blob) {
   })
 }
 
-function parseTagList(value: string) {
+function parseTagList(value = '') {
   return Array.from(new Set(
     value
       .split(/[\n,;|]/)
@@ -125,13 +126,16 @@ function createTemplateImportDraft(
   sheetName?: string,
 ): ImportDraft {
   const sheet = getTemplateSheetDefinitionByTemplateId()[templateId]
+  const template = getConfigTemplate(templateId)
   const rawDraft = {
     ...createDefaultConfig(sheet.type as ConfigType),
+    ...template?.defaultValues,
     type: sheet.type,
     templateId: sheet.templateId,
     categoryId: sheet.categoryId,
   } as Record<string, unknown>
-  const providedFields = sheet.columns.map((column) => column.key)
+  const providedFields: string[] = []
+  const metadata: Record<string, string> = {}
   const normalizedRecord = Object.entries(record).reduce<Record<string, string>>((acc, [key, value]) => {
     acc[normalizeImportKey(key)] = normalizeImportText(value)
     return acc
@@ -139,6 +143,14 @@ function createTemplateImportDraft(
 
   for (const column of sheet.columns) {
     const value = getTemplateRecordValue(normalizedRecord, getTemplateColumnAliases(column))
+    if (value !== undefined && value !== '') {
+      const providedKey = column.key.startsWith('metadata.') ? 'metadata' : column.key
+      if (!providedFields.includes(providedKey)) providedFields.push(providedKey)
+    }
+    if (column.key.startsWith('metadata.')) {
+      if (value) metadata[column.key.slice('metadata.'.length)] = value
+      continue
+    }
     if (column.key === 'tags') {
       rawDraft.tags = parseTagList(value)
       continue
@@ -151,6 +163,8 @@ function createTemplateImportDraft(
       rawDraft[column.key] = value
     }
   }
+
+  if (Object.keys(metadata).length > 0) rawDraft.metadata = metadata
 
   const payload = buildConfigPayload(rawDraft) as ConfigDraftPayload
   const label = t('devWorkspace.importShared.rowLabel', {

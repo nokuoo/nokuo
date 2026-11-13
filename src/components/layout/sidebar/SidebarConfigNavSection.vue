@@ -6,7 +6,7 @@
     <button
       type="button"
       class="sidebar-item sidebar-button"
-      :class="{ active: route.path === '/dev-workspace' && activeModule === 'all' }"
+      :class="{ active: (route.path === '/dev-workspace' || route.path === '/dev-workspace-preview') && activeModule === 'all' }"
       :disabled="configFeatureDisabled"
       :title="configFeatureDisabled ? configFeatureDisabledTitle : t('consoleSidebar.allConfigs')"
       @click="openProjectModule('all')"
@@ -18,11 +18,11 @@
       </span>
     </button>
     <button
-      v-for="item in visibleConfigFeatureItems"
+      v-for="item in configFeatureItems"
       :key="item.id"
       type="button"
       class="sidebar-item sidebar-button"
-      :class="{ active: route.path.startsWith('/dev-workspace/module') && activeModule === item.module }"
+      :class="{ active: (route.path.startsWith('/dev-workspace/module') || route.path === '/dev-workspace-preview') && activeModule === item.module }"
       :disabled="configFeatureDisabled"
       :title="configFeatureDisabled ? configFeatureDisabledTitle : item.label"
       @click="openProjectModule(item.module)"
@@ -40,19 +40,10 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import {
-  Bot,
-  BriefcaseBusiness,
-  Database,
-  Globe,
-  KeyRound,
-  Network,
-  PanelTop,
-  Server,
-  ShieldCheck,
-  UserRound,
-} from 'lucide-vue-next'
+import { BriefcaseBusiness } from 'lucide-vue-next'
 import { useDevWorkspaceStore, type ProjectModuleView } from '@/stores/devWorkspace'
+import { getConfigCategories } from '@/components/features/dev-workspace/templates'
+import { MODULE_PICKER_CATEGORY_ICONS } from '@/components/features/dev-workspace/module-picker-config'
 
 const props = withDefaults(defineProps<{
   collapsed?: boolean
@@ -82,36 +73,26 @@ const currentConfigItems = computed(() => {
   return store.workspaceData?.projectItems[store.currentProjectId] || []
 })
 const configModuleCounts = computed(() => currentConfigItems.value.reduce<Record<string, number>>((acc, item) => {
-  acc[item.type] = (acc[item.type] || 0) + 1
+  acc[item.categoryId] = (acc[item.categoryId] || 0) + 1
   return acc
 }, {}))
 const totalConfigCount = computed(() => currentConfigItems.value.length)
 
-const configFeatureItems = computed(() => {
-  return [
-    { id: 'website', label: t('consoleSidebar.config.website'), module: 'website' as ProjectModuleView, icon: Globe, scopes: ['project'] },
-    { id: 'account', label: t('consoleSidebar.config.account'), module: 'account' as ProjectModuleView, icon: UserRound, scopes: ['project', 'personal'] },
-    { id: 'database', label: t('consoleSidebar.config.database'), module: 'database' as ProjectModuleView, icon: Database },
-    { id: 'server', label: t('consoleSidebar.config.server'), module: 'server' as ProjectModuleView, icon: Server },
-    { id: 'apikey', label: t('consoleSidebar.config.apikey'), module: 'apikey' as ProjectModuleView, icon: KeyRound, scopes: ['project', 'personal'] },
-    { id: 'aiprovider', label: t('consoleSidebar.config.aiprovider'), module: 'aiprovider' as ProjectModuleView, icon: Bot, scopes: ['project', 'personal'] },
-    { id: 'panel', label: t('consoleSidebar.config.panel'), module: 'panel' as ProjectModuleView, icon: PanelTop, scopes: ['project'] },
-    { id: 'platform', label: t('consoleSidebar.config.platform'), module: 'platform' as ProjectModuleView, icon: Network, scopes: ['project', 'personal'] },
-    { id: 'devaccess', label: t('consoleSidebar.config.devaccess'), module: 'devaccess' as ProjectModuleView, icon: ShieldCheck, scopes: ['project', 'personal'] },
-  ]
-})
-
-const visibleConfigFeatureItems = computed(() => configFeatureItems.value.filter((item) => {
-  const scopeVisible = item.scopes?.includes(store.currentWorkspaceScope) ?? store.currentWorkspaceScope === 'project'
-  if (!scopeVisible) return false
-  if (store.currentWorkspaceScope === 'project') return true
-  return (configModuleCounts.value[item.module] || 0) > 0
-}))
+const configFeatureItems = computed(() => getConfigCategories().map((category) => ({
+  id: category.id,
+  label: category.name,
+  module: category.id as ProjectModuleView,
+  icon: MODULE_PICKER_CATEGORY_ICONS[category.id],
+})))
 
 function openProjectModule(module: ProjectModuleView) {
   if (configFeatureDisabled.value) return
   store.setCurrentProjectModule(module)
-  void router.push(module === 'all' ? '/dev-workspace' : `/dev-workspace/module/${module}`)
+  if (store.isMemoryPreview) {
+    void router.push({ path: '/dev-workspace-preview', query: module === 'all' ? {} : { module } })
+  } else {
+    void router.push(module === 'all' ? '/dev-workspace' : `/dev-workspace/module/${module}`)
+  }
 }
 
 function getConfigModuleCount(module: ProjectModuleView) {

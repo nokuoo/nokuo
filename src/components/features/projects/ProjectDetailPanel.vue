@@ -101,14 +101,15 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Archive, FileText, Pencil, Trash2 } from 'lucide-vue-next'
 import AppEmptyState from '@/components/ui/empty/AppEmptyState.vue'
-import type { ConfigType, Project } from '@/stores/devWorkspace'
+import type { Project } from '@/stores/devWorkspace'
+import type { ConfigCategoryId } from '@/components/features/dev-workspace/templates'
 import { useDevWorkspaceStore } from '@/stores/devWorkspace'
 import { useSyncStore } from '@/stores/sync'
 import { getNotesExcerpt } from '@/components/features/dev-workspace/search'
 import NotesDrawer from '@/components/features/dev-workspace/NotesDrawer.vue'
 
 type ModuleStat = {
-  type: ConfigType
+  type: ConfigCategoryId
   label: string
   count: number
 }
@@ -160,7 +161,7 @@ async function persistNotes(value: string) {
 
 defineEmits<{
   (e: 'open-config-overview'): void
-  (e: 'open-module', module: ConfigType): void
+  (e: 'open-module', module: ConfigCategoryId): void
   (e: 'edit-project', project: Project): void
   (e: 'toggle-archive', project: Project): void
   (e: 'delete-project', project: Project): void

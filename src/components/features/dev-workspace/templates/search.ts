@@ -47,7 +47,14 @@ export function searchConfigTemplates(query: string, categoryId?: ConfigCategory
     if (categoryId && categoryId !== 'all' && template.categoryId !== categoryId) return false
     if (!normalizedQuery) return true
     const category = getConfigCategory(template.categoryId)
-    const haystack = [template.name, template.description, category?.name, ...template.keywords, ...template.tags]
+    const haystack = [
+      template.name, template.description, category?.name, ...template.keywords, ...template.tags,
+      ...template.fields.flatMap((field) => [field.key, field.label, ...(field.aliases || [])]),
+      ...(template.providers || []).flatMap((provider) => [
+        provider.value, provider.label,
+        ...provider.fields.flatMap((field) => [field.key, field.label, ...(field.aliases || [])]),
+      ]),
+    ]
       .filter(Boolean)
       .join(' ')
       .toLocaleLowerCase()

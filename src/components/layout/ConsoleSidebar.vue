@@ -64,7 +64,7 @@ const router = useRouter()
 function switchWorkspaceScope(scope: WorkspaceScope) {
   if (workspaceScope.value === scope) return
   void store.setWorkspaceScope(scope).then(() => {
-    void router.push('/dev-workspace')
+    void router.push(store.isMemoryPreview ? '/dev-workspace-preview' : '/dev-workspace')
   })
 }
 </script>

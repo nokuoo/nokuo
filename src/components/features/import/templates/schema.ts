@@ -40,6 +40,18 @@ function buildTemplateColumns(templateId: string): TemplateColumnDefinition[] {
     })
   }
 
+  for (const provider of template.providers || []) {
+    for (const field of provider.fields) {
+      const key = `metadata.${field.key}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      const labels = Array.from(new Set((template.providers || []).flatMap((item) =>
+        item.fields.filter((candidate) => candidate.key === field.key).map((candidate) => candidate.label),
+      )))
+      columns.push({ key, label: key, zhLabel: `${labels.join(' / ')} (${field.key})` })
+    }
+  }
+
   return columns
 }
 
@@ -49,6 +61,7 @@ export function getTemplateSheetDefinitions(): TemplateSheetDefinition[] {
     categoryId: template.categoryId,
     type: template.formType,
     fileSlug: template.officialTemplate?.fileSlug || template.id,
+    legacySheetNames: template.officialTemplate?.legacySheetNames,
     label: template.name,
     columns: buildTemplateColumns(template.id),
     sampleRows: template.officialTemplate?.sampleRows || [],

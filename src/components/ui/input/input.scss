@@ -39,6 +39,15 @@
   resize: vertical;
 }
 
+.app-input--masked-multiline {
+  cursor: text;
+}
+
+.app-input-shell.is-textarea .app-input-toggle {
+  top: 8px;
+  transform: none;
+}
+
 .app-input-toggle {
   position: absolute;
   right: 10px;

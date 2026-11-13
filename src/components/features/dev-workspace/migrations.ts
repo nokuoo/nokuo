@@ -44,6 +44,9 @@ const TEMPLATE_META: Record<string, { type: ConfigType; categoryId: string }> = 
   messaging: { type: 'platform', categoryId: 'external-services' },
   'social-platform': { type: 'platform', categoryId: 'external-services' },
   observability: { type: 'platform', categoryId: 'external-services' },
+  'map-service': { type: 'platform', categoryId: 'external-services' },
+  'push-service': { type: 'platform', categoryId: 'external-services' },
+  'captcha-service': { type: 'platform', categoryId: 'external-services' },
   webhook: { type: 'apikey', categoryId: 'external-services' },
   'git-repository': { type: 'devaccess', categoryId: 'delivery' },
   cicd: { type: 'devaccess', categoryId: 'delivery' },
@@ -82,7 +85,7 @@ function toFieldValue(value: unknown): ConfigFieldValue | undefined {
   return undefined
 }
 
-function collectBusinessFields(raw: Record<string, unknown>) {
+function collectBusinessFields(raw: Record<string, unknown>, preferSavedFields: boolean) {
   const fields: Record<string, ConfigFieldValue> = {}
   if (isRecord(raw.fields)) {
     for (const [key, value] of Object.entries(raw.fields)) {
@@ -91,22 +94,32 @@ function collectBusinessFields(raw: Record<string, unknown>) {
     }
   }
   for (const [key, value] of Object.entries(raw)) {
-    if (META_KEYS.has(key)) continue
+    // v3 的 fields 是权威值；更旧版本保持原有顶层字段迁移规则。
+    if (META_KEYS.has(key) || (preferSavedFields && Object.prototype.hasOwnProperty.call(fields, key))) continue
     const normalized = toFieldValue(value)
     if (key && normalized !== undefined) fields[key] = normalized
   }
   return fields
 }
 
-function migrateConfigItem(raw: unknown) {
+function migrateConfigItem(raw: unknown, preferSavedFields: boolean) {
   if (!isRecord(raw)) return null
   const sourceTemplateId = String(raw.templateId || '')
   const sourceType = String(raw.type || '') as ConfigType
   const sourceCategoryId = String(raw.categoryId || '')
-  const fields = collectBusinessFields(raw)
+  const fields = collectBusinessFields(raw, preferSavedFields)
   let templateId = sourceTemplateId
   let type = sourceType
   let categoryId = sourceCategoryId
+
+  const legacyServiceTemplates: Record<string, string> = {
+    map: 'map-service', push: 'push-service', captcha: 'captcha-service',
+  }
+  const legacyServiceTemplate = legacyServiceTemplates[String(fields.platformType || '')]
+  if (sourceType === 'platform' && legacyServiceTemplate && ['', 'platform', 'payment'].includes(templateId)) {
+    templateId = legacyServiceTemplate
+    categoryId = 'external-services'
+  }
 
   if (templateId === 'ssh-key') {
     templateId = 'server'
@@ -190,9 +203,9 @@ function migrateConfigItem(raw: unknown) {
   }
 }
 
-function migrateItems(items: unknown) {
+function migrateItems(items: unknown, preferSavedFields: boolean) {
   if (!Array.isArray(items)) return []
-  return items.map(migrateConfigItem).filter(Boolean)
+  return items.map((item) => migrateConfigItem(item, preferSavedFields)).filter(Boolean)
 }
 
 export function migrateDevWorkspaceData(raw: unknown): { data: Partial<DevWorkspaceData>; migrated: boolean } {
@@ -207,7 +220,7 @@ export function migrateDevWorkspaceData(raw: unknown): { data: Partial<DevWorksp
     if (!isRecord(project)) continue
     const projectId = String(project.id || '')
     if (!projectId) continue
-    projectItems[projectId] = migrateItems(rawProjectItems[projectId])
+    projectItems[projectId] = migrateItems(rawProjectItems[projectId], schemaVersion >= DEV_WORKSPACE_SCHEMA_VERSION)
   }
 
   return {
@@ -215,7 +228,7 @@ export function migrateDevWorkspaceData(raw: unknown): { data: Partial<DevWorksp
     data: {
       schemaVersion: DEV_WORKSPACE_SCHEMA_VERSION,
       projects: projects as DevWorkspaceData['projects'],
-      personalItems: migrateItems(source.personalItems) as DevWorkspaceData['personalItems'],
+      personalItems: migrateItems(source.personalItems, schemaVersion >= DEV_WORKSPACE_SCHEMA_VERSION) as DevWorkspaceData['personalItems'],
       projectItems: projectItems as DevWorkspaceData['projectItems'],
       customTemplates: Array.isArray(source.customTemplates) ? source.customTemplates as DevWorkspaceData['customTemplates'] : [],
     },

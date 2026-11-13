@@ -38,6 +38,13 @@
         <div class="section-title"><Zap :size="14" />{{ modulePickerTexts.quickAccessSectionTitle }}</div>
         <div class="quick-list">
           <button
+            v-for="entry in featuredProviders"
+            :key="`provider-${entry.provider.value}`"
+            type="button"
+            :data-category="entry.template.categoryId"
+            @click="handleSelect(entry.template, entry.provider.value)"
+          >{{ entry.provider.label }}</button>
+          <button
             v-for="template in quickAccessTemplates"
             :key="'qa-' + template.id"
             type="button"
@@ -45,6 +52,15 @@
             @click="handleSelect(template)"
           >
             {{ template.name }}
+          </button>
+        </div>
+      </section>
+      <section v-if="providerMatches.length" class="quick-access-section">
+        <div class="section-title">{{ t('devWorkspace.modulePicker.providerResults') }}</div>
+        <div class="quick-list">
+          <button v-for="entry in providerMatches" :key="`${entry.template.id}-${entry.provider.value}`" type="button"
+            :data-category="entry.template.categoryId" @click="handleSelect(entry.template, entry.provider.value)">
+            {{ entry.provider.label }} · {{ entry.template.name }}
           </button>
         </div>
       </section>
@@ -189,6 +205,7 @@ import {
 
 const props = defineProps<{
   modelValue: boolean
+  initialCategory?: ConfigCategoryId | 'all'
 }>()
 const store = useDevWorkspaceStore()
 const { t } = useI18n()
@@ -250,6 +267,23 @@ const quickAccessTemplates = computed(() => {
     .filter((tmpl) => !recentIds.has(tmpl.id))
   return [...recent, ...fallback].slice(0, RECENT_MAX)
 })
+const featuredProviders = computed(() => [
+  { templateId: 'payment', providerId: 'wechat-pay' },
+  { templateId: 'payment', providerId: 'alipay' },
+  { templateId: 'social-platform', providerId: 'wechat-miniprogram' },
+].flatMap(({ templateId, providerId }) => {
+  const template = getConfigTemplate(templateId)
+  const provider = template?.providers?.find((item) => item.value === providerId)
+  return template && provider ? [{ template, provider }] : []
+}))
+const providerMatches = computed(() => {
+  const term = query.value.trim().toLocaleLowerCase()
+  if (!term) return []
+  return visibleTemplates.value.flatMap((template) => (template.providers || [])
+    .filter((provider) => [provider.label, provider.value, ...provider.fields.flatMap((field) => [field.key, field.label, ...(field.aliases || [])])]
+      .some((value) => value.toLocaleLowerCase().includes(term)))
+    .map((provider) => ({ template, provider })))
+})
 const dialogTitle = computed(() => modulePickerTexts.value.dialogTitle)
 
 function resolveIcon(categoryId: ConfigCategoryId) {
@@ -292,11 +326,15 @@ function openCustomTemplate(template: ConfigTemplateDefinition | null = null) {
 }
 
 async function handleSaveCustomTemplate(value: Omit<ConfigTemplateDefinition, 'id' | 'source' | 'createdAt' | 'updatedAt'>) {
-  if (editingTemplate.value) await store.updateCustomTemplate(editingTemplate.value.id, value)
-  else await store.addCustomTemplate(value)
-  showCustomTemplateDialog.value = false
-  editingTemplate.value = null
-  notificationService.success(t('devWorkspace.modulePicker.saveSuccess'))
+  try {
+    if (editingTemplate.value) await store.updateCustomTemplate(editingTemplate.value.id, value)
+    else await store.addCustomTemplate(value)
+    showCustomTemplateDialog.value = false
+    editingTemplate.value = null
+    notificationService.success(t('devWorkspace.modulePicker.saveSuccess'))
+  } catch (error) {
+    notificationService.warning(error instanceof Error ? error.message : t('devWorkspace.modulePicker.saveFailed'))
+  }
 }
 
 async function handleDeleteCustomTemplate(template: ConfigTemplateDefinition) {
@@ -314,18 +352,20 @@ async function handleDeleteCustomTemplate(template: ConfigTemplateDefinition) {
   }
 }
 
-function handleSelect(template: ConfigTemplateDefinition) {
+function handleSelect(template: ConfigTemplateDefinition, providerValue?: string) {
   const nextIds = [template.id, ...recentTemplateIds.value.filter((id) => id !== template.id)].slice(0, RECENT_MAX)
   recentTemplateIds.value = nextIds
   localStorage.setItem(RECENT_TEMPLATE_KEY, JSON.stringify(nextIds))
-  emit('select', createTemplateSelection(template))
+  const selection = createTemplateSelection(template)
+  if (providerValue) selection.defaultValues.provider = providerValue
+  emit('select', selection)
   dialogVisible.value = false
 }
 
 watch(dialogVisible, (visible) => {
   if (!visible) return
   query.value = ''
-  selectedCategory.value = 'all'
+  selectedCategory.value = props.initialCategory || 'all'
   loadRecentTemplates()
 }, { immediate: true })
 </script>

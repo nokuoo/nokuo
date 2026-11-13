@@ -83,7 +83,7 @@ describe('DynamicConfigForm', () => {
     expect(wrapper.text()).toContain('Credential mode')
     expect(wrapper.text()).toContain('API Key')
     expect(wrapper.text()).toContain('Advanced info')
-    expect(wrapper.text()).not.toContain('Environment')
+    expect(wrapper.text()).toContain('Environment')
 
     await wrapper.find('button.management-toggle').trigger('click')
 
@@ -165,5 +165,36 @@ describe('DynamicConfigForm', () => {
       },
     })
     expect(visibleWrapper.findAllComponents(FormField).map((field) => field.props('label'))).toContain('Secret / Key')
+  })
+
+  it('masks multiline payment keys and preserves drafts while switching providers', async () => {
+    locale.value = 'en'
+    const pem = '-----BEGIN PRIVATE KEY-----\nAUDIT_ONLY\n-----END PRIVATE KEY-----'
+    const wrapper = mount(DynamicConfigForm, {
+      props: { modelValue: {
+        ...createDefaultConfig('platform'), templateId: 'payment', platformType: 'payment',
+        provider: 'wechat-pay', metadata: { mchId: 'merchant-id', privateKey: pem },
+      } },
+    })
+    await nextTick()
+    const hiddenKey = wrapper.find('input[type="password"][aria-label="Merchant API private key"]')
+    expect(hiddenKey.exists()).toBe(true)
+    expect(hiddenKey.attributes('readonly')).toBeDefined()
+    expect(wrapper.find('textarea[aria-label="Merchant API private key"]').exists()).toBe(false)
+    await hiddenKey.trigger('click')
+    const privateKey = wrapper.find('textarea[aria-label="Merchant API private key"]')
+    expect((privateKey.element as HTMLTextAreaElement).value).toBe(pem)
+
+    const providerSelect = wrapper.findAllComponents(AppSelect).find((select) =>
+      select.props('options')?.some((option: { value: string | number }) => option.value === 'wechat-pay'))!
+    providerSelect.vm.$emit('update:modelValue', 'alipay')
+    await nextTick()
+    expect(wrapper.text()).toContain('Alipay public key')
+    providerSelect.vm.$emit('update:modelValue', 'wechat-pay')
+    await nextTick()
+    const hiddenAgain = wrapper.find('input[type="password"][aria-label="Merchant API private key"]')
+    expect(hiddenAgain.exists()).toBe(true)
+    await hiddenAgain.trigger('click')
+    expect((wrapper.find('textarea[aria-label="Merchant API private key"]').element as HTMLTextAreaElement).value).toBe(pem)
   })
 })

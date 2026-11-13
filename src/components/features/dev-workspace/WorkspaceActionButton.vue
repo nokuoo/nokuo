@@ -1,10 +1,10 @@
 <template>
-  <DropdownMenu v-if="dropdown">
+  <DropdownMenu v-if="props.dropdown">
     <DropdownMenuTrigger
       :as="AppButton"
       class="workspace-action-button"
-      :variant="variant"
-      :title="title"
+      :variant="props.variant"
+      :title="props.title"
       v-bind="restAttrs"
     >
       <slot />
@@ -16,8 +16,8 @@
   <AppButton
     v-else
     class="workspace-action-button"
-    :variant="variant"
-    :title="title"
+    :variant="props.variant"
+    :title="props.title"
     v-bind="restAttrs"
   >
     <slot />
@@ -37,7 +37,7 @@ defineOptions({ inheritAttrs: false })
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
 
-const { variant, title, dropdown } = withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   variant?: ButtonVariant
   title?: string
   dropdown?: boolean

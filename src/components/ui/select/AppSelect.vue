@@ -1,7 +1,7 @@
 <template>
   <div class="app-select-root" v-bind="$attrs">
     <SelectRoot :model-value="selectedKey" @update:model-value="handleValueChange" :disabled="disabled">
-      <SelectTrigger class="app-select-trigger" :class="{ 'has-value': selectedKey !== '' }" :aria-label="t('common.selectOption')">
+      <SelectTrigger class="app-select-trigger" :class="{ 'has-value': selectedKey !== '' }" :aria-label="ariaLabel || t('common.selectOption')">
         <SelectValue :placeholder="resolvedPlaceholder" />
         <SelectIcon class="app-select-icon">
           <ChevronDown :size="16" />
@@ -58,10 +58,12 @@ const props = withDefaults(defineProps<{
   options: AppSelectOption[]
   placeholder?: string
   disabled?: boolean
+  ariaLabel?: string
 }>(), {
   modelValue: null,
   placeholder: '',
   disabled: false,
+  ariaLabel: '',
 })
 
 const emit = defineEmits<{

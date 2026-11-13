@@ -30,7 +30,7 @@
     </section>
 
     <section class="quick-actions">
-      <button type="button" class="quick-action-card" @click="router.push('/dev-workspace')">
+      <button type="button" class="quick-action-card" @click="openWorkspaceAction('add')">
         <span class="quick-action-icon quick-action-icon--blue">
           <Plus :size="18" />
         </span>
@@ -119,7 +119,7 @@
             >
               <span class="row-main">
                 <strong>{{ entry.item.name }}</strong>
-                <small>{{ getConfigTypeLabel(entry.item.type) }} · {{ entry.ownerLabel }}</small>
+                <small>{{ getConfigTemplate(entry.item.templateId)?.name || getConfigTypeLabel(entry.item.type) }} · {{ entry.ownerLabel }}</small>
               </span>
               <span class="row-metrics">{{ formatTime(getConfigLastActivityAt(entry.item)) }}</span>
             </button>
@@ -143,7 +143,7 @@
       <article class="summary-panel">
         <h2>{{ t('devWorkspace.dashboard.panels.configDistribution') }}</h2>
         <div class="stat-list">
-          <div v-for="item in configTypeStats" :key="item.label" class="stat-row">
+          <div v-for="item in configCategoryStats" :key="item.label" class="stat-row">
             <span>{{ item.label }}</span>
             <strong>{{ item.count }}</strong>
           </div>
@@ -155,14 +155,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import {
   getConfigLastActivityAt,
   getConfigTypeLabel,
-  getConfigTypeOptions,
 } from '@/components/features/dev-workspace/devWorkspaceSchema'
+import { getConfigCategories, getConfigTemplate } from '@/components/features/dev-workspace/templates'
 import { useDevWorkspaceStore, type ConfigItem, type Project, type ProjectType } from '@/stores/devWorkspace'
 import { useSettingsStore } from '@/stores/settings'
 import { useSyncStore } from '@/stores/sync'
@@ -300,16 +300,15 @@ const projectTypeStats = computed(() => {
     .map((type) => ({ label: t(`devWorkspace.dashboard.projectTypeLabels.${type}`), count: counts[type] || 0 }))
     .filter((item) => item.count > 0)
 })
-const configTypeStats = computed(() => {
+const configCategoryStats = computed(() => {
   const counts = allConfigEntries.value.reduce<Record<string, number>>((acc, entry) => {
-    acc[entry.item.type] = (acc[entry.item.type] || 0) + 1
+    acc[entry.item.categoryId] = (acc[entry.item.categoryId] || 0) + 1
     return acc
   }, {})
 
-  return getConfigTypeOptions()
-    .map((option) => ({ label: option.label, count: counts[option.value] || 0 }))
+  return getConfigCategories()
+    .map((category) => ({ label: category.name, count: counts[category.id] || 0 }))
     .filter((item) => item.count > 0)
-    .slice(0, 8)
 })
 
 const projectCount = computed(() => devWorkspaceStore.projects.filter((p) => !p.archived).length)
@@ -325,7 +324,13 @@ const syncStatusInfo = computed(() => {
 })
 
 function handleImportConfig() {
-  void router.push('/dev-workspace')
+  void openWorkspaceAction('import')
+}
+
+async function openWorkspaceAction(action: 'add' | 'import') {
+  await router.push('/dev-workspace')
+  await nextTick()
+  window.dispatchEvent(new CustomEvent(`nokuo-open-config-${action}`))
 }
 
 function getProjectItemCount(projectId: string) {
@@ -365,9 +370,10 @@ async function openConfig(item: ConfigItem) {
   } else {
     await devWorkspaceStore.setWorkspaceScope('personal')
   }
-  devWorkspaceStore.setCurrentProjectModule(item.type)
+  const category = getConfigCategories().find((entry) => entry.id === item.categoryId)?.id || item.type
+  devWorkspaceStore.setCurrentProjectModule(category)
   void devWorkspaceStore.touchItem(item.id)
-  await router.push(`/dev-workspace/module/${item.type}`)
+  await router.push(`/dev-workspace/module/${category}`)
 }
 
 </script>

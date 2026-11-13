@@ -15,7 +15,7 @@ import DevWorkspacePanel from '../components/features/dev-workspace/DevWorkspace
 const route = useRoute()
 const devWorkspaceStore = useDevWorkspaceStore()
 
-watch(() => route.params.module, (module) => {
+watch(() => route.params.module || (devWorkspaceStore.isMemoryPreview ? route.query.module : undefined), (module) => {
     if (typeof module === 'string') {
         devWorkspaceStore.setCurrentProjectModule(module as any)
     } else {
