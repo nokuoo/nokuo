@@ -102,7 +102,12 @@ export interface RemoteSyncStatusEntry {
   lastSyncedRevision?: number
 }
 
-export type LocalSyncOutboxKind = 'upload' | 'delete' | 'sync-manifest'
+export type LocalSyncOutboxKind =
+  | 'upload'
+  | 'delete'
+  | 'sync-manifest'
+  | 'sync-doc-meta'
+  | 'sync-doc-index'
 export type LocalSyncFlushMode = 'immediate' | 'debounced'
 
 export interface LocalSyncOutboxInput {

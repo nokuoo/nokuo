@@ -13,6 +13,7 @@ use crate::menu::refresh_menu;
 const STORE_FILE_NAME: &str = "nokuo-state.json";
 const LEGACY_STORE_FILE_NAME: &str = "melon-state.json";
 const LEGACY_CONTENT_DIR: &str = "documents";
+const BLOB_STORE_DIR: &str = "state-blobs";
 const VAULT_ROOT_KEY: &str = "vaultPath";
 const APP_LOCALE_KEY: &str = "nokuo-language";
 const LEGACY_APP_LOCALE_KEY: &str = "melon-language";
@@ -131,7 +132,11 @@ pub fn store_get_value(app: AppHandle, key: String) -> Result<Option<Value>, Str
 #[tauri::command]
 pub fn store_set_value(app: AppHandle, key: String, value: Value) -> Result<(), String> {
     let mut state = load_store_state(&app)?;
-    state.entries.insert(key.clone(), value);
+    if value.is_null() {
+        state.entries.remove(&key);
+    } else {
+        state.entries.insert(key.clone(), value);
+    }
     save_store_state(&app, &state)?;
 
     if key == APP_LOCALE_KEY || key == LEGACY_APP_LOCALE_KEY {
@@ -139,6 +144,51 @@ pub fn store_set_value(app: AppHandle, key: String, value: Value) -> Result<(), 
     }
 
     Ok(())
+}
+
+fn blob_file_path(app: &AppHandle, key: &str) -> Result<PathBuf, String> {
+    let dir = app_data_dir(app)?.join(BLOB_STORE_DIR);
+    fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
+    let safe_key: String = key
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    Ok(dir.join(format!("{safe_key}.json")))
+}
+
+/// 体积可能持续增长的状态单独成文件，避免把 nokuo-state.json 撑大。
+#[tauri::command]
+pub fn store_get_blob_value(app: AppHandle, key: String) -> Result<Option<Value>, String> {
+    let path = blob_file_path(&app, &key)?;
+    if !path.exists() {
+        return Ok(None);
+    }
+    let text = fs::read_to_string(path).map_err(|err| err.to_string())?;
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    serde_json::from_str(&text)
+        .map(Some)
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub fn store_set_blob_value(app: AppHandle, key: String, value: Value) -> Result<(), String> {
+    let path = blob_file_path(&app, &key)?;
+    if value.is_null() {
+        if path.exists() {
+            fs::remove_file(path).map_err(|err| err.to_string())?;
+        }
+        return Ok(());
+    }
+    let json = serde_json::to_string(&value).map_err(|err| err.to_string())?;
+    atomic_write_bytes(&path, json.as_bytes())
 }
 
 #[tauri::command]

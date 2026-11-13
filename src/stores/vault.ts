@@ -32,6 +32,7 @@ const LEGACY_AUTO_LOCK_DURATION_STORAGE_KEY = 'melon_auto_lock_duration'
 const RESTORE_REPLACE_TARGETS = [
   'vault.json',
   'manifest.enc',
+  'meta',
   'docs',
   'assets',
   'trash',
@@ -406,6 +407,8 @@ export const useVaultStore = defineStore('vault', () => {
       enqueueUpload: (operation) => remoteSyncService.syncOutbox.enqueueUpload(operation),
       enqueueDelete: (relativePath, flush) => remoteSyncService.syncOutbox.enqueueDelete(relativePath, flush),
       enqueueManifest: (flush) => remoteSyncService.syncOutbox.enqueueManifest(flush),
+      enqueueDocMeta: (docId, flush) => remoteSyncService.syncOutbox.enqueueDocMeta(docId, flush),
+      enqueueDocIndex: (flush) => remoteSyncService.syncOutbox.enqueueDocIndex(flush),
     },
   })
   remoteSyncService = createVaultRemoteSyncService({
@@ -417,6 +420,10 @@ export const useVaultStore = defineStore('vault', () => {
     canWriteRemoteSync: canWriteCurrentVault,
     serializeManifest: storageService.serializeManifest,
     parseManifestBase64: storageService.parseManifestBase64,
+    parseDocIndexBase64: storageService.parseDocIndexBase64,
+    parseDocMetaBase64: storageService.parseDocMetaBase64,
+    writeDocMetaFile: (docId: string) => storageService.writeDocMetaFile(docId),
+    flushManifestIndex: storageService.flushManifestIndex,
     downloadVaultFile: async (relativePath: string) => {
       if (!state.isUnlocked || !state.vaultConfig) throw new Error('Vault is locked')
       const result = await remoteSyncService.downloadS3Object(buildS3ObjectKey(relativePath))
@@ -436,6 +443,9 @@ export const useVaultStore = defineStore('vault', () => {
     refreshVaultConfig: storageService.refreshVaultConfig,
     loadManifest: storageService.loadManifest,
     saveManifest: storageService.saveManifest,
+    markManifestDirty: storageService.markManifestDirty,
+    markDocEntryDirty: storageService.markDocEntryDirty,
+    markDocIndexDirty: storageService.markDocIndexDirty,
     readDocumentContent: storageService.readDocumentContent,
     writeDocumentContent: storageService.writeDocumentContent,
     shouldDeferFlush: () => Date.now() < remoteFlushDeferredUntil,
@@ -463,7 +473,11 @@ export const useVaultStore = defineStore('vault', () => {
     writeVaultText,
     refreshVaultConfig,
     loadManifest: rawLoadManifest,
-    saveManifest,
+    saveManifest: rawSaveManifest,
+    markManifestDirty,
+    markDocEntryDirty,
+    markDocIndexDirty,
+    resetManifestCache,
     ensureDocumentEntry,
     getDocKey,
     readDocumentContent,
@@ -473,8 +487,19 @@ export const useVaultStore = defineStore('vault', () => {
     purgeDocument,
     copyDocument,
     updateIndex,
+    compactManifest,
     createVaultDirectories,
   } = storageService
+
+  // 外部调用方（视图、测试）可能直接改过 state.manifest，
+  // 因此对外暴露的 saveManifest 保守地标记为脏，确保一定落盘。
+  async function saveManifest(options: { queueRemote?: boolean; flushIndex?: boolean } = {}) {
+    markManifestDirty()
+    for (const docId of Object.keys(state.manifest?.docs || {})) {
+      markDocEntryDirty(docId)
+    }
+    return rawSaveManifest(options)
+  }
 
   async function loadManifest() {
     try {
@@ -563,6 +588,7 @@ export const useVaultStore = defineStore('vault', () => {
     state.masterKey = masterKey
     state.isUnlocked = true
     state.manifest = defaultEmptyManifest()
+    resetManifestCache()
     clearKeyCache(docKeyCache)
     await useSettingsStore().unlockS3Credentials(state.masterKey)
     await api.vaultWriteText('vault.json', JSON.stringify(config, null, 2))
@@ -971,6 +997,7 @@ export const useVaultStore = defineStore('vault', () => {
 
   function lock() {
     resetRemoteSyncState()
+    resetManifestCache()
     useSettingsStore().lockS3Credentials()
     zeroBytes(state.masterKey)
     state.masterKey = null
@@ -1060,6 +1087,7 @@ export const useVaultStore = defineStore('vault', () => {
     purgeDocument,
     copyDocument,
     updateIndex,
+    compactManifest,
     saveManifest,
     isSessionActive,
     uploadAllToS3,

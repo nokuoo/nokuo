@@ -9,12 +9,14 @@ import type {
   LocalSyncOutboxItem,
   LocalSyncState,
   ManifestAssetEntry,
+  ManifestDocEntryV2,
   ManifestNodeShape,
   ManifestV2,
   RemoteSyncConflictEntry,
   RemoteSyncStatusEntry,
   VaultState,
 } from '@/services/vault-types'
+import { VAULT_DOC_INDEX_FILE, docMetaPath } from '@/services/vault-paths'
 import type { S3DownloadFileResult } from '@/platform/host/types'
 import type { S3Config } from '@/stores/settings'
 import { threeWayMerge } from '@/services/three-way-merge-service'
@@ -27,11 +29,18 @@ interface VaultRemoteSyncServiceOptions {
   buildS3ObjectKey: (relativePath: string) => string
   canWriteRemoteSync?: () => boolean
   serializeManifest: () => Promise<string>
-  parseManifestBase64: (base64: string) => Promise<ManifestV2>
+  parseManifestBase64: (base64: string) => Promise<{ manifest: ManifestV2; docsFromIndex: boolean }>
+  parseDocIndexBase64: (base64: string) => Promise<Record<string, ManifestDocEntryV2>>
+  parseDocMetaBase64: (base64: string) => Promise<ManifestDocEntryV2 | null>
+  writeDocMetaFile: (docId: string) => Promise<void>
+  flushManifestIndex: () => Promise<void>
   downloadVaultFile: (relativePath: string) => Promise<boolean>
   refreshVaultConfig: () => Promise<void>
   loadManifest: () => Promise<void>
-  saveManifest: (options?: { queueRemote?: boolean }) => Promise<void>
+  saveManifest: (options?: { queueRemote?: boolean; flushIndex?: boolean }) => Promise<void>
+  markManifestDirty: () => void
+  markDocEntryDirty: (docId: string) => void
+  markDocIndexDirty: () => void
   readDocumentContent: (docId: string) => Promise<string>
   writeDocumentContent: (
     docId: string,
@@ -41,6 +50,7 @@ interface VaultRemoteSyncServiceOptions {
   ) => Promise<void>
   shouldDeferFlush?: () => boolean
   requireNativeHost: () => {
+    vaultExists: (relativePath: string) => Promise<boolean>
     vaultReadText: (relativePath: string) => Promise<string>
     vaultReadBinaryBase64: (relativePath: string) => Promise<string>
     vaultWriteText: (relativePath: string, content: string) => Promise<void>
@@ -91,10 +101,17 @@ export const createVaultRemoteSyncService = ({
   canWriteRemoteSync = () => true,
   serializeManifest,
   parseManifestBase64,
+  parseDocIndexBase64,
+  parseDocMetaBase64,
+  writeDocMetaFile,
+  flushManifestIndex,
   downloadVaultFile,
   refreshVaultConfig,
   loadManifest,
   saveManifest,
+  markManifestDirty,
+  markDocEntryDirty,
+  markDocIndexDirty,
   readDocumentContent,
   writeDocumentContent,
   shouldDeferFlush = () => false,
@@ -109,6 +126,9 @@ export const createVaultRemoteSyncService = ({
   let remoteSyncRetryTimer: ReturnType<typeof setTimeout> | null = null
   let remoteSyncRetryAttempt = 0
   let localSyncStatePromise: Promise<LocalSyncState> | null = null
+  let pendingLegacyLocalSyncStateCleanup = false
+  let lastUploadedManifestBase64: string | null = null
+  let lastUploadedDocIndexBase64: string | null = null
   let debounceFlushTimer: ReturnType<typeof setTimeout> | null = null
   let outboxWritePromise: Promise<void> = Promise.resolve()
   const textEncoder = new TextEncoder()
@@ -145,11 +165,46 @@ export const createVaultRemoteSyncService = ({
     outbox: [],
   })
 
+  // 本地同步状态只应保留「还没同步完」的部分：
+  // 已同步文档的明文基线、已清理文档的残留条目都会让状态文件无限增长。
+  const compactLocalSyncState = (localState: LocalSyncState) => {
+    const pendingDocIds = new Set(
+      (localState.outbox || [])
+        .map((item) => item.docId)
+        .filter((docId): docId is string => Boolean(docId)),
+    )
+
+    for (const [docId, docState] of Object.entries(localState.docs || {})) {
+      if (state.manifest && !state.manifest.docs[docId]) {
+        delete localState.docs[docId]
+        continue
+      }
+      if (!docState.dirty && !pendingDocIds.has(docId)) {
+        // 干净文档的 base 就是磁盘上的当前正文，需要时重新读取即可。
+        delete docState.baseContent
+      }
+    }
+
+    const pendingPaths = new Set((localState.outbox || []).map((item) => item.relativePath))
+    for (const [relativePath, fileState] of Object.entries(localState.files || {})) {
+      if (!fileState.dirty && !pendingPaths.has(relativePath)) {
+        delete localState.files[relativePath]
+      }
+    }
+  }
+
   const loadLocalSyncState = async () => {
     if (!localSyncStatePromise) {
       localSyncStatePromise = (async () => {
-        const stored = await host.storage.getValue(getLocalSyncStateKey())
-          || await host.storage.getValue(getLegacyLocalSyncStateKey())
+        const fromBlob = await host.storage.getBlobValue(getLocalSyncStateKey())
+        const legacyStored = fromBlob
+          ? null
+          : await host.storage.getValue(getLocalSyncStateKey())
+            || await host.storage.getValue(getLegacyLocalSyncStateKey())
+        if (!fromBlob && legacyStored) {
+          pendingLegacyLocalSyncStateCleanup = true
+        }
+        const stored = fromBlob || legacyStored
         const saved = stored?.encrypted && stored?.payload && state.masterKey
           ? JSON.parse(textDecoder.decode(await cryptoService.decryptBytes(base64ToBytes(stored.payload), state.masterKey)))
           : stored
@@ -172,18 +227,25 @@ export const createVaultRemoteSyncService = ({
 
   const persistLocalSyncState = async (nextState?: LocalSyncState) => {
     const localState = nextState || await loadLocalSyncState()
+    compactLocalSyncState(localState)
     if (state.masterKey) {
       const encrypted = await cryptoService.encryptBytes(textEncoder.encode(JSON.stringify(localState)), state.masterKey)
-      await host.storage.setValue(getLocalSyncStateKey(), {
+      await host.storage.setBlobValue(getLocalSyncStateKey(), {
         version: 1,
         vaultId: localState.vaultId,
         encrypted: true,
         payload: bytesToBase64(encrypted),
       })
+      // 旧版本把同步状态放在通用 store 里，迁移后清空以免 nokuo-state.json 继续膨胀。
+      if (pendingLegacyLocalSyncStateCleanup) {
+        pendingLegacyLocalSyncStateCleanup = false
+        await host.storage.setValue(getLocalSyncStateKey(), null).catch(() => undefined)
+        await host.storage.setValue(getLegacyLocalSyncStateKey(), null).catch(() => undefined)
+      }
       return
     }
 
-    await host.storage.setValue(getLocalSyncStateKey(), JSON.parse(JSON.stringify(localState)))
+    await host.storage.setBlobValue(getLocalSyncStateKey(), JSON.parse(JSON.stringify(localState)))
   }
 
   const waitForPendingOutboxWrites = async () => {
@@ -238,6 +300,9 @@ export const createVaultRemoteSyncService = ({
 
   const resetLocalSyncStateCache = () => {
     localSyncStatePromise = null
+    pendingLegacyLocalSyncStateCleanup = false
+    lastUploadedManifestBase64 = null
+    lastUploadedDocIndexBase64 = null
   }
 
   const getRemoteSyncStatusEntry = (relativePath: string) => {
@@ -271,7 +336,7 @@ export const createVaultRemoteSyncService = ({
 
   const uploadToS3Now = async (relativePath: string, base64Data: string) => {
     const config = getS3Config()
-    if (!isS3SyncActive() || !canWriteRemoteSync()) return
+    if (!isS3SyncActive() || !canWriteRemoteSync()) return false
 
     const key = buildS3ObjectKey(relativePath)
     await host.s3.upload({
@@ -280,6 +345,26 @@ export const createVaultRemoteSyncService = ({
       buffer: Uint8Array.from(atob(base64Data), c => c.charCodeAt(0)).buffer,
       key,
     }, JSON.parse(JSON.stringify(config)))
+    return true
+  }
+
+  // manifest 是整个库的元数据，重复上传成本高；内容没变时跳过。
+  const uploadManifestIfChanged = async () => {
+    const manifestBase64 = await serializeManifest()
+    if (manifestBase64 === lastUploadedManifestBase64) return
+    if (await uploadToS3Now('manifest.enc', manifestBase64)) {
+      lastUploadedManifestBase64 = manifestBase64
+    }
+  }
+
+  const uploadDocIndexIfChanged = async () => {
+    const api = requireNativeHost()
+    if (!await api.vaultExists(VAULT_DOC_INDEX_FILE)) return
+    const indexBase64 = await api.vaultReadBinaryBase64(VAULT_DOC_INDEX_FILE)
+    if (indexBase64 === lastUploadedDocIndexBase64) return
+    if (await uploadToS3Now(VAULT_DOC_INDEX_FILE, indexBase64)) {
+      lastUploadedDocIndexBase64 = indexBase64
+    }
   }
 
   const deleteFromS3Now = async (relativePath: string) => {
@@ -288,13 +373,60 @@ export const createVaultRemoteSyncService = ({
     await host.s3.deleteFile(buildS3ObjectKey(relativePath), JSON.parse(JSON.stringify(config)))
   }
 
+  const readRemoteDocIndex = async (): Promise<Record<string, ManifestDocEntryV2> | null> => {
+    try {
+      const result = await downloadS3Object(buildS3ObjectKey(VAULT_DOC_INDEX_FILE))
+      if (!result.success || !result.base64) return null
+      return await parseDocIndexBase64(result.base64)
+    } catch (error) {
+      console.warn('[S3 Sync] Failed to read remote document index', error)
+      return null
+    }
+  }
+
+  const readRemoteDocEntry = async (docId: string): Promise<ManifestDocEntryV2 | null> => {
+    try {
+      const result = await downloadS3Object(buildS3ObjectKey(docMetaPath(docId)))
+      if (result.success && result.base64) {
+        const entry = await parseDocMetaBase64(result.base64)
+        if (entry) return entry
+      }
+    } catch (error) {
+      console.warn('[S3 Sync] Failed to read remote document metadata', error)
+    }
+
+    const index = await readRemoteDocIndex()
+    if (index) return index[docId] || null
+
+    // 兼容尚未升级到拆分布局的远端：文档条目还在 manifest.enc 里。
+    try {
+      const legacy = await downloadS3Object(buildS3ObjectKey('manifest.enc'))
+      if (legacy.success && legacy.base64) {
+        const parsed = await parseManifestBase64(legacy.base64)
+        if (!parsed.docsFromIndex) {
+          return parsed.manifest.docs[docId] || null
+        }
+      }
+    } catch (error) {
+      console.warn('[S3 Sync] Failed to read legacy remote manifest', error)
+    }
+    return null
+  }
+
   const readRemoteManifest = async (): Promise<ManifestV2 | null> => {
     if (!state.isUnlocked || !state.vaultConfig || !isS3SyncActive()) return null
 
     try {
       const result = await downloadS3Object(buildS3ObjectKey('manifest.enc'))
       if (!result.success || !result.base64) return null
-      return await parseManifestBase64(result.base64)
+      const parsed = await parseManifestBase64(result.base64)
+      if (parsed.docsFromIndex) {
+        const docs = await readRemoteDocIndex()
+        // 索引读不到时不能当成「远端没有文档」，否则 pull 会误删本地条目。
+        if (!docs) return null
+        parsed.manifest.docs = docs
+      }
+      return parsed.manifest
     } catch (error) {
       console.warn('[S3 Sync] Failed to read remote manifest', error)
       return null
@@ -500,8 +632,7 @@ export const createVaultRemoteSyncService = ({
             if (operation.docId) {
               const localEntry = state.manifest?.docs[operation.docId]
               const baseRevisionId = operation.baseRevisionId || localState.docs[operation.docId]?.baseRevisionId
-              const remoteManifest = await readRemoteManifest()
-              const remoteEntry = remoteManifest?.docs[operation.docId]
+              const remoteEntry = await readRemoteDocEntry(operation.docId)
               const remoteRevisionId = remoteEntry?.revisionId
               const expectedRemoteRevisionIds = new Set(
                 [
@@ -568,8 +699,23 @@ export const createVaultRemoteSyncService = ({
             }
           } else if (operation.kind === 'sync-manifest') {
             await saveManifest({ queueRemote: false })
-            const manifestBase64 = await serializeManifest()
-            await uploadToS3Now('manifest.enc', manifestBase64)
+            await uploadManifestIfChanged()
+          } else if (operation.kind === 'sync-doc-meta') {
+            const docId = operation.docId
+            if (docId && state.manifest?.docs[docId]) {
+              // 元数据文件在保存正文时已经落盘，这里只补一个缺失的情况。
+              const relativePath = docMetaPath(docId)
+              if (!await requireNativeHost().vaultExists(relativePath)) {
+                await writeDocMetaFile(docId)
+              }
+              const metaBase64 = await requireNativeHost().vaultReadBinaryBase64(relativePath)
+              await uploadToS3Now(relativePath, metaBase64)
+            } else if (docId) {
+              await deleteFromS3Now(docMetaPath(docId))
+            }
+          } else if (operation.kind === 'sync-doc-index') {
+            await flushManifestIndex()
+            await uploadDocIndexIfChanged()
           } else {
             await deleteFromS3Now(operation.relativePath)
             delete localState.files[operation.relativePath]
@@ -597,9 +743,11 @@ export const createVaultRemoteSyncService = ({
 
       await waitForPendingOutboxWrites()
       if (localState.outbox.length === 0 && isS3SyncActive() && state.manifest && canPublishCurrentManifest(localState)) {
-        await saveManifest({ queueRemote: false })
-        const manifestBase64 = await serializeManifest()
-        await uploadToS3Now('manifest.enc', manifestBase64)
+        await saveManifest({ queueRemote: false, flushIndex: true })
+        // 先发布索引再发布树 manifest：远端 manifest 切到 v3 之后，
+        // 读取方依赖 meta/index.enc 才能看到文档条目。
+        await uploadDocIndexIfChanged()
+        await uploadManifestIfChanged()
         localState.lastPushedAt = Date.now()
         await persistLocalSyncState(localState)
       }
@@ -655,7 +803,8 @@ export const createVaultRemoteSyncService = ({
         localState.outbox.splice(existingIndex, 1)
       }
       localState.outbox.push(item)
-      if (operation.docId) {
+      if (operation.kind === 'upload' && operation.docId) {
+        // 只有正文上传才维护文档同步基线；单篇元数据上传不改变基线。
         const previousDocState = localState.docs[operation.docId]
         localState.docs[operation.docId] = {
           ...previousDocState,
@@ -706,6 +855,12 @@ export const createVaultRemoteSyncService = ({
     enqueueManifest: (flush: LocalSyncFlushMode = 'debounced') => {
       if (!state.manifest) return Promise.resolve()
       return enqueueOutboxItem({ kind: 'sync-manifest', relativePath: 'manifest.enc', flush })
+    },
+    enqueueDocMeta: (docId: string, flush: LocalSyncFlushMode = 'debounced') => {
+      return enqueueOutboxItem({ kind: 'sync-doc-meta', relativePath: docMetaPath(docId), docId, flush })
+    },
+    enqueueDocIndex: (flush: LocalSyncFlushMode = 'debounced') => {
+      return enqueueOutboxItem({ kind: 'sync-doc-index', relativePath: VAULT_DOC_INDEX_FILE, flush })
     },
   }
 
@@ -844,11 +999,9 @@ export const createVaultRemoteSyncService = ({
 
       if (sameRevision) {
         if (!localDocState?.baseRevisionId) {
-          const content = await readDocumentContent(docId).catch(() => '')
           localState.docs[docId] = {
             baseRevisionId: remoteEntry.revisionId,
             baseContentHash: remoteEntry.contentHash,
-            baseContent: content,
             localContentHash: remoteEntry.contentHash,
             dirty: false,
           }
@@ -862,7 +1015,6 @@ export const createVaultRemoteSyncService = ({
           localState.docs[docId] = {
             baseRevisionId: remoteEntry.revisionId,
             baseContentHash: remoteEntry.contentHash,
-            baseContent: '',
             localContentHash: remoteEntry.contentHash,
             dirty: false,
           }
@@ -879,7 +1031,6 @@ export const createVaultRemoteSyncService = ({
           localState.docs[docId] = {
             baseRevisionId: remoteEntry.revisionId,
             baseContentHash: remoteEntry.contentHash,
-            baseContent: staged.content,
             localContentHash: remoteEntry.contentHash,
             dirty: false,
           }
@@ -970,6 +1121,11 @@ export const createVaultRemoteSyncService = ({
     state.manifest.expandedFolders = nextManifest.expandedFolders
     state.manifest.assets = nextManifest.assets
     state.manifest.docs = nextManifest.docs
+    markManifestDirty()
+    markDocIndexDirty()
+    for (const staged of stagedWrites) {
+      markDocEntryDirty(staged.docId)
+    }
 
     if (removedDocIds.length > 0) {
       state.manifest.nodes = (state.manifest.nodes || []).filter((node) => !removedDocIds.includes(node?.id))
@@ -991,7 +1147,9 @@ export const createVaultRemoteSyncService = ({
     const conflict = remoteSyncConflicts[docId]
     if (!conflict) return
     const remoteManifest = await readRemoteManifest()
-    const remoteEntry = remoteManifest?.docs[docId]
+    // 读不到远端时不能当成「远端没有这篇文档」，否则选择 remote 会误删本地条目。
+    if (!remoteManifest) throw new Error('Remote vault state is unavailable')
+    const remoteEntry = remoteManifest.docs[docId]
     const localState = await loadLocalSyncState()
 
     if (choice === 'local') {
@@ -1043,6 +1201,7 @@ export const createVaultRemoteSyncService = ({
     if (!remoteEntry) {
       clearDocOutbox(localState, docId)
       delete state.manifest.docs[docId]
+      markDocEntryDirty(docId)
       deleteCachedKey(docKeyCache, docId)
       delete localState.docs[docId]
       await persistLocalSyncState(localState)
@@ -1053,17 +1212,18 @@ export const createVaultRemoteSyncService = ({
 
     clearDocOutbox(localState, docId)
     state.manifest.docs[docId] = remoteEntry
+    markDocEntryDirty(docId)
     deleteCachedKey(docKeyCache, docId)
 
     if (remoteEntry.deleted) {
       localState.docs[docId] = {
         baseRevisionId: remoteEntry.revisionId,
         baseContentHash: remoteEntry.contentHash,
-        baseContent: '',
         localContentHash: remoteEntry.contentHash,
         dirty: false,
       }
       state.manifest.nodes = (state.manifest.nodes || []).filter((node) => node?.id !== docId)
+      markManifestDirty()
     } else {
       const staged = await stageRemoteDocument(docId, remoteEntry)
       await ensureParentDirectory(remoteEntry.file)
@@ -1072,7 +1232,6 @@ export const createVaultRemoteSyncService = ({
       localState.docs[docId] = {
         baseRevisionId: remoteEntry.revisionId,
         baseContentHash: remoteEntry.contentHash,
-        baseContent: staged.content,
         localContentHash: remoteEntry.contentHash,
         dirty: false,
       }
@@ -1087,7 +1246,7 @@ export const createVaultRemoteSyncService = ({
     if (!state.isUnlocked || !state.manifest || !state.vaultConfig) return
     if (!canWriteRemoteSync()) throw new Error('Current team role does not allow uploading to this Vault')
     const api = requireNativeHost()
-    const docs = Object.values(state.manifest.docs)
+    const docs = Object.entries(state.manifest.docs)
     const assets = state.manifest.assets
       ? Object.values(state.manifest.assets).filter(entry => Boolean(entry.file))
       : []
@@ -1095,7 +1254,7 @@ export const createVaultRemoteSyncService = ({
       'dev-workspace/meta.json',
       'dev-workspace/workspace.enc',
     ]
-    const total = 3 + devWorkspaceTextFiles.length + docs.length + assets.length
+    const total = 5 + devWorkspaceTextFiles.length + docs.length + assets.length
     let current = 0
     const report = (phase: FullRemoteSyncProgress['phase'], path: string) => {
       current += 1
@@ -1117,15 +1276,16 @@ export const createVaultRemoteSyncService = ({
     }
 
     report('uploading', 'manifest.enc')
-    const manifestBase64 = await api.vaultReadBinaryBase64('manifest.enc')
+    const manifestBase64 = await serializeManifest()
     await uploadToS3Now('manifest.enc', manifestBase64)
 
-    for (const entry of docs) {
+    for (const [docId, entry] of docs) {
       report('uploading', entry.file)
       try {
         const base64 = await api.vaultReadBinaryBase64(entry.file)
         await uploadToS3Now(entry.file, base64)
         entry.lastSyncedRevision = entry.revision
+        markDocEntryDirty(docId)
       } catch (error) {
         console.warn(`Failed to sync document ${entry.file}`, error)
       }
@@ -1142,6 +1302,12 @@ export const createVaultRemoteSyncService = ({
         }
       }
     }
+
+    // lastSyncedRevision 更新后再发布索引与 manifest。
+    await saveManifest({ queueRemote: false, flushIndex: true })
+
+    report('finalizing', VAULT_DOC_INDEX_FILE)
+    await uploadDocIndexIfChanged()
 
     report('finalizing', 'manifest.enc')
     const finalManifestBase64 = await serializeManifest()

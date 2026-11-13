@@ -55,6 +55,12 @@ export const browserHost: Host = {
     async setValue() {
       return unsupported('storage.setValue')
     },
+    async getBlobValue() {
+      return unsupported('storage.getBlobValue')
+    },
+    async setBlobValue() {
+      return unsupported('storage.setBlobValue')
+    },
   },
   content: {
     async saveFileContent() {

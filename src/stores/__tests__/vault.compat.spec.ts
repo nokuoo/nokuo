@@ -32,6 +32,8 @@ const hostMock = vi.hoisted(() => ({
   storage: {
     getValue: vi.fn(),
     setValue: vi.fn(),
+    getBlobValue: vi.fn(),
+    setBlobValue: vi.fn(),
   },
   content: {
     saveFileContent: vi.fn(),
@@ -152,6 +154,7 @@ const createHostVaultMock = (initialRoot = '/test-vault') => {
   let vaultRoot: string | null = initialRoot
   const entries = new Map<string, FileEntry>()
   const keyValueStore = new Map<string, any>()
+  const blobValueStore = new Map<string, any>()
 
   const ensureFile = (relativePath: string) => {
     const entry = entries.get(relativePath)
@@ -171,7 +174,19 @@ const createHostVaultMock = (initialRoot = '/test-vault') => {
 
   hostMock.storage.getValue.mockImplementation(async (key: string) => keyValueStore.get(key))
   hostMock.storage.setValue.mockImplementation(async (key: string, value: any) => {
-      keyValueStore.set(key, value)
+      if (value === null) {
+        keyValueStore.delete(key)
+      } else {
+        keyValueStore.set(key, value)
+      }
+    })
+  hostMock.storage.getBlobValue.mockImplementation(async (key: string) => blobValueStore.get(key))
+  hostMock.storage.setBlobValue.mockImplementation(async (key: string, value: any) => {
+      if (value === null) {
+        blobValueStore.delete(key)
+      } else {
+        blobValueStore.set(key, value)
+      }
     })
   hostMock.content.saveFileContent.mockResolvedValue(undefined)
   hostMock.content.getFileContent.mockResolvedValue(undefined)
@@ -271,6 +286,7 @@ const mockRemoteVault = async (
   store: any,
   manifest: any,
   docs: Record<string, string>,
+  extraFiles: Record<string, string> = {},
 ) => {
   const vaultId = store.state.vaultConfig.vaultId
   const manifestBase64 = await encryptManifestForStore(store, manifest)
@@ -284,13 +300,40 @@ const mockRemoteVault = async (
       return { success: true, base64: docs[relativePath] }
     }
 
+    if (extraFiles[relativePath]) {
+      return { success: true, base64: extraFiles[relativePath] }
+    }
+
     return { success: false, base64: '' }
   })
 }
 
+const encryptJsonForStore = async (store: any, value: unknown) => {
+  const { cryptoService } = await import('../../utils/crypto')
+  return bytesToBase64(await cryptoService.encryptBytes(encoder.encode(JSON.stringify(value)), store.state.masterKey!))
+}
+
+const decryptFileForStore = async (store: any, base64: string) => {
+  const { cryptoService } = await import('../../utils/crypto')
+  const decrypted = await cryptoService.decryptBytes(base64ToBytes(base64), store.state.masterKey!)
+  return JSON.parse(decoder.decode(decrypted))
+}
+
 const latestLocalSyncState = async (store: any) => {
   const { cryptoService } = await import('../../utils/crypto')
-  const syncStateWrite = [...hostMock.storage.setValue.mock.calls].reverse().find(([key]) => String(key).startsWith('nokuo-local-sync-state:'))
+  const candidates = [
+    ...hostMock.storage.setBlobValue.mock.calls.map((call, index) => ({
+      call,
+      order: hostMock.storage.setBlobValue.mock.invocationCallOrder[index] ?? 0,
+    })),
+    ...hostMock.storage.setValue.mock.calls.map((call, index) => ({
+      call,
+      order: hostMock.storage.setValue.mock.invocationCallOrder[index] ?? 0,
+    })),
+  ]
+    .filter(({ call }) => String(call[0]).startsWith('nokuo-local-sync-state:'))
+    .sort((a, b) => a.order - b.order)
+  const syncStateWrite = candidates.at(-1)?.call
   const decrypted = await cryptoService.decryptBytes(base64ToBytes(syncStateWrite?.[1].payload), store.state.masterKey!)
   return JSON.parse(decoder.decode(decrypted))
 }
@@ -506,7 +549,7 @@ describe('vault compatibility baseline', () => {
     await store.writeDocumentContent('doc-outbox', 'Doc', 'queued content')
     await new Promise((resolve) => setTimeout(resolve, 0))
 
-    const syncStateWrite = [...hostMock.storage.setValue.mock.calls].reverse().find(([key]) => String(key).startsWith('nokuo-local-sync-state:'))
+    const syncStateWrite = [...hostMock.storage.setBlobValue.mock.calls].reverse().find(([key]) => String(key).startsWith('nokuo-local-sync-state:'))
     expect(syncStateWrite?.[1].encrypted).toBe(true)
     const decrypted = await cryptoService.decryptBytes(base64ToBytes(syncStateWrite?.[1].payload), store.state.masterKey!)
     const syncState = JSON.parse(decoder.decode(decrypted))
@@ -569,6 +612,226 @@ describe('vault compatibility baseline', () => {
 
     await store.flushOutbox()
     expect(store.remoteSyncConflicts['doc-rapid']).toBeUndefined()
+  })
+
+  it('writes only document metadata for a content save', async () => {
+    const { useVaultStore } = await import('../vault')
+    createHostVaultMock()
+    await enableS3Sync()
+
+    const store = useVaultStore()
+    await store.setVaultRoot('/test-vault')
+    await store.createVault('Manifest-Coalesce-Password')
+    await store.writeDocumentContent('doc-coalesce', 'Doc', 'content')
+    await store.flushOutbox()
+
+    hostMock.vault.writeBinaryBase64.mockClear()
+    hostMock.s3.upload.mockClear()
+
+    await store.writeDocumentContent('doc-coalesce', 'Doc', 'content updated')
+    await store.flushOutbox()
+
+    const writtenPaths = hostMock.vault.writeBinaryBase64.mock.calls.map(([relativePath]) => relativePath)
+    const uploadedPaths = hostMock.s3.upload.mock.calls.map(([payload]) => payload?.name)
+
+    // 正文保存不重写本地树 manifest，也不重复写索引。
+    expect(writtenPaths.filter((path) => path === 'manifest.enc')).toHaveLength(0)
+    expect(writtenPaths.filter((path) => path === 'meta/d_doc-coalesce.enc')).toHaveLength(1)
+    expect(writtenPaths.filter((path) => path === 'meta/index.enc')).toHaveLength(1)
+    expect(uploadedPaths).toContain('docs/d_doc-coalesce.enc')
+    expect(uploadedPaths).toContain('meta/d_doc-coalesce.enc')
+    expect(uploadedPaths).toContain('meta/index.enc')
+
+    hostMock.vault.writeBinaryBase64.mockClear()
+    hostMock.s3.upload.mockClear()
+    await store.flushOutbox()
+
+    expect(hostMock.vault.writeBinaryBase64.mock.calls
+      .filter(([relativePath]) => relativePath === 'manifest.enc')).toHaveLength(0)
+    expect(hostMock.s3.upload.mock.calls
+      .filter(([payload]) => payload?.name === 'manifest.enc')).toHaveLength(0)
+  })
+
+  it('publishes a tree-only remote manifest with a document index', async () => {
+    const { useVaultStore } = await import('../vault')
+    const { cryptoService } = await import('../../utils/crypto')
+    createHostVaultMock()
+    await enableS3Sync()
+
+    const store = useVaultStore()
+    await store.setVaultRoot('/test-vault')
+    await store.createVault('Remote-Layout-Password')
+    await store.writeDocumentContent('doc-remote-layout', 'Doc', 'remote layout body')
+    await store.flushOutbox()
+
+    const uploadCalls = hostMock.s3.upload.mock.calls.map(([payload]) => payload)
+    const manifestUpload = [...uploadCalls].reverse().find((payload) => payload?.name === 'manifest.enc')
+    const indexUpload = [...uploadCalls].reverse().find((payload) => payload?.name === 'meta/index.enc')
+
+    expect(manifestUpload).toBeDefined()
+    expect(indexUpload).toBeDefined()
+
+    const decryptedManifest = await cryptoService.decryptBytes(
+      new Uint8Array(manifestUpload!.buffer),
+      store.state.masterKey!,
+    )
+    const remoteManifest = JSON.parse(decoder.decode(decryptedManifest))
+    expect(remoteManifest.schemaVersion).toBe(3)
+    expect(remoteManifest.docs).toBeUndefined()
+    expect(Array.isArray(remoteManifest.nodes)).toBe(true)
+
+    const decryptedIndex = await cryptoService.decryptBytes(
+      new Uint8Array(indexUpload!.buffer),
+      store.state.masterKey!,
+    )
+    const remoteIndex = JSON.parse(decoder.decode(decryptedIndex))
+    expect(remoteIndex.docs['doc-remote-layout']).toBeDefined()
+  })
+
+  it('stores document metadata in split files and reloads them on unlock', async () => {
+    const { useVaultStore } = await import('../vault')
+    const backend = createHostVaultMock()
+
+    const store = useVaultStore()
+    await store.setVaultRoot('/test-vault')
+    await store.createVault('Split-Layout-Password')
+    await store.writeDocumentContent('doc-split', 'Doc', 'split layout body')
+    await store.saveManifest({ queueRemote: false, flushIndex: true })
+
+    expect(backend.hasEntry('meta/d_doc-split.enc')).toBe(true)
+    expect(backend.hasEntry('meta/index.enc')).toBe(true)
+
+    const tree = await decryptFileForStore(store, backend.readFile('manifest.enc')!)
+    expect(tree.schemaVersion).toBe(3)
+    expect(tree.docs).toBeUndefined()
+
+    const index = await decryptFileForStore(store, backend.readFile('meta/index.enc')!)
+    expect(index.docs['doc-split'].revision).toBe(store.state.manifest?.docs['doc-split'].revision)
+
+    store.lock()
+    expect(await store.unlockVault('Split-Layout-Password')).toBe(true)
+
+    expect(store.state.manifest?.docs['doc-split']).toBeDefined()
+    expect(await store.readDocumentContent('doc-split')).toBe('split layout body')
+  })
+
+  it('recovers document metadata written after the last index flush', async () => {
+    const { useVaultStore } = await import('../vault')
+    const backend = createHostVaultMock()
+
+    const store = useVaultStore()
+    await store.setVaultRoot('/test-vault')
+    await store.createVault('Pending-Index-Password')
+    await store.writeDocumentContent('doc-first', 'First', 'first body')
+    await store.saveManifest({ queueRemote: false, flushIndex: true })
+    const indexBeforeSecondSave = backend.readFile('meta/index.enc')!
+
+    await store.writeDocumentContent('doc-second', 'Second', 'second body')
+    store.lock()
+
+    // 模拟「写完单篇元数据、索引还没落盘」就崩溃。
+    backend.writeBinary('meta/index.enc', indexBeforeSecondSave)
+    expect(backend.hasEntry('meta/pending.json')).toBe(true)
+
+    expect(await store.unlockVault('Pending-Index-Password')).toBe(true)
+
+    expect(store.state.manifest?.docs['doc-first']).toBeDefined()
+    expect(store.state.manifest?.docs['doc-second']).toBeDefined()
+    expect(await store.readDocumentContent('doc-second')).toBe('second body')
+  })
+
+  it('pulls documents from a split-layout remote index', async () => {
+    const { useVaultStore } = await import('../vault')
+    createHostVaultMock()
+    await enableS3Sync()
+
+    const store = useVaultStore()
+    await store.setVaultRoot('/test-vault')
+    await store.createVault('Split-Remote-Password')
+    await store.writeDocumentContent('doc-split-remote', 'Doc', 'local body')
+    await store.flushOutbox()
+
+    const localEntry = store.state.manifest!.docs['doc-split-remote']
+    const remoteEntry = {
+      ...JSON.parse(JSON.stringify(localEntry)),
+      revision: localEntry.revision + 1,
+      parentRevisionId: localEntry.revisionId,
+      revisionId: 'remote-split-revision',
+      contentHash: 'remote-split-hash',
+    }
+    const remoteTree = {
+      version: 1,
+      schemaVersion: 3,
+      deviceId: store.state.manifest!.deviceId,
+      nodes: store.state.manifest!.nodes,
+      expandedFolders: [],
+      assets: {},
+    }
+    const remoteDoc = await encryptDocForStore(store, remoteEntry, 'remote split body')
+
+    await mockRemoteVault(store, remoteTree, { [remoteEntry.file]: remoteDoc }, {
+      'meta/index.enc': await encryptJsonForStore(store, { version: 1, docs: { 'doc-split-remote': remoteEntry } }),
+    })
+
+    await store.pullRemoteChanges('test')
+
+    expect(store.state.manifest?.docs['doc-split-remote'].revisionId).toBe('remote-split-revision')
+    expect(await store.readDocumentContent('doc-split-remote')).toBe('remote split body')
+  })
+
+  it('compacts expired document tombstones', async () => {
+    const { useVaultStore } = await import('../vault')
+    const backend = createHostVaultMock()
+
+    const store = useVaultStore()
+    await store.setVaultRoot('/test-vault')
+    await store.createVault('Compact-Password')
+    await store.writeDocumentContent('doc-trash', 'Trash', 'trash body')
+    await store.deleteDocument('doc-trash')
+
+    expect(store.state.manifest?.docs['doc-trash']?.deleted).toBe(true)
+    expect(backend.hasEntry('meta/d_doc-trash.enc')).toBe(true)
+
+    const removed = await store.compactManifest(0)
+
+    expect(removed).toEqual(['doc-trash'])
+    expect(store.state.manifest?.docs['doc-trash']).toBeUndefined()
+    expect(backend.hasEntry('meta/d_doc-trash.enc')).toBe(false)
+    expect(backend.hasEntry('trash/d_doc-trash.enc')).toBe(false)
+  })
+
+  it('drops plaintext base content once a document is synced', async () => {
+    const { useVaultStore } = await import('../vault')
+    createHostVaultMock()
+    await enableS3Sync()
+
+    const store = useVaultStore()
+    await store.setVaultRoot('/test-vault')
+    await store.createVault('Local-State-Compact-Password')
+    await store.writeDocumentContent('doc-compact', 'Doc', 'synced body')
+    await store.flushOutbox()
+
+    const syncState = await latestLocalSyncState(store)
+    expect(syncState.docs['doc-compact']?.baseContent).toBeUndefined()
+    expect(syncState.docs['doc-compact']?.dirty).toBe(false)
+    expect(syncState.outbox.some((item: any) => item.docId === 'doc-compact')).toBe(false)
+  })
+
+  it('does not queue remote sync when only folder expansion changes', async () => {
+    const { useVaultStore } = await import('../vault')
+    createHostVaultMock()
+    await enableS3Sync()
+
+    const store = useVaultStore()
+    await store.setVaultRoot('/test-vault')
+    await store.createVault('Expansion-Only-Password')
+    await store.flushOutbox()
+
+    await store.updateIndex([], ['folder-a'])
+
+    const syncState = await latestLocalSyncState(store)
+    expect(store.state.manifest?.expandedFolders).toEqual(['folder-a'])
+    expect(syncState.outbox).toHaveLength(0)
   })
 
   it('keeps the original remote base across repeated local saves before idle sync', async () => {

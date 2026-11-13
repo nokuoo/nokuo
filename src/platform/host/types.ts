@@ -127,6 +127,9 @@ export interface Host {
   storage: {
     getValue(key: string): Promise<any>
     setValue(key: string, value: any): Promise<void>
+    /** 独立文件存储，用于体积可能持续增长的状态（不要放进 nokuo-state.json）。 */
+    getBlobValue(key: string): Promise<any>
+    setBlobValue(key: string, value: any): Promise<void>
   }
   content: {
     saveFileContent(id: string, content: string): Promise<void>

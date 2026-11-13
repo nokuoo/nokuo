@@ -20,8 +20,8 @@ use s3::{
 };
 use std::sync::Mutex;
 use storage::{
-    copy_file_content, delete_file_content, get_file_content, save_file_content, store_get_value,
-    store_set_value,
+    copy_file_content, delete_file_content, get_file_content, save_file_content,
+    store_get_blob_value, store_get_value, store_set_blob_value, store_set_value,
 };
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder},
@@ -234,6 +234,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             store_get_value,
             store_set_value,
+            store_get_blob_value,
+            store_set_blob_value,
             save_file_content,
             get_file_content,
             delete_file_content,

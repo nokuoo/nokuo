@@ -12,6 +12,8 @@ const hostMock = vi.hoisted(() => ({
   storage: {
     getValue: vi.fn(),
     setValue: vi.fn(),
+    getBlobValue: vi.fn(),
+    setBlobValue: vi.fn(),
   },
   content: {
     saveFileContent: vi.fn(),
