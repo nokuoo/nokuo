@@ -103,6 +103,15 @@
                       </span>
                     </button>
                   </DropdownMenuItem>
+                  <DropdownMenuItem v-if="hasNativeHost">
+                    <button class="import-menu-entry" type="button" @click="showScanModal = true">
+                      <FolderSearch :size="14" />
+                      <span>
+                        <strong>{{ t('devWorkspace.scanDirs.menuLabel') }}</strong>
+                        <small>{{ t('devWorkspace.scanDirs.menuHint') }}</small>
+                      </span>
+                    </button>
+                  </DropdownMenuItem>
                 </template>
               </WorkspaceActionButton>
             </div>
@@ -303,6 +312,12 @@
       :preset-source="importWizardPresetSource"
       @completed="handleImportWizardCompleted"
     />
+    <ScanSystemDirsModal
+      v-model="showScanModal"
+      :can-import="canImportIntoCurrentContext"
+      :add-item="handleScanAddItem"
+      @imported="handleScanImported"
+    />
     <PasteRecognitionDrawer
       v-model="showPasteDrawer"
       v-model:pasteText="panelPasteTextProxy"
@@ -345,6 +360,7 @@ import {
   Download,
   FileCode,
   FileUp,
+  FolderSearch,
   MoreHorizontal,
   Plus,
   RefreshCw,
@@ -373,6 +389,7 @@ import ProjectEnvExportDialog from './ProjectEnvExportDialog.vue'
 import type { ConfigTemplateSelection } from './templates'
 import PasteRecognitionDrawer from './PasteRecognitionDrawer.vue'
 import ImportWizardDialog from '@/components/features/import/ImportWizardDialog.vue'
+import ScanSystemDirsModal from './ScanSystemDirsModal.vue'
 import {
   filterWorkspaceItems,
   sortWorkspaceItems,
@@ -382,6 +399,7 @@ import {
   type WorkspaceFilterMode,
   type WorkspaceSortMode,
 } from './devWorkspaceSchema'
+import type { ConfigDraftPayload } from './normalization'
 import { getPlatformTypeOptions } from './platformConfig'
 import { usePasteRecognition } from './usePasteRecognition'
 import { buildConfigDraftFromParsedPaste } from './paste-recognition'
@@ -407,6 +425,10 @@ const configDetailDrawerVisible = ref(false)
 const selectedConfigDetailItem = ref<ConfigItem | null>(null)
 const previewLoading = ref(false)
 const showImportWizard = ref(false)
+const showScanModal = ref(false)
+const canImportIntoCurrentContext = computed(() => (
+  store.currentWorkspaceScope === 'personal' || Boolean(store.currentProjectId)
+))
 const importWizardPresetSource = ref<ImportSourceKind>('official-template-xlsx')
 const showPasteDrawer = ref(false)
 const showMoveDialog = ref(false)
@@ -818,6 +840,21 @@ function handleApplyPanelPaste() {
 function handleImportWizardCompleted() {
   clearWorkspaceFilters()
   store.setCurrentProjectModule('all')
+}
+
+async function handleScanAddItem(draft: ConfigDraftPayload) {
+  return store.addItemToCurrentContext(draft)
+}
+
+function handleScanImported(payload: { created: number; skipped: number }) {
+  if (payload.created > 0) {
+    clearWorkspaceFilters()
+    store.setCurrentProjectModule('all')
+    notificationService.success(t('devWorkspace.scanDirs.importedToast', { count: payload.created }))
+  }
+  if (payload.skipped > 0 && payload.created === 0) {
+    notificationService.warning(t('devWorkspace.scanDirs.importedNoneToast'))
+  }
 }
 
 function handleEdit(item: ConfigItem) {

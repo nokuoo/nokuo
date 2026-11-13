@@ -16,6 +16,35 @@ export interface ImportedMarkdownFile {
   relativePath: string
 }
 
+export interface FoundCredentialFile {
+  path: string
+  name: string
+  group: string
+  hintType: string
+  sizeBytes: number
+}
+
+export interface ScanCommonDirsResult {
+  scannedGroups: string[]
+  files: FoundCredentialFile[]
+  errors: string[]
+}
+
+export interface ReadCredentialFileResult {
+  name: string
+  content: string
+}
+
+/** ~/.ssh/config 里的一个主机块（不含任何密钥内容） */
+export interface SshConfigEntry {
+  alias: string
+  hostName: string
+  user?: string
+  port?: number
+  /** IdentityFile 展开后的绝对路径 */
+  identityFile?: string
+}
+
 export interface VaultFileChangedEvent {
   type: string
   path: string
@@ -115,6 +144,9 @@ export interface Host {
     exportBinaryFileBase64(contentBase64: string, defaultName: string): Promise<void>
     importJsonFile(): Promise<string | null>
     exportJsonFile(content: string, defaultName: string): Promise<void>
+    scanCommonDirs(): Promise<ScanCommonDirsResult>
+    readCredentialFile(path: string): Promise<ReadCredentialFileResult>
+    readSshConfig(): Promise<SshConfigEntry[]>
   }
   vault: {
     getRoot(): Promise<string | null>

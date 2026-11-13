@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { platform as getPlatform } from '@tauri-apps/plugin-os'
-import type { Host, ImportedMarkdownFile } from '../types'
+import type { Host, ImportedMarkdownFile, ScanCommonDirsResult, ReadCredentialFileResult, SshConfigEntry } from '../types'
 
 const eventUnlisteners = new Map<string, UnlistenFn[]>()
 
@@ -153,6 +153,15 @@ export const tauriHost: Host = {
     },
     exportJsonFile(content, defaultName) {
       return invoke('export_json_file', { content, defaultName })
+    },
+    scanCommonDirs() {
+      return invoke<ScanCommonDirsResult>('scan_common_dirs')
+    },
+    readCredentialFile(path) {
+      return invoke<ReadCredentialFileResult>('read_credential_file', { path })
+    },
+    readSshConfig() {
+      return invoke<SshConfigEntry[]>('read_ssh_config')
     },
   },
   vault: {

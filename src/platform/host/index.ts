@@ -126,6 +126,15 @@ export const host: Host = {
     exportJsonFile(content, defaultName) {
       return resolveHost().dialog.exportJsonFile(content, defaultName)
     },
+    scanCommonDirs() {
+      return resolveHost().dialog.scanCommonDirs()
+    },
+    readCredentialFile(path) {
+      return resolveHost().dialog.readCredentialFile(path)
+    },
+    readSshConfig() {
+      return resolveHost().dialog.readSshConfig()
+    },
   },
   vault: {
     getRoot() {

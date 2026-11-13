@@ -10,8 +10,8 @@ mod window_style;
 
 use dialogs::{
     export_binary_file_base64, export_file, export_json_file, import_json_file,
-    import_markdown_files, select_vault_directory, show_open_dialog, show_open_folder_dialog,
-    show_save_dialog,
+    import_markdown_files, read_credential_file, read_ssh_config, scan_common_dirs,
+    select_vault_directory, show_open_dialog, show_open_folder_dialog, show_save_dialog,
 };
 use menu::{localized_texts, run_app_command, set_menu_bar_visible, setup};
 use s3::{
@@ -132,6 +132,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(UpdaterBuilder::new().build())
         .manage(CriticalOperationState::default())
+        .manage(dialogs::ScannedPaths::default())
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.app_handle().state::<CriticalOperationState>();
@@ -268,7 +269,10 @@ fn main() {
             open_url,
             debug_log,
             start_vault_watcher,
-            stop_vault_watcher
+            stop_vault_watcher,
+            scan_common_dirs,
+            read_credential_file,
+            read_ssh_config,
         ])
         .build(context)
         .expect("error while building Nokuo Tauri shell");

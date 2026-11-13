@@ -98,6 +98,15 @@ export const browserHost: Host = {
     async exportJsonFile() {
       return unsupported('dialog.exportJsonFile')
     },
+    async scanCommonDirs() {
+      return { scannedGroups: [], files: [], errors: [] }
+    },
+    async readCredentialFile() {
+      return unsupported('dialog.readCredentialFile')
+    },
+    async readSshConfig() {
+      return []
+    },
   },
   vault: {
     async getRoot() {
