@@ -57,7 +57,7 @@
           :key="project.id"
           :model-value="project.notes || ''"
           :doc-id="`project-notes-${project.id}`"
-          :on-persist="persistNotes"
+          :persist="persistNotes"
         />
       </section>
 

@@ -31,7 +31,7 @@ const props = withDefaults(defineProps<{
   title?: string
   placeholder?: string
   /** 落库回调，接收最新的 Tiptap JSON */
-  onPersist: (value: string) => Promise<void> | void
+  persist: (value: string) => Promise<void> | void
   debounceMs?: number
 }>(), {
   editable: true,
@@ -75,7 +75,7 @@ async function flush() {
   pendingValue = null
   handlerUpdateStatus('saving')
   try {
-    await props.onPersist(value)
+    await props.persist(value)
     handlerUpdateStatus('saved')
   } catch {
     handlerUpdateStatus('error')

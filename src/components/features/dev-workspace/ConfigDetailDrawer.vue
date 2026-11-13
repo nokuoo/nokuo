@@ -97,7 +97,7 @@
               :key="item.id"
               :model-value="notesValue"
               :doc-id="`config-notes-${item.id}`"
-              :on-persist="(value) => persistNotes(value)"
+              :persist="persistNotes"
             />
           </section>
 
