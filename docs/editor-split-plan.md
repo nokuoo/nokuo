@@ -113,7 +113,7 @@ nokuo-editor/
 `nokuo-editor` 作为独立的富文本编辑器产品，保持完整功能，独立迭代，不在主仓库节奏内。
 主仓库通过 `@nokuo/editor` npm 包引入，接口已通过 VaultAdapter 解耦。
 
-## 阶段三：主仓库改造 —— 以配置为中心的信息架构
+## 阶段三：主仓库改造 —— 以配置为中心的信息架构（已完成）
 
 ### 目标
 
@@ -396,4 +396,4 @@ cd src-tauri && cargo check   # Rust 侧无影响
 ---
 
 *created: 2026-11-13*
-*updated: 2026-11-13（修正阶段二定位；补全阶段三十二步执行清单）*
+*updated: 2026-11-13（修正阶段二定位；补全阶段三十二步执行清单；阶段三已落地于 feat/config-centric-notes 分支）*
