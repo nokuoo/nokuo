@@ -134,7 +134,6 @@
   "welcome": {
     "subtitle": "Keep projects, accounts, settings, and dev materials in one Vault.",
     "create": "Create New Vault",
-    "account": "Sign in / Subscribe",
     "open": "Open Existing Vault",
     "restore": "Restore From Cloud",
     "backToUnlock": "Back to Unlock",

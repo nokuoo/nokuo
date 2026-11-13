@@ -134,7 +134,6 @@
   "welcome": {
     "subtitle": "把项目、账号、配置与开发资料，收纳进一个 Vault。",
     "create": "创建新的 Vault",
-    "account": "登录 / 订阅",
     "createVault": "创建新的 Vault",
     "open": "打开已有 Vault",
     "restore": "从云端恢复 Vault",

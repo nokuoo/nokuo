@@ -27,10 +27,6 @@
             <Plus class="icon" />
             {{ $t('welcome.create') }}
           </button>
-          <button class="btn-secondary" @click="goToAccount">
-            <UserRound class="icon" />
-            {{ $t('welcome.account') }}
-          </button>
           <button class="btn-secondary" @click="openExistingVaultDialog">
             <FolderOpen class="icon" />
             {{ $t('welcome.open') }}
@@ -83,22 +79,18 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useVaultStore } from '../stores/vault'
-import { Plus, FolderOpen, CloudDownload, UserRound } from 'lucide-vue-next'
+import { Plus, FolderOpen, CloudDownload } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import brandLogo from '@/assets/logo.png'
 import { notificationService } from '@/services/notification-service'
 import AppDialog from '@/components/ui/dialog/AppDialog.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import { useAccountUiStore } from '@/stores/account-ui'
-import { useAccountStore } from '@/stores/account'
 import { host } from '@/platform/host'
 
 const router = useRouter()
 const route = useRoute()
 const { t } = useI18n()
 const vaultStore = useVaultStore()
-const accountUiStore = useAccountUiStore()
-const accountStore = useAccountStore()
 const showOpenDialog = ref(false)
 const isOpeningVault = ref(false)
 const openDialogError = ref('')
@@ -119,15 +111,6 @@ function openExistingVaultDialog() {
 
 function goToCreate() {
   router.push('/create-vault')
-}
-
-function goToAccount() {
-  if (accountStore.isAuthenticated) {
-    router.push('/account')
-    return
-  }
-
-  accountUiStore.openAuthDialog('login')
 }
 
 function goToRestore() {
