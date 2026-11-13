@@ -22,7 +22,6 @@ const mountHeader = (props: Partial<InstanceType<typeof EditorHeader>['$props']>
     props: {
       currentFile,
       hasUnsavedChanges: false,
-      isDevicePreviewMode: false,
       isEditorFullWidth: false,
       syncStatus: 'synced',
       syncStatusText: '已同步',

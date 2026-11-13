@@ -431,9 +431,24 @@ const files = ref<FileNode[]>([])
     await moveNodeRaw(dragId, targetId, position)
   }
 
+  let currentFileSelectionSequence = 0
+
   // 设置当前文件
   const setCurrentFile = async (file: FileNode | null) => {
+    const selectionSequence = ++currentFileSelectionSequence
     const canonicalFile = file ? getNodeById(file.id) || file : null
+    if (currentFile.value?.id && currentFile.value.id !== canonicalFile?.id
+      && (!host.runtime.hasNativeHost || vaultStore.state.isUnlocked)) {
+      try {
+        // 切换前等待当前编辑器落盘，避免取消尚未触发的自动保存。
+        await useSyncStore().flushCurrentEditor()
+      } catch (error) {
+        console.error('[files] Failed to save before switching documents', error)
+        notificationService.error(t('editor.saveBeforeSwitchFailed'))
+        return
+      }
+    }
+    if (selectionSequence !== currentFileSelectionSequence) return
     currentFile.value = canonicalFile
 
     // 如果是文件且内容为空(可能是刚加载)，尝试加载内容

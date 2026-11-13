@@ -1,7 +1,7 @@
 import MarkdownIt from 'markdown-it'
 import taskLists from 'markdown-it-task-lists'
 import { generateJSON } from '@tiptap/html'
-import { getExtensions } from '../extensions'
+import { getNokuoExtensions } from '@nokuo/editor'
 import { type JSONContent } from '@tiptap/core'
 
 export interface ImportStats {
@@ -42,7 +42,7 @@ class ImportManager {
 
       // 4. Convert to Tiptap JSON
       // This ensures the content is 100% compatible with the editor
-      const json = generateJSON(html, getExtensions())
+      const json = generateJSON(html, getNokuoExtensions())
 
       // 5. Return JSON string
       return JSON.stringify(json)

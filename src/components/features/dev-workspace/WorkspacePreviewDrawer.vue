@@ -32,6 +32,7 @@
               :model-value="documentContent || ''"
               :editable="false"
               :hide-toolbar="true"
+              :vault-adapter="editorVaultAdapter"
               class="drawer-document-preview"
             />
           </template>
@@ -61,7 +62,9 @@ import { ExternalLink, FileText, X } from 'lucide-vue-next'
 import type { FileNode } from '@/stores/files'
 import type { ConfigItem } from '@/stores/devWorkspace'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import TiptapEditor from '@/components/editor/TiptapEditor.vue'
+import { TiptapEditor } from '@nokuo/editor'
+import '@nokuo/editor/style.css'
+import { createEditorVaultAdapter } from '@/services/editor-vault-adapter'
 import ConfigCard from './ConfigCard.vue'
 import { getConfigTypeLabel } from './devWorkspaceSchema'
 
@@ -93,6 +96,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const editorVaultAdapter = createEditorVaultAdapter(() => props.documentFile?.id || null)
 const drawerKicker = computed(() => {
   return props.mode === 'config' ? t('devWorkspace.previewDrawer.relatedConfig') : t('devWorkspace.previewDrawer.relatedDocument')
 })

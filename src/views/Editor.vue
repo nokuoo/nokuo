@@ -1,10 +1,7 @@
 <template>
     <div class="editor-page">
-        <EditorPreview v-if="isPresentationMode" :content="editorContent" :title="fileTitle" mode="presentation"
-            :full-width="isEditorFullWidth"
-            @close="handleExitPresentation" />
         <!-- 主内容区域 -->
-        <div class="main-content" v-show="!isPresentationMode">
+        <div class="main-content">
             <!-- 第二栏：文件列表 (List Pane) -->
                     <div class="list-pane" :style="listPaneStyle">
                         <FileTree :category-id="currentCategory" :title="currentCategoryName" />
@@ -34,7 +31,7 @@
                     <div class="editor-pane">
                     <!-- 编辑器顶部工具栏 -->
                     <EditorHeader :current-file="currentFile" :has-unsaved-changes="hasUnsavedChanges"
-                        :is-device-preview-mode="isDevicePreviewMode" :is-editor-full-width="isEditorFullWidth"
+                        :is-editor-full-width="isEditorFullWidth"
                         :sync-status="syncStatus" :sync-status-text="syncStatusText"
                         :linked-project-count="relatedProjectEntries.length"
                         :related-entry-count="relatedEntryCount"
@@ -42,19 +39,11 @@
                         :is-related-panel-open="isRelatedPanelOpen"
                         :remote-sync-state="remoteSyncState" :remote-sync-error="remoteSyncError"
                         :remote-conflict-count="remoteConflictCount" :remote-conflict-tooltip="remoteConflictTooltip"
-                        @copy-wechat="handleCopyToWeChat"
-                        @toggle-device-preview="isDevicePreviewMode = !isDevicePreviewMode"
                         @toggle-full-width="uiStore.toggleEditorFullWidth()"
-                        @open-related-panel="openRelatedPanel"
-                        @start-presentation="handleStartPresentation" />
+                        @open-related-panel="openRelatedPanel" />
 
                     <EditorConflictBanner v-if="activeConflict" :conflict="activeConflict"
                         @resolve="handleResolveConflict" />
-
-                    <EditorPreview v-if="isDevicePreviewMode" :content="editorContent" :title="fileTitle" mode="device"
-                        :full-width="isEditorFullWidth"
-                        @close="isDevicePreviewMode = false" />
-                    <template v-else>
 
                         <EditorEmptyState v-if="vaultLocked" mode="locked" @open-settings="handleSettingsClick" />
 
@@ -66,7 +55,8 @@
                         <div v-else class="editor-container" :class="{ 'has-related-configs': relatedConfigEntries.length > 0 || relatedProjectEntries.length > 0 }">
                             <div class="editor-wrapper">
                                 <TiptapEditor v-if="currentFile" :key="currentFile.id" :model-value="editorContent"
-                                    :editable="true" :full-width="isEditorFullWidth" placeholder="输入内容..." @update:model-value="handleEditorUpdate"
+                                    :editable="true" :full-width="isEditorFullWidth" :vault-adapter="editorVaultAdapter"
+                                    placeholder="输入内容..." @update:model-value="handleEditorUpdate" @error="handleEditorError"
                                     ref="editorRef">
                                     <template #header>
                                         <div class="notion-like-editor-header notion-like-editor-header--editable">
@@ -89,8 +79,6 @@
                                 @open-project="handleOpenLinkedProject"
                             />
                         </div>
-                    </template>
-
                     <!-- 底部状态栏 -->
                     <EditorStatusBar
                         :current-file="currentFile"
@@ -118,16 +106,17 @@ import { useDevWorkspaceStore } from '../stores/devWorkspace'
 import { useEditorSession } from '@/hooks/use-editor-session'
 import { useEditorAutoSave } from '@/hooks/use-editor-auto-save'
 import { useEditorConflict } from '@/hooks/use-editor-conflict'
-import { useEditorClipboard } from '@/hooks/use-editor-clipboard'
 import { useEditorSaveCommand } from '@/hooks/use-editor-save-command'
 import { useEditorShortcuts } from '@/hooks/use-editor-shortcuts'
 import { useEventListener } from '@/hooks/use-event-listener'
 import { confirmDialogService } from '@/services/confirm-dialog-service'
+import { createEditorVaultAdapter } from '@/services/editor-vault-adapter'
+import { notificationService } from '@/services/notification-service'
 import { linkDocumentToCurrentProject } from '@/services/project-document-linking'
 import { MoveHorizontal } from 'lucide-vue-next'
 import FileTree from '../components/features/file-tree/FileTree.vue'
-import TiptapEditor from '../components/editor/TiptapEditor.vue'
-import EditorPreview from '../components/editor/EditorPreview.vue'
+import { TiptapEditor } from '@nokuo/editor'
+import '@nokuo/editor/style.css'
 import EditorHeader from '../components/editor/EditorHeader.vue'
 import EditorConflictBanner from '../components/editor/EditorConflictBanner.vue'
 import EditorStatusBar from '../components/editor/EditorStatusBar.vue'
@@ -135,7 +124,6 @@ import EditorEmptyState from '../components/editor/EditorEmptyState.vue'
 import SettingsModal from '../components/features/settings/SettingsModal.vue'
 import GlobalSearchModal from '../components/features/search/GlobalSearchModal.vue'
 import RelatedConfigPanel from '../components/editor/RelatedConfigPanel.vue'
-import { getWeChatStyledHTML } from '../utils/wechat-formatter'
 
 const router = useRouter()
 const route = useRoute()
@@ -150,8 +138,6 @@ const isEditorFullWidth = computed({
     get: () => uiStore.isEditorFullWidth,
     set: (value: boolean) => uiStore.setEditorFullWidth(value)
 })
-const isPresentationMode = ref(false)
-const isDevicePreviewMode = ref(false)
 const isSettingsOpen = ref(false)
 const isSearchOpen = ref(false)
 const isRelatedPanelOpen = ref(false)
@@ -172,6 +158,8 @@ let pendingListPaneResizeY: number | null = null
 let listPaneResizeStartX = 0
 let listPaneResizeStartWidth = DEFAULT_LIST_PANE_WIDTH
 const currentFile = computed<FileNode | null>(() => filesStore.currentFile)
+const editorVaultAdapter = createEditorVaultAdapter(() => currentFile.value?.id || null)
+const handleEditorError = (error: Error) => notificationService.error(error.message)
 const syncStore = useSyncStore()
 
 const resolveCategoryFromRoute = () => {
@@ -191,11 +179,6 @@ const currentCategoryName = computed(() => {
     return t(ROOT_CATEGORY_NAMES[currentCategory.value as keyof typeof ROOT_CATEGORY_NAMES])
 })
 const lastOpenedFileIdsByCategory = ref<Record<string, string | null>>({})
-const { handleCopyToWeChat } = useEditorClipboard({
-    editorRef,
-    getWeChatStyledHTML
-})
-
 const clampListPaneWidth = (value: number) => Math.min(MAX_LIST_PANE_WIDTH, Math.max(MIN_LIST_PANE_WIDTH, value))
 
 const listPaneStyle = computed(() => ({
@@ -342,10 +325,8 @@ const isDesktop = computed(() => host.runtime.isDesktop)
 const vaultLocked = computed(() => isDesktop.value && !!vaultStore.state.vaultConfig && !vaultStore.state.isUnlocked)
 const {
     editorContent,
-    fileTitle,
     hasUnsavedChanges,
     titleRef,
-    fileStats,
     refreshEditorContent,
     setEditorContent,
     setHasUnsavedChanges,
@@ -358,6 +339,14 @@ const {
     filesStore,
     vaultStore,
     vaultLocked
+})
+const fileStats = computed(() => {
+    if (!editorContent.value) return ''
+    const editor = editorRef.value?.editor
+    if (!editor) return ''
+    const text = editor.getText({ blockSeparator: '\n' })
+    const count = editor.storage.characterCount
+    return `${text ? text.split('\n').length : 0} 行, ${count.words()} 词, ${count.characters()} 字符`
 })
 const {
     isSaving,
@@ -566,16 +555,6 @@ const handleLockVault = async () => {
     }
 }
 
-// 处理退出演示模式
-const handleStartPresentation = async () => {
-    isPresentationMode.value = true
-}
-
-// 处理退出演示模式
-const handleExitPresentation = async () => {
-    isPresentationMode.value = false
-}
-
 const getCategoryForFile = (file: FileNode | null) => {
     let node: FileNode | undefined | null = file
 
@@ -690,9 +669,11 @@ onMounted(() => {
     void loadListPaneWidth()
     void selectDefaultDocumentForCategory(currentCategory.value)
     unregisterCurrentEditorSaver = syncStore.registerCurrentEditorSaver(async () => {
-        if (!currentFile.value || !hasUnsavedChanges.value) return
-        clearAutoSaveTimer()
-        await saveCurrentFile(editorContent.value)
+        while (currentFile.value && hasUnsavedChanges.value) {
+            clearAutoSaveTimer()
+            const saved = await saveCurrentFile(editorContent.value)
+            if (!saved && hasUnsavedChanges.value) throw new Error('Editor content could not be saved')
+        }
     })
 })
 

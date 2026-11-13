@@ -2190,6 +2190,8 @@
     "statusConflict": "冲突"
   },
   "editor": {
+    "invalidLinkUrl": "请输入有效的 HTTP 或 HTTPS 链接",
+    "saveBeforeSwitchFailed": "文档保存失败，暂时无法切换文件。",
     "welcomeTitle": "欢迎使用 Nokuo",
     "welcomeDesc": "开始您的创作之旅...",
     "newFile": "新建文件",
@@ -2279,6 +2281,7 @@
       "clickToUnlock": "点击解锁",
       "hiddenContent": "隐藏内容",
       "decryptionFailed": "解密失败",
+      "saveFailed": "加密保存失败，请重试",
       "copy": "复制",
       "hide": "隐藏",
       "authTitle": "身份验证",

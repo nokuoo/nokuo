@@ -48,23 +48,13 @@
                 :title="isEditorFullWidth ? t('editor.header.exitFullWidth') : t('editor.header.enterFullWidth')">
                 <component :is="isEditorFullWidth ? Minimize2 : Maximize2" class="icon" />
             </button>
-            <button class="action-btn" @click="$emit('copy-wechat')" :title="t('editor.copyToWeChat')">
-                <Share2 class="icon" />
-            </button>
-            <button class="action-btn" :class="{ active: isDevicePreviewMode }" @click="$emit('toggle-device-preview')"
-                :title="t('editor.devicePreview')">
-                <Eye class="icon" />
-            </button>
-            <button class="action-btn" @click="$emit('start-presentation')" :title="t('editor.presentationMode')">
-                <Presentation class="icon" />
-            </button>
         </div>
     </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { AlertTriangle, Clock, FileText, Share2, Eye, Presentation, RefreshCw, Check, Maximize2, Minimize2, X, Link2, ChevronDown } from 'lucide-vue-next'
+import { AlertTriangle, Clock, FileText, RefreshCw, Check, Maximize2, Minimize2, X, Link2, ChevronDown } from 'lucide-vue-next'
 import type { FileNode } from '../../stores/files'
 import { useSyncStore } from '../../stores/sync'
 import { useOnClickOutside } from '@/hooks/use-on-click-outside'
@@ -76,7 +66,6 @@ const syncStore = useSyncStore()
 const props = defineProps<{
     currentFile: FileNode | null
     hasUnsavedChanges: boolean
-    isDevicePreviewMode: boolean
     isEditorFullWidth: boolean
     syncStatus: 'synced' | 'syncing' | 'error'
     syncStatusText: string
@@ -91,10 +80,7 @@ const props = defineProps<{
 }>()
 
 defineEmits<{
-    (e: 'copy-wechat'): void
-    (e: 'toggle-device-preview'): void
     (e: 'toggle-full-width'): void
-    (e: 'start-presentation'): void
     (e: 'open-related-panel'): void
 }>()
 

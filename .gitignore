@@ -36,6 +36,7 @@ temp_notion_reference/*
 
 # Authentication tokens
 .npmrc
+!/.npmrc
 docs/yuque-import
 YuqueExportToMarkdown-main
 ~/.tauri/nokuo-updater.key

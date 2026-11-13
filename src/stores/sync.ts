@@ -615,6 +615,7 @@ export const useSyncStore = defineStore('sync', () => {
     ignoreConflict,
     saveConflictCopy,
     registerCurrentEditorSaver,
+    flushCurrentEditor: saveCurrentEditorBeforeSync,
     isCurrentEditorRemoteSyncDeferred,
     markEditorActivity,
     refreshLocalVaultFromDisk,

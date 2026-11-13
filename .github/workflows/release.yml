@@ -43,6 +43,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Configure editor repository access
+        shell: bash
+        env:
+          NOKUO_EDITOR_GIT_SSH_KEY: ${{ secrets.NOKUO_EDITOR_GIT_SSH_KEY }}
+        run: bash scripts/setup-editor-ssh.sh
+
       # Tauri Linux builds need a few system packages that are not preinstalled.
       # Linux 下打包 Tauri 需要额外安装系统依赖。
       - name: Install Linux build deps
@@ -140,6 +146,12 @@ jobs:
       # publish job 是新 runner，代码需要重新拉一遍。
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Configure editor repository access
+        shell: bash
+        env:
+          NOKUO_EDITOR_GIT_SSH_KEY: ${{ secrets.NOKUO_EDITOR_GIT_SSH_KEY }}
+        run: bash scripts/setup-editor-ssh.sh
 
       # Needed for the local publish script and consistent package manager usage.
       # 这里也要装 pnpm，给本地发布脚本使用。

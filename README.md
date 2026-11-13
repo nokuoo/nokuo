@@ -43,9 +43,13 @@ Tauri updater 已接入。普通本地构建只生成手动安装包；正式自
 环境要求：
 
 - Node.js 24.14.0，参考 `.nvmrc`
-- pnpm 9
+- pnpm 9.15.9
 - Rust stable
 - Tauri 2 所需平台依赖
+
+编辑器通过私有 Gitea 仓库的固定提交安装，安装前需确保当前 SSH 密钥有权访问 `wangjie/nokuo-editor`。项目根目录的 `.npmrc` 只保存构建配置，账号凭据应放在用户级配置中。
+
+GitHub Actions 需要 `NOKUO_EDITOR_GIT_SSH_KEY` Secret：使用有权只读该编辑器仓库的部署密钥私钥。工作流会校验已固定的 Gitea 主机公钥。
 
 本地埋点配置：
 

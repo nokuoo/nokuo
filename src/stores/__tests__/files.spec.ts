@@ -3,6 +3,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import type { FileNode } from '../files'
 import { useFilesStore } from '../files'
 import { useVaultStore } from '../vault'
+import { useSyncStore } from '../sync'
+import { notificationService } from '@/services/notification-service'
 
 const hostMock = vi.hoisted(() => ({
   runtime: {
@@ -55,6 +57,79 @@ describe('files store', () => {
 
     expect(filesStore.currentFile).toBe(filesStore.files[0])
     expect(filesStore.currentFile?.name).toBe('Renamed.md')
+  })
+
+  it('waits for the active editor to save before switching files', async () => {
+    const filesStore = useFilesStore()
+    const first = createFileNode({ id: 'first', content: 'first' })
+    const second = createFileNode({ id: 'second', content: 'second' })
+    filesStore.files.push(first, second)
+    await filesStore.setCurrentFile(first)
+
+    let finishSave!: () => void
+    const saver = vi.fn(() => new Promise<void>(resolve => { finishSave = resolve }))
+    const unregister = useSyncStore().registerCurrentEditorSaver(saver)
+    const switching = filesStore.setCurrentFile(second)
+    expect(saver).toHaveBeenCalledOnce()
+    expect(filesStore.currentFile?.id).toBe('first')
+    finishSave()
+    await switching
+    expect(filesStore.currentFile?.id).toBe('second')
+    unregister()
+  })
+
+  it('keeps the current file open when saving before a switch fails', async () => {
+    const filesStore = useFilesStore()
+    const first = createFileNode({ id: 'first', content: 'first' })
+    const second = createFileNode({ id: 'second', content: 'second' })
+    filesStore.files.push(first, second)
+    await filesStore.setCurrentFile(first)
+    const notify = vi.spyOn(notificationService, 'error').mockImplementation(() => {})
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const unregister = useSyncStore().registerCurrentEditorSaver(async () => { throw new Error('save failed') })
+    await filesStore.setCurrentFile(second)
+    expect(filesStore.currentFile?.id).toBe('first')
+    expect(notify).toHaveBeenCalled()
+    unregister()
+    notify.mockRestore()
+    log.mockRestore()
+  })
+
+  it('keeps the latest choice when file switches overlap', async () => {
+    const filesStore = useFilesStore()
+    const first = createFileNode({ id: 'first', content: 'first' })
+    const second = createFileNode({ id: 'second', content: 'second' })
+    const third = createFileNode({ id: 'third', content: 'third' })
+    filesStore.files.push(first, second, third)
+    await filesStore.setCurrentFile(first)
+    const finishSaves: Array<() => void> = []
+    const unregister = useSyncStore().registerCurrentEditorSaver(() => new Promise<void>(resolve => finishSaves.push(resolve)))
+    const selectSecond = filesStore.setCurrentFile(second)
+    const selectThird = filesStore.setCurrentFile(third)
+    expect(finishSaves).toHaveLength(2)
+    finishSaves[1]()
+    await selectThird
+    finishSaves[0]()
+    await selectSecond
+    expect(filesStore.currentFile?.id).toBe('third')
+    unregister()
+  })
+
+  it('does not flush plaintext after the native vault is locked', async () => {
+    const filesStore = useFilesStore()
+    const first = createFileNode({ id: 'first', content: 'first' })
+    filesStore.files.push(first)
+    await filesStore.setCurrentFile(first)
+    const saver = vi.fn(async () => {})
+    const unregister = useSyncStore().registerCurrentEditorSaver(saver)
+    hostMock.runtime.hasNativeHost = true
+    try {
+      await filesStore.setCurrentFile(null)
+      expect(saver).not.toHaveBeenCalled()
+    } finally {
+      hostMock.runtime.hasNativeHost = false
+      unregister()
+    }
   })
 
   it('exposes indexed children by parent in stored order', () => {

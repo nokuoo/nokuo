@@ -2216,6 +2216,8 @@
     }
   },
   "editor": {
+    "invalidLinkUrl": "Enter a valid HTTP or HTTPS URL",
+    "saveBeforeSwitchFailed": "The document could not be saved. Please try again before switching.",
     "welcomeTitle": "Welcome to Nokuo",
     "welcomeDesc": "Start your creative journey...",
     "newFile": "New File",
@@ -2305,6 +2307,7 @@
       "clickToUnlock": "Click to unlock",
       "hiddenContent": "Hidden Content",
       "decryptionFailed": "Decryption failed",
+      "saveFailed": "Encryption failed. Please try again.",
       "copy": "Copy",
       "hide": "Hide",
       "authTitle": "Authentication Required",

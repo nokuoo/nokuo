@@ -5,6 +5,7 @@ import type { FileNode } from '@/stores/files'
 
 const syncStoreMock = vi.hoisted(() => ({
   markEditorActivity: vi.fn(),
+  isFileLocked: vi.fn(() => false),
 }))
 
 vi.mock('@/stores/sync', () => ({
@@ -25,6 +26,7 @@ describe('useEditorAutoSave', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     syncStoreMock.markEditorActivity.mockClear()
+    syncStoreMock.isFileLocked.mockReset().mockReturnValue(false)
   })
 
   afterEach(() => {
@@ -102,6 +104,49 @@ describe('useEditorAutoSave', () => {
     expect(filesStore.updateFileContent).not.toHaveBeenCalled()
     expect(hasUnsavedChanges.value).toBe(false)
 
+    scope.stop()
+  })
+
+  it('keeps newer edits marked unsaved while an earlier save is finishing', async () => {
+    const currentFile = ref<FileNode | null>(createFile())
+    const editorContent = ref('old')
+    const hasUnsavedChanges = ref(false)
+    let finishSave!: () => void
+    const filesStore = { updateFileContent: vi.fn(() => new Promise<void>(resolve => { finishSave = resolve })) }
+    const scope = effectScope()
+    let editor!: ReturnType<typeof useEditorAutoSave>
+    scope.run(() => {
+      editor = useEditorAutoSave({
+        currentFile: computed(() => currentFile.value), editorContent, hasUnsavedChanges, filesStore: filesStore as any,
+      })
+    })
+
+    editor.handleEditorUpdate('first edit')
+    const saving = editor.saveCurrentFile('first edit')
+    editor.handleEditorUpdate('newer edit')
+    finishSave()
+    await saving
+    expect(hasUnsavedChanges.value).toBe(true)
+    scope.stop()
+  })
+
+  it('keeps edits unsaved while a conflict locks the current file', async () => {
+    syncStoreMock.isFileLocked.mockReturnValue(true)
+    const currentFile = ref<FileNode | null>(createFile())
+    const editorContent = ref('old')
+    const hasUnsavedChanges = ref(false)
+    const filesStore = { updateFileContent: vi.fn(async () => {}) }
+    const scope = effectScope()
+    let editor!: ReturnType<typeof useEditorAutoSave>
+    scope.run(() => {
+      editor = useEditorAutoSave({
+        currentFile: computed(() => currentFile.value), editorContent, hasUnsavedChanges, filesStore: filesStore as any,
+      })
+    })
+    editor.handleEditorUpdate('unsaved edit')
+    await expect(editor.saveCurrentFile()).resolves.toBe(false)
+    expect(hasUnsavedChanges.value).toBe(true)
+    expect(filesStore.updateFileContent).not.toHaveBeenCalled()
     scope.stop()
   })
 })

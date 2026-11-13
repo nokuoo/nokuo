@@ -97,12 +97,6 @@ const routes: RouteRecordRaw[] = [
     component: () => import('../views/Account.vue')
   },
 
-  {
-    path: '/table-v3-demo',
-    name: 'TableV3Demo',
-    component: () => import('../components/editor/extensions/table-v3/TableV3Demo.vue')
-  },
-
 ]
 
 if (import.meta.env.DEV) {

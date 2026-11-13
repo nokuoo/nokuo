@@ -51,13 +51,18 @@ export const useEditorAutoSave = ({
     }
 
     if (content === currentFile.value.content) {
-      hasUnsavedChanges.value = false
+      hasUnsavedChanges.value = editorContent.value !== content
       clearAutoSaveTimer()
       return false
     }
 
+    if (syncStore.isFileLocked(currentFile.value.id)) {
+      hasUnsavedChanges.value = true
+      return false
+    }
+
     await filesStore.updateFileContent(currentFile.value.id, content)
-    hasUnsavedChanges.value = false
+    hasUnsavedChanges.value = editorContent.value !== content
 
     isSaving.value = true
     clearSavingStateTimer()
