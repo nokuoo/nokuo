@@ -168,7 +168,6 @@
                 @move="handleMoveStart"
                 @toggle-status="handleToggleStatus"
                 @rotate="handleRotate"
-                @open-doc="handleOpenDoc(item, $event)"
                 @open-detail="handleOpenConfigDetail"
               />
             </div>
@@ -189,8 +188,7 @@
                   @move="handleMoveStart"
                   @toggle-status="handleToggleStatus"
                   @rotate="handleRotate"
-                  @open-doc="handleOpenDoc(item, $event)"
-                  @open-detail="handleOpenConfigDetail"
+                    @open-detail="handleOpenConfigDetail"
                 />
               </div>
             </section>
@@ -211,8 +209,7 @@
                   @move="handleMoveStart"
                   @toggle-status="handleToggleStatus"
                   @rotate="handleRotate"
-                  @open-doc="handleOpenDoc(item, $event)"
-                  @open-detail="handleOpenConfigDetail"
+                    @open-detail="handleOpenConfigDetail"
                 />
               </div>
             </section>
@@ -231,7 +228,6 @@
               @move="handleMoveStart"
               @toggle-status="handleToggleStatus"
               @rotate="handleRotate"
-              @open-doc="handleOpenDoc(item, $event)"
               @open-detail="handleOpenConfigDetail"
             />
           </div>
@@ -276,21 +272,11 @@
       :project-name="workspaceTitle"
     />
 
-    <WorkspacePreviewDrawer
-      v-model="previewDrawerVisible"
-      :mode="previewMode"
-      :document-file="previewDocument"
-      :document-content="previewDocumentContent"
-      :loading="previewLoading"
-      @open-document="handlePreviewOpenDocument"
-      @open-related-doc="handleDrawerRelatedDoc"
-    />
     <ConfigDetailDrawer
       v-model="configDetailDrawerVisible"
       :item="selectedConfigDetailItem"
       :last-used-at="selectedConfigDetailItem ? store.getItemLastUsedAt(selectedConfigDetailItem.id) : undefined"
       @edit="handleEditFromDetail"
-      @open-doc="handleDrawerRelatedDoc"
     />
     <ImportWizardDialog
       v-model="showImportWizard"
@@ -327,7 +313,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, watch, computed } from 'vue'
+import { ref, onMounted, onBeforeUnmount, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   AlertTriangle,
@@ -353,7 +339,6 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { notificationService } from '@/services/notification-service'
 import { confirmDialogService } from '@/services/confirm-dialog-service'
 import { useDevWorkspaceStore, type ConfigItem } from '@/stores/devWorkspace'
-import { useFilesStore, type FileNode } from '@/stores/files'
 import { useSettingsStore } from '@/stores/settings'
 import { useVaultStore } from '@/stores/vault'
 import { browserStorage } from '@/services/browser-storage'
@@ -365,7 +350,6 @@ import ModulePickerModal from './ModulePickerModal.vue'
 import ProjectEnvExportDialog from './ProjectEnvExportDialog.vue'
 import type { ConfigTemplateSelection } from './templates'
 import PasteRecognitionDrawer from './PasteRecognitionDrawer.vue'
-import WorkspacePreviewDrawer from './WorkspacePreviewDrawer.vue'
 import ImportWizardDialog from '@/components/features/import/ImportWizardDialog.vue'
 import {
   filterWorkspaceItems,
@@ -385,25 +369,17 @@ import {
 import WorkspaceActionButton from './WorkspaceActionButton.vue'
 
 const store = useDevWorkspaceStore()
-const filesStore = useFilesStore()
 const settingsStore = useSettingsStore()
 const vaultStore = useVaultStore()
 const { t, locale } = useI18n()
 const canShowImportActions = computed(() => import.meta.env.DEV || hasNativeHost)
-const emit = defineEmits<{
-  (e: 'open-document', file: FileNode): void
-}>()
 const showAddModal = ref(false)
 const showModulePicker = ref(false)
 const editingItem = ref<ConfigItem | null>(null)
 const selectedModuleType = ref<ConfigItem['type'] | null>(null)
 const prefillFormData = ref<Record<string, any> | null>(null)
 const loadError = ref('')
-const previewDrawerVisible = ref(false)
 const configDetailDrawerVisible = ref(false)
-const previewMode = ref<'document' | 'config' | null>(null)
-const previewDocument = ref<FileNode | null>(null)
-const previewDocumentContent = ref('')
 const selectedConfigDetailItem = ref<ConfigItem | null>(null)
 const previewLoading = ref(false)
 const showImportWizard = ref(false)
@@ -531,18 +507,10 @@ const workspaceTitle = computed(() => {
   if (isPersonalSpace.value) return t('devWorkspace.personalSpace')
   return currentProject.value?.name || t('devWorkspace.unnamedProject')
 })
-const existingDocIds = computed(() => new Set(filesStore.files.filter((file) => file.type === 'file' && !file.deletedAt).map((file) => file.id)))
-const relatedDocLabels = computed(() => new Map(
-  filesStore.files
-    .filter((file) => file.type === 'file' && !file.deletedAt)
-    .map((file) => [file.id, file.path || file.name] as const),
-))
 const displayedItems = computed(() => filterWorkspaceItems(
   store.currentItems,
   workspaceSearchQuery.value,
   workspaceFilterMode.value,
-  existingDocIds.value,
-  relatedDocLabels.value,
 ))
 const displayedGridItems = computed(() => displayedItems.value)
 const recentUsedItems = computed(() => displayedItems.value
@@ -673,7 +641,17 @@ watch(workspaceViewMode, (value) => {
   browserStorage.setString(WORKSPACE_VIEW_MODE_STORAGE_KEY, value)
 })
 
+function handleExternalOpenDetail(event: Event) {
+  const id = (event as CustomEvent<{ id?: string }>).detail?.id
+  if (!id) return
+  const item = store.getItemById(id)
+  if (item) {
+    handleOpenConfigDetail(item)
+  }
+}
+
 onMounted(async () => {
+  window.addEventListener('nokuo-open-config-detail', handleExternalOpenDetail as EventListener)
   if (!hasNativeHost) {
     return
   }
@@ -684,6 +662,10 @@ onMounted(async () => {
   } catch (error) {
     loadError.value = error instanceof Error ? error.message : t('devWorkspace.initFailed')
   }
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('nokuo-open-config-detail', handleExternalOpenDetail as EventListener)
 })
 
 async function handleAdd(item: Omit<ConfigItem, 'id' | 'createdAt' | 'updatedAt' | 'workspaceId' | 'projectId'>, successMessage = t('devWorkspace.addSuccess')) {
@@ -911,45 +893,6 @@ async function handleDelete(item: ConfigItem) {
   }
 
   notificationService.success(t('devWorkspace.deleted'))
-}
-
-async function handleOpenDoc(item: ConfigItem, docId: string) {
-  store.touchItem(item.id)
-  await openDocumentPreviewById(docId)
-}
-
-async function openDocumentPreviewById(docId: string) {
-  const doc = filesStore.getNodeById(docId)
-  if (!doc || doc.type !== 'file') {
-    notificationService.warning(t('devWorkspace.associatedDocMissing'))
-    return
-  }
-
-  previewMode.value = 'document'
-  previewDocument.value = doc
-  previewDocumentContent.value = doc.content || ''
-  previewDrawerVisible.value = true
-  previewLoading.value = true
-
-  try {
-    const content = doc.content ?? await filesStore.loadContent(doc.id)
-    if (previewDocument.value?.id === doc.id) {
-      previewDocumentContent.value = content || ''
-    }
-  } finally {
-    if (previewDocument.value?.id === doc.id) {
-      previewLoading.value = false
-    }
-  }
-}
-
-function handlePreviewOpenDocument(file: FileNode) {
-  previewDrawerVisible.value = false
-  emit('open-document', file)
-}
-
-function handleDrawerRelatedDoc(docId: string) {
-  void openDocumentPreviewById(docId)
 }
 
 async function handleExportPackage() {

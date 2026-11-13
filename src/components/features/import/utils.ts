@@ -10,19 +10,6 @@ export function isNonEmptyRecord(record: Record<string, unknown>) {
   return Object.values(record).some((value) => normalizeImportText(value))
 }
 
-export function parseRelatedDocIds(value: unknown) {
-  const text = normalizeImportText(value)
-  if (!text) return [] as string[]
-  return Array.from(
-    new Set(
-      text
-        .split(/[,\n;|]+/g)
-        .map((item) => item.trim())
-        .filter(Boolean),
-    ),
-  )
-}
-
 export function parseCsvRows(text: string, delimiter: ',' | ';' = ',') {
   const rows: string[][] = []
   let row: string[] = []

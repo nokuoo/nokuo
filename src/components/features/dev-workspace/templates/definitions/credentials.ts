@@ -15,7 +15,7 @@ export function getCredentialsTemplates(): TemplateDef[] {
     officialTemplate: {
       fileSlug: 'login-account',
       sampleRows: [
-        { name: 'Admin account', username: 'root', password: 'ChangeMe123!', loginUrl: 'https://admin.example.com/login', note: 'Production admin account', environment: 'production', status: 'active', tags: 'admin,login', relatedDocIds: '' },
+        { name: 'Admin account', username: 'root', password: 'ChangeMe123!', loginUrl: 'https://admin.example.com/login', note: 'Production admin account', environment: 'production', status: 'active', tags: 'admin,login' },
       ],
     },
     fields: [getCommonNameField(), { key: 'username', label: tr('用户名', 'Username'), type: 'text', required: true }, { key: 'password', label: tr('密码', 'Password'), type: 'password', required: true, secret: true }, { key: 'loginUrl', label: tr('登录地址', 'Login URL'), type: 'url' }, getNoteField()],
@@ -28,7 +28,7 @@ export function getCredentialsTemplates(): TemplateDef[] {
     officialTemplate: {
       fileSlug: 'access-credential',
       sampleRows: [
-        { name: 'Stripe API', credentialMode: 'api-key', provider: 'Stripe', key: 'sk_live_xxx', secret: 'whsec_xxx', endpoint: 'https://api.stripe.com', note: 'Server-side credential', environment: 'production', status: 'active', tags: 'api,secret', relatedDocIds: '' },
+        { name: 'Stripe API', credentialMode: 'api-key', provider: 'Stripe', key: 'sk_live_xxx', secret: 'whsec_xxx', endpoint: 'https://api.stripe.com', note: 'Server-side credential', environment: 'production', status: 'active', tags: 'api,secret' },
       ],
     },
     defaultValues: { credentialMode: 'api-key' },

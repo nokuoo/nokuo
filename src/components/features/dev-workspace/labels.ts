@@ -11,7 +11,7 @@ export interface WorkspaceFilterOption {
   label: string
 }
 
-export type WorkspaceFilterMode = 'all' | 'recent' | 'docs' | 'secrets'
+export type WorkspaceFilterMode = 'all' | 'recent' | 'notes' | 'secrets'
 
 const configTypeValues: ConfigType[] = [
   'website',
@@ -33,7 +33,7 @@ export function getWorkspaceFilterOptions(): WorkspaceFilterOption[] {
   return [
     { value: 'all', label: t('devWorkspace.workspaceFilters.all') },
     { value: 'recent', label: t('devWorkspace.workspaceFilters.recent') },
-    { value: 'docs', label: t('devWorkspace.workspaceFilters.docs') },
+    { value: 'notes', label: t('devWorkspace.workspaceFilters.notes') },
     { value: 'secrets', label: t('devWorkspace.workspaceFilters.secrets') },
   ]
 }

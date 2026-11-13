@@ -13,7 +13,6 @@ import {
   normalizeImportKey,
   normalizeImportText,
   parseCsvRows,
-  parseRelatedDocIds,
   rowsToRecords,
 } from '../utils'
 import {
@@ -140,10 +139,6 @@ function createTemplateImportDraft(
 
   for (const column of sheet.columns) {
     const value = getTemplateRecordValue(normalizedRecord, getTemplateColumnAliases(column))
-    if (column.key === 'relatedDocIds') {
-      rawDraft.relatedDocIds = parseRelatedDocIds(value)
-      continue
-    }
     if (column.key === 'tags') {
       rawDraft.tags = parseTagList(value)
       continue

@@ -69,9 +69,9 @@ export function buildUpdatePayload(
   }
   if (fieldsChanged) update.fields = nextFields
 
-  // 导入更新时保留已有关联文档，除非模板显式给出字段。
-  if (!providedFields.includes('relatedDocIds') && existingItem.relatedDocIds !== undefined) {
-    update.relatedDocIds = existingItem.relatedDocIds
+  // 导入更新时保留条目说明，除非模板显式给出该字段。
+  if (!providedFields.includes('notes') && existingItem.notes !== undefined) {
+    update.notes = existingItem.notes
   }
 
   return update

@@ -363,19 +363,23 @@ describe('dev workspace store', () => {
     expect(store.projects[0]).toMatchObject({ id: 'project-1', affiliation: '', projectType: 'client' })
   })
 
-  it('supports multi-project document links and removes only links owned by a deleted project', async () => {
+  it('stores notes on config items and projects', async () => {
     const { useDevWorkspaceStore } = await import('../devWorkspace')
     const store = useDevWorkspaceStore()
     await store.init()
     await store.addProject('project-1', 'Project One')
-    await store.addProject('project-2', 'Project Two')
-    await store.addProjectDocumentLink({ projectId: 'project-1', documentId: 'doc-1', relationType: 'spec' })
-    await store.addProjectDocumentLink({ projectId: 'project-2', documentId: 'doc-1', relationType: 'note' })
+    await store.setCurrentProject('project-1')
+    const item = await store.addItemToCurrentContext({
+      type: 'database', templateId: 'database', categoryId: 'infrastructure', name: 'Database',
+      environment: 'production', status: 'active', tags: [], fields: { host: 'db.internal' }, lifecycleEvents: [],
+    })
 
-    expect(store.getDocumentProjectLinks('doc-1')).toHaveLength(2)
-    await store.deleteProject('project-1')
-    expect(store.getDocumentProjectLinks('doc-1')).toHaveLength(1)
-    expect(store.getDocumentProjectLinks('doc-1')[0].projectId).toBe('project-2')
+    const notes = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Runbook' }] }] })
+    await store.updateConfigNotes(item!.id, notes)
+    await store.updateProjectNotes('project-1', notes)
+
+    expect(store.getItemById(item!.id)?.notes).toBe(notes)
+    expect(store.workspaceData?.projects.find((project) => project.id === 'project-1')?.notes).toBe(notes)
   })
 
   it('moves a config item to another project and rewrites its workspace context', async () => {

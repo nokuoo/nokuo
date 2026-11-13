@@ -230,7 +230,6 @@ const emit = defineEmits<{
     (e: 'move', item: ConfigItem): void
     (e: 'toggle-status', item: ConfigItem): void
     (e: 'rotate', item: ConfigItem): void
-    (e: 'open-doc', docId: string): void
     (e: 'open-detail', item: ConfigItem): void
 }>()
 

@@ -87,7 +87,6 @@ export function createDevWorkspacePreviewState(): { meta: MetaData; workspaceDat
       projects: [project],
       personalItems: [],
       projectItems: { [projectId]: structuredClone(buildPreviewItems()) },
-      projectDocumentLinks: [],
       customTemplates: [],
     },
   }

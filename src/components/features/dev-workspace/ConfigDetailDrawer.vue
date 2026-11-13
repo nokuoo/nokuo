@@ -91,16 +91,14 @@
             </div>
           </section>
 
-          <section v-if="relatedDocs.length > 0" class="detail-section">
-            <div class="section-title">
-              <span class="section-title-text">{{ t('devWorkspace.configDetail.relatedDocs') }}</span>
-            </div>
-            <div class="related-doc-list">
-              <button v-for="doc in relatedDocs" :key="doc.id" type="button" @click="emit('open-doc', doc.id)">
-                <FileText :size="14" />
-                <span>{{ doc.label }}</span>
-              </button>
-            </div>
+          <section class="detail-section">
+            <NotesEditor
+              v-if="item"
+              :key="item.id"
+              :model-value="notesValue"
+              :doc-id="`config-notes-${item.id}`"
+              :on-persist="(value) => persistNotes(value)"
+            />
           </section>
 
           <section v-if="lifecycleEvents.length > 0" class="detail-section">
@@ -168,9 +166,10 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronDown, Copy, Eye, EyeOff, FileText, Globe, Pencil, X } from 'lucide-vue-next'
+import { ChevronDown, Copy, Eye, EyeOff, Globe, Pencil, X } from 'lucide-vue-next'
 import type { ConfigItem } from '@/stores/devWorkspace'
-import { useFilesStore } from '@/stores/files'
+import { useDevWorkspaceStore } from '@/stores/devWorkspace'
+import { useSyncStore } from '@/stores/sync'
 import { clipboardService } from '@/services/clipboard-service'
 import { notificationService } from '@/services/notification-service'
 import { confirmDialogService } from '@/services/confirm-dialog-service'
@@ -179,6 +178,7 @@ import { getConfigTemplate } from './templates'
 import { getConfigTypeLabel, readItemValue } from './devWorkspaceSchema'
 import { getProviderOption } from './platformConfig'
 import { getExportFormats } from './config-export-formatters'
+import NotesEditor from './NotesEditor.vue'
 
 interface DetailField {
   key: string
@@ -199,11 +199,11 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'edit', item: ConfigItem): void
-  (e: 'open-doc', docId: string): void
 }>()
 
 const { t, locale } = useI18n()
-const filesStore = useFilesStore()
+const devWorkspaceStore = useDevWorkspaceStore()
+const syncStore = useSyncStore()
 const plainVisible = ref(false)
 const showCopyMenu = ref(false)
 const copyMenuRef = ref<HTMLElement | null>(null)
@@ -239,13 +239,13 @@ const managementEntries = computed(() => {
   ]
 })
 
-const relatedDocs = computed(() => {
-  const ids = props.item?.relatedDocIds || []
-  return ids
-    .map((id) => filesStore.getNodeById(id))
-    .filter((node): node is NonNullable<ReturnType<typeof filesStore.getNodeById>> => !!node && node.type === 'file')
-    .map((node) => ({ id: node.id, label: node.path || node.name }))
-})
+const notesValue = computed(() => props.item?.notes || '')
+
+async function persistNotes(value: string) {
+  if (!props.item) return
+  await devWorkspaceStore.updateConfigNotes(props.item.id, value)
+  syncStore.markWorkspaceActivity()
+}
 
 const lifecycleEvents = computed(() => props.item?.lifecycleEvents || [])
 const lastUsedAt = computed(() => props.lastUsedAt || props.item?.lastAccessedAt)
@@ -698,40 +698,6 @@ onUnmounted(() => {
   color: var(--app-text-primary);
   font-size: var(--app-font-sm);
   font-weight: 600;
-}
-
-/* ===== Related docs ===== */
-.related-doc-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--app-space-15);
-}
-
-.related-doc-list button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--app-space-1);
-  max-width: 100%;
-  padding: 6px 10px;
-  border: 1px solid var(--app-border-soft);
-  border-radius: var(--app-radius-md);
-  background: var(--app-surface);
-  color: var(--app-text-secondary);
-  font-size: var(--app-font-sm);
-  cursor: pointer;
-  transition: border-color 0.15s, color 0.15s, background-color 0.15s;
-}
-
-.related-doc-list button:hover {
-  border-color: color-mix(in srgb, var(--app-accent) 24%, var(--app-border-soft));
-  color: var(--app-accent);
-  background: color-mix(in srgb, var(--app-accent-soft) 60%, var(--app-surface));
-}
-
-.related-doc-list span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* ===== Timeline ===== */

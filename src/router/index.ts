@@ -32,10 +32,6 @@ const routes: RouteRecordRaw[] = [
     component: () => import('../views/UnlockVault.vue')
   },
   {
-    path: '/editor',
-    redirect: '/docs/notes',
-  },
-  {
     path: '/',
     component: () => import('../components/layout/ConsoleShell.vue'),
     meta: { requiresAuth: true },
@@ -66,26 +62,6 @@ const routes: RouteRecordRaw[] = [
         redirect: '/dev-workspace',
       },
       {
-        path: 'docs/:category',
-        name: 'KnowledgeDocs',
-        component: () => import('../views/Editor.vue'),
-      },
-      {
-        path: 'recent',
-        name: 'RecentDocs',
-        component: () => import('../views/Editor.vue'),
-      },
-      {
-        path: 'favorites',
-        name: 'FavoriteDocs',
-        component: () => import('../views/Editor.vue'),
-      },
-      {
-        path: 'trash',
-        name: 'TrashDocs',
-        component: () => import('../views/Editor.vue'),
-      },
-      {
         path: 'settings',
         redirect: '/dashboard',
       },
@@ -97,6 +73,11 @@ const routes: RouteRecordRaw[] = [
     component: () => import('../views/Account.vue')
   },
 
+  // 旧文档入口（/docs/*、/recent、/favorites、/trash）已下线，统一回到工作台
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: '/dev-workspace',
+  },
 ]
 
 if (import.meta.env.DEV) {

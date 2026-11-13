@@ -420,9 +420,6 @@
                 <AlertTriangle :size="13" />
                 <span>{{ c.relativePath }}</span>
                 <small>{{ $t('settings.syncSummary.conflictDetail', { localRev: c.localRevision, remoteRev: c.remoteRevision }) }}</small>
-                <AppButton variant="secondary" size="sm" @click="resolveConflictToEditor(c.docId)">
-                  {{ $t('settings.syncSummary.openInEditor') }}
-                </AppButton>
               </div>
             </div>
 
@@ -479,7 +476,6 @@ import { useThemeStore } from '../../../stores/theme'
 import { useSettingsStore } from '../../../stores/settings'
 import { useSyncStore } from '../../../stores/sync'
 import { useTelemetryStore } from '../../../stores/telemetry'
-import { useFilesStore } from '../../../stores/files'
 import { useVaultStore } from '../../../stores/vault'
 import { useDevWorkspaceStore } from '../../../stores/devWorkspace'
 import { useS3ProviderConfig } from '@/hooks/use-s3-provider-config'
@@ -499,7 +495,6 @@ const settingsStore = useSettingsStore()
 const syncStore = useSyncStore()
 const telemetryStore = useTelemetryStore()
 const vaultStore = useVaultStore()
-const filesStore = useFilesStore()
 const devWorkspaceStore = useDevWorkspaceStore()
 
 const {
@@ -708,13 +703,6 @@ function openProviderDocs() {
   void host.window.openUrl(selectedProviderMeta.value.docsUrl)
 }
 
-function resolveConflictToEditor(docId: string) {
-  const file = filesStore.getNodeById(docId)
-  if (file) {
-    filesStore.setCurrentFile(file)
-  }
-}
-
 async function toggleCloudSync() {
   if (!cloudSyncAvailable.value) return
   const nextEnabled = !settingsStore.s3Config.syncEnabled
@@ -798,7 +786,6 @@ async function handleFullUpload() {
         total: progress.total,
       }
     })
-    await filesStore.refreshFiles()
     syncStatus.value = { success: true, message: t('settings.s3.syncSuccess') }
     telemetryStore.capture('sync_success', 'diagnostic', {
       provider: selectedProvider.value,
@@ -865,7 +852,6 @@ async function handleFullDownload() {
         total: progress.total,
       }
     })
-    await filesStore.refreshFiles()
     await devWorkspaceStore.reloadFromDisk()
     syncStatus.value = { success: true, message: t('settings.s3.syncSuccess') }
     telemetryStore.capture('sync_success', 'diagnostic', {
@@ -901,7 +887,6 @@ async function handleLocalRefresh() {
   localRefreshStatus.value = null
   try {
     await vaultStore.loadManifest()
-    await filesStore.refreshFiles()
     await devWorkspaceStore.reloadFromDisk()
     localRefreshStatus.value = { success: true, message: t('settings.syncSummary.localRefreshSuccess') }
   } catch (e: any) {

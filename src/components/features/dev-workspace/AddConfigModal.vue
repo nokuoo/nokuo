@@ -30,45 +30,6 @@
           @update:modelValue="handleFormChange"
         />
 
-        <div class="linked-doc-form">
-          <FormField :label="t('devWorkspace.relatedDocumentLabel')" orientation="vertical">
-            <div class="doc-search">
-              <Search :size="16" />
-              <input
-                v-model="relatedDocQuery"
-                type="search"
-                :placeholder="t('devWorkspace.searchRelatedDocPlaceholder')"
-                :aria-label="t('devWorkspace.searchRelatedDocAria')"
-              />
-              <button
-                v-if="relatedDocQuery"
-                class="doc-search-clear"
-                type="button"
-                :aria-label="t('devWorkspace.clearRelatedDocSearchAria')"
-                @click="relatedDocQuery = ''"
-              >
-                <X :size="14" />
-              </button>
-            </div>
-            <div v-if="filteredDocOptions.length > 0" class="doc-selector">
-              <label
-                v-for="doc in filteredDocOptions"
-                :key="doc.id"
-                class="doc-option"
-                :class="{ active: isDocSelected(doc.id) }"
-              >
-                <input
-                  :checked="isDocSelected(doc.id)"
-                  type="checkbox"
-                  @change="toggleRelatedDoc(doc.id)"
-                />
-                <span>{{ doc.label }}</span>
-              </label>
-            </div>
-            <p v-else-if="docOptions.length > 0" class="doc-empty-state">{{ t('devWorkspace.noMatchingDocs') }}</p>
-            <p v-else class="doc-empty-state">{{ t('devWorkspace.noRelatedDocs') }}</p>
-          </FormField>
-        </div>
       </template>
 
       <AppEmptyState v-else :description="t('devWorkspace.selectModuleFirst')" />
@@ -107,7 +68,6 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ConfigItem, ConfigType } from '@/stores/devWorkspace'
 import { useDevWorkspaceStore } from '@/stores/devWorkspace'
-import { useFilesStore } from '@/stores/files'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppDialog from '@/components/ui/dialog/AppDialog.vue'
 import AppAlert from '@/components/ui/alert/AppAlert.vue'
@@ -116,7 +76,7 @@ import AppSelect from '@/components/ui/select/AppSelect.vue'
 import FormField from '@/components/ui/form/FormField.vue'
 import { notificationService } from '@/services/notification-service'
 import DynamicConfigForm from './forms/DynamicConfigForm.vue'
-import { ClipboardPaste, Search, X } from 'lucide-vue-next'
+import { ClipboardPaste } from 'lucide-vue-next'
 import {
   buildConfigPayload,
   getConfigTypeLabel,
@@ -147,7 +107,6 @@ const emit = defineEmits<{
 }>()
 
 const store = useDevWorkspaceStore()
-const filesStore = useFilesStore()
 const { t } = useI18n()
 
 const isEditMode = computed(() => !!props.item)
@@ -188,26 +147,6 @@ const {
   initialType: () => props.initialType || null,
 })
 type ConfigPayload = Omit<ConfigItem, 'id' | 'createdAt' | 'updatedAt' | 'workspaceId' | 'projectId'>
-const relatedDocQuery = ref('')
-const docOptions = computed(() => filesStore.files
-  .filter((file) => file.type === 'file' && !file.deletedAt)
-  .map((file) => ({
-    id: file.id,
-    name: file.name,
-    path: file.path || '',
-    label: file.path || file.name,
-    searchText: `${file.name} ${file.path || ''}`.toLowerCase(),
-  })))
-
-const filteredDocOptions = computed(() => {
-  const query = relatedDocQuery.value.trim().toLowerCase()
-  if (!query) {
-    return docOptions.value
-  }
-
-  return docOptions.value.filter((doc) => doc.searchText.includes(query))
-})
-
 const currentTemplate = computed(() => {
   const type = formData.type as ConfigType | ''
   return getConfigTemplate(formData.templateId) || (type ? getDefaultTemplateForFormType(type) : undefined)
@@ -251,7 +190,6 @@ function applyRecognizedPaste() {
 
   const targetType = (props.initialType || parsedTargetType.value || recognitionResult.value.suggestedType) as ConfigType
   const nextForm = buildConfigDraftFromParsedPaste(recognitionResult.value, targetType)
-  const preservedRelatedDocIds = Array.isArray(formData.relatedDocIds) ? [...formData.relatedDocIds] : []
   const preservedTemplateId = formData.templateId
   const preservedCategoryId = formData.categoryId
 
@@ -259,7 +197,6 @@ function applyRecognizedPaste() {
     type: targetType,
     ...(preservedTemplateId ? { templateId: preservedTemplateId } : {}),
     ...(preservedCategoryId ? { categoryId: preservedCategoryId } : {}),
-    relatedDocIds: preservedRelatedDocIds,
   })
 
   notificationService.success(t('devWorkspace.fillFromPasteSuccess', { type: getConfigTypeLabel(targetType) }))
@@ -278,7 +215,6 @@ watch(
     if (!visible) {
       clearPasteRecognition()
       pasteDrawerVisible.value = false
-      relatedDocQuery.value = ''
       return
     }
 
@@ -339,19 +275,6 @@ function buildPayload(): ConfigPayload | undefined {
   return buildConfigPayload(formData) as ConfigPayload | undefined
 }
 
-function isDocSelected(docId: string) {
-  return Array.isArray(formData.relatedDocIds) && formData.relatedDocIds.includes(docId)
-}
-
-function toggleRelatedDoc(docId: string) {
-  const currentIds = Array.isArray(formData.relatedDocIds) ? [...formData.relatedDocIds] : []
-  const nextIds = currentIds.includes(docId)
-    ? currentIds.filter((id) => id !== docId)
-    : [...currentIds, docId]
-
-  formData.relatedDocIds = nextIds
-}
-
 function handleSubmit() {
   const item = buildPayload()
   if (!item) {
@@ -389,104 +312,10 @@ function handleSubmit() {
   min-width: 0;
 }
 
-.linked-doc-form {
-  margin-top: 8px;
-}
-
 .modal-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
 }
 
-.doc-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--app-control-md);
-  padding: 0 10px;
-  margin-bottom: 8px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-md);
-  background: var(--app-surface);
-  color: var(--app-text-muted);
-  transition: border-color var(--app-motion-fast), box-shadow var(--app-motion-fast);
-}
-
-.doc-search:focus-within {
-  border-color: var(--app-border-strong);
-  box-shadow: 0 0 0 2px var(--app-focus-ring);
-}
-
-.doc-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--app-text-primary);
-  font-size: var(--app-font-base);
-}
-
-.doc-search input::placeholder {
-  color: var(--app-text-placeholder);
-}
-
-.doc-search-clear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: 0;
-  border-radius: var(--app-radius-sm);
-  background: transparent;
-  color: var(--app-text-muted);
-  cursor: pointer;
-}
-
-.doc-search-clear:hover {
-  background: var(--app-surface-hover);
-  color: var(--app-text-primary);
-}
-
-.doc-selector {
-  display: grid;
-  gap: 8px;
-  max-height: 220px;
-  padding: 10px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-lg);
-  background: var(--app-surface-subtle);
-  overflow-y: auto;
-}
-
-.doc-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: var(--app-radius-md);
-  color: var(--app-text-secondary);
-  cursor: pointer;
-  transition: background-color var(--app-motion-fast), color var(--app-motion-fast);
-}
-
-.doc-option input {
-  accent-color: var(--app-accent);
-}
-
-.doc-option.active,
-.doc-option:hover {
-  background: var(--app-surface);
-  color: var(--app-text-primary);
-}
-
-.doc-empty-state {
-  margin: 0;
-  padding: 12px 14px;
-  border: 1px dashed var(--app-border);
-  border-radius: var(--app-radius-lg);
-  color: var(--app-text-muted);
-}
 </style>

@@ -58,7 +58,6 @@ export function createPasswordImportDraft(
     systemName: input.systemName || '',
     note: input.note || '',
     mfaNote: input.mfaNote || '',
-    relatedDocIds: [],
   }) as ConfigDraftPayload
 
   return {

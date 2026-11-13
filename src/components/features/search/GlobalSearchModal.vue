@@ -18,18 +18,13 @@
           </div>
 
           <div v-else-if="results.length > 0" class="results-list">
-            <div v-for="result in results" :key="result.file.id" class="result-item" @click="handleSelect(result)">
+            <div v-for="result in results" :key="result.id" class="result-item" @click="handleSelect(result)">
               <div class="result-file">
-                <FileText :size="16" class="file-icon" />
-                <span class="file-name">{{ result.file.name }}</span>
-                <span class="file-path">{{ result.file.path }}</span>
+                <KeyRound :size="16" class="file-icon" />
+                <span class="file-name">{{ result.name }}</span>
+                <span class="file-path">{{ typeLabel(result) }} · {{ result.environment }}</span>
               </div>
-              <div class="result-matches">
-                <div v-for="(match, idx) in result.matches" :key="idx" class="match-line">
-                  <span class="line-number">{{ match.line }}:</span>
-                  <span class="line-content" v-html="highlightMatch(match.content)"></span>
-                </div>
-              </div>
+              <p v-if="result.snippet" class="match-line">{{ result.snippet }}</p>
             </div>
           </div>
 
@@ -43,8 +38,8 @@
         </div>
 
         <div v-if="results.length > 0" class="search-footer">
-          <span class="search-stats" v-if="results.length > 0">
-            {{ t('searchModal.summary', { fileCount: results.length, matchCount: totalMatches }) }}
+          <span class="search-stats">
+            {{ t('searchModal.summary', { count: results.length }) }}
           </span>
         </div>
       </div>
@@ -55,8 +50,10 @@
 <script setup lang="ts">
 import { ref, watch, computed, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Search, X, FileText, Loader2 } from 'lucide-vue-next'
-import { useFilesStore, type FileNode } from '../../../stores/files'
+import { Search, X, KeyRound, Loader2 } from 'lucide-vue-next'
+import { useDevWorkspaceStore, type ConfigItem } from '@/stores/devWorkspace'
+import { extractNotesText, matchesConfigSearch } from '@/components/features/dev-workspace/search'
+import { getConfigTypeLabel } from '@/components/features/dev-workspace/labels'
 
 const props = defineProps<{
   visible: boolean
@@ -64,28 +61,32 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'close'): void
-  (e: 'select-file', file: FileNode): void
+  (e: 'select-item', item: ConfigItem): void
 }>()
 
-const filesStore = useFilesStore()
+const store = useDevWorkspaceStore()
 const { t } = useI18n()
 const searchQuery = ref('')
 const loading = ref(false)
 const results = ref<SearchResult[]>([])
 const searchInput = ref<HTMLInputElement | null>(null)
 
-interface Match {
-  line: number
-  content: string
-}
-
 interface SearchResult {
-  file: FileNode
-  matches: Match[]
+  id: string
+  name: string
+  type: ConfigItem['type']
+  environment: string
+  snippet: string
+  item: ConfigItem
 }
 
-const totalMatches = computed(() => {
-  return results.value.reduce((acc, curr) => acc + curr.matches.length, 0)
+const allItems = computed<ConfigItem[]>(() => {
+  const data = store.workspaceData
+  if (!data) return []
+  return [
+    ...data.personalItems,
+    ...Object.values(data.projectItems).flat(),
+  ]
 })
 
 watch(() => props.visible, (val) => {
@@ -98,7 +99,6 @@ watch(() => props.visible, (val) => {
   }
 })
 
-// Simple debounce implementation if lodash is not available
 function simpleDebounce(fn: Function, delay: number) {
   let timeout: ReturnType<typeof setTimeout>
   return (...args: any[]) => {
@@ -107,91 +107,52 @@ function simpleDebounce(fn: Function, delay: number) {
   }
 }
 
-const performSearch = async () => {
-  if (!searchQuery.value.trim()) {
+function buildSnippet(item: ConfigItem, query: string) {
+  const text = extractNotesText(item.notes)
+  if (!text) return ''
+  const index = text.toLowerCase().indexOf(query)
+  if (index === -1) return ''
+  const start = Math.max(0, index - 30)
+  const end = Math.min(text.length, index + query.length + 60)
+  return `${start > 0 ? '…' : ''}${text.slice(start, end).trim()}${end < text.length ? '…' : ''}`
+}
+
+const performSearch = () => {
+  const query = searchQuery.value.trim()
+  if (!query) {
     results.value = []
     return
   }
 
   loading.value = true
-  const query = searchQuery.value.toLowerCase()
-  const searchResults: SearchResult[] = []
-
-  // Get all files (flattened)
-  // Assuming filesStore.files contains all nodes. We filter for files.
-  const allFiles = filesStore.files.filter(n => n.type === 'file')
-
-  for (const file of allFiles) {
-    try {
-      // Load content if not already loaded
-      let content = file.content
-      if (content === undefined) {
-        content = await filesStore.loadContent(file.id)
-        // Cache content to speed up future searches
-        if (content !== undefined) {
-          file.content = content
-        }
-      }
-
-      if (content) {
-        const lines = content.split('\n')
-        const matches: Match[] = []
-
-        lines.forEach((line, index) => {
-          if (line.toLowerCase().includes(query)) {
-            // Truncate long lines
-            const maxLength = 100
-            let displayLine = line.trim()
-            if (displayLine.length > maxLength) {
-              const matchIndex = displayLine.toLowerCase().indexOf(query)
-              const start = Math.max(0, matchIndex - 20)
-              const end = Math.min(displayLine.length, matchIndex + query.length + 60)
-              displayLine = (start > 0 ? '...' : '') + displayLine.substring(start, end) + (end < displayLine.length ? '...' : '')
-            }
-
-            matches.push({
-              line: index + 1,
-              content: displayLine
-            })
-          }
-        })
-
-        if (matches.length > 0) {
-          searchResults.push({
-            file,
-            matches
-          })
-        }
-      }
-    } catch (err) {
-      console.error(`Error searching file ${file.name}:`, err)
-    }
-  }
-
-  results.value = searchResults
+  const lowered = query.toLowerCase()
+  results.value = allItems.value
+    .filter((item) => matchesConfigSearch(item, query))
+    .slice(0, 50)
+    .map((item) => ({
+      id: item.id,
+      name: item.name,
+      type: item.type,
+      environment: item.environment,
+      snippet: buildSnippet(item, lowered),
+      item,
+    }))
   loading.value = false
 }
 
-const handleInput = simpleDebounce(performSearch, 300)
+const handleInput = simpleDebounce(performSearch, 200)
 
 const close = () => {
   emit('close')
 }
 
 const handleSelect = (result: SearchResult) => {
-  emit('select-file', result.file)
+  emit('select-item', result.item)
   close()
 }
 
-const highlightMatch = (text: string) => {
-  const query = searchQuery.value
-  if (!query) return text
-  const regex = new RegExp(`(${escapeRegExp(query)})`, 'gi')
-  return text.replace(regex, '<span class="highlight">$1</span>')
-}
-
-function escapeRegExp(string: string) {
-  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+function typeLabel(item: SearchResult) {
+  return getConfigTypeLabel(item.type)
 }
 </script>
 
@@ -264,18 +225,18 @@ function escapeRegExp(string: string) {
 .search-body {
   flex: 1;
   overflow-y: auto;
-  padding: 0;
+  min-height: 120px;
+  max-height: 60vh;
 }
 
 .loading-state,
 .empty-state {
   padding: var(--app-space-6);
-  text-align: center;
-  color: var(--app-text-muted);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--app-space-2);
+  color: var(--app-text-muted);
 }
 
 .spinner {
@@ -283,23 +244,20 @@ function escapeRegExp(string: string) {
 }
 
 @keyframes spin {
-  from {
-    transform: rotate(0deg);
-  }
-
-  to {
-    transform: rotate(360deg);
-  }
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 .results-list {
-  padding: var(--app-space-2) 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .result-item {
-  padding: var(--app-space-2) var(--app-space-4);
-  cursor: pointer;
+  padding: var(--app-space-3) var(--app-space-4);
   border-bottom: 1px solid var(--app-border-soft);
+  cursor: pointer;
+  transition: background-color 0.15s;
 }
 
 .result-item:hover {
@@ -310,45 +268,45 @@ function escapeRegExp(string: string) {
   display: flex;
   align-items: center;
   gap: var(--app-space-2);
-  margin-bottom: 4px;
+  min-width: 0;
+}
+
+.file-icon {
+  color: var(--app-accent);
+  flex-shrink: 0;
+}
+
+.file-name {
+  font-weight: 600;
   color: var(--app-text-primary);
-  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .file-path {
-  font-size: var(--app-font-sm);
+  margin-left: auto;
+  flex-shrink: 0;
   color: var(--app-text-muted);
-  font-weight: normal;
+  font-size: var(--app-font-xs);
 }
 
 .match-line {
-  font-size: var(--app-font-base);
+  margin: var(--app-space-2) 0 0;
   color: var(--app-text-secondary);
-  font-family: monospace;
-  display: flex;
-  gap: var(--app-space-2);
-  margin-top: 2px;
-}
-
-.line-number {
-  color: var(--app-text-muted);
-  min-width: 24px;
-  text-align: right;
+  font-size: var(--app-font-sm);
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 .search-footer {
   padding: var(--app-space-2) var(--app-space-4);
-  background-color: var(--app-surface-muted);
   border-top: 1px solid var(--app-border-soft);
-  font-size: var(--app-font-sm);
   color: var(--app-text-muted);
-  text-align: right;
-}
-
-:deep(.highlight) {
-  background-color: var(--app-warning-soft);
-  color: var(--app-warning);
-  border-radius: 2px;
-  padding: 0 var(--app-space-05);
+  font-size: var(--app-font-xs);
 }
 </style>

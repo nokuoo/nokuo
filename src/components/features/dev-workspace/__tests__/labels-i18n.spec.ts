@@ -19,11 +19,11 @@ describe('dev workspace labels i18n', () => {
 
   it('rebuilds workspace filters and project module labels per locale', () => {
     setAppLocale('zh-CN')
-    expect(getWorkspaceFilterOptions().map((item) => item.label)).toEqual(['全部', '最近使用', '已关联文档', '含密钥'])
+    expect(getWorkspaceFilterOptions().map((item) => item.label)).toEqual(['全部', '最近使用', '有说明', '含密钥'])
     expect(getProjectModuleLabels().platform).toBe('第三方平台')
 
     setAppLocale('en-US')
-    expect(getWorkspaceFilterOptions().map((item) => item.label)).toEqual(['All', 'Recent', 'Linked docs', 'Has secrets'])
+    expect(getWorkspaceFilterOptions().map((item) => item.label)).toEqual(['All', 'Recent', 'With notes', 'Has secrets'])
     expect(getProjectModuleLabels().platform).toBe('Third-party platform')
   })
 })

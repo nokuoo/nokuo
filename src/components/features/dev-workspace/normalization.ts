@@ -143,7 +143,6 @@ export function createDefaultConfig(type: ConfigType | ''): Record<string, any> 
     nextRotationAt: undefined as number | undefined,
     lifecycleEvents: [],
     fields: {} as Record<string, ConfigFieldValue>,
-    relatedDocIds: [] as string[],
     lastAccessedAt: undefined as number | undefined,
   }
 
@@ -168,7 +167,7 @@ const configStatuses: ConfigStatus[] = ['active', 'expiring', 'expired', 'rotati
 export const baseFieldKeys = new Set([
   'id', 'name', 'type', 'templateId', 'categoryId', 'environment', 'status', 'tags', 'expiresAt',
   'rotationIntervalDays', 'lastRotatedAt', 'nextRotationAt', 'lifecycleEvents', 'fields',
-  'workspaceId', 'projectId', 'createdAt', 'updatedAt', 'lastAccessedAt', 'relatedDocIds',
+  'workspaceId', 'projectId', 'createdAt', 'updatedAt', 'lastAccessedAt', 'notes',
 ])
 
 function normalizeLifecycleEvents(value: unknown) {
@@ -184,7 +183,6 @@ function normalizeLifecycleEvents(value: unknown) {
 function normalizeBaseFields<T extends Record<string, any>>(draft: T, type: ConfigType): T & {
   name: string
   type: ConfigType
-  relatedDocIds: string[]
   lastAccessedAt?: number
 } {
   const template = getConfigTemplate(toText(draft.templateId)) || getDefaultTemplateForFormType(type)
@@ -211,7 +209,6 @@ function normalizeBaseFields<T extends Record<string, any>>(draft: T, type: Conf
     lastRotatedAt,
     nextRotationAt,
     lifecycleEvents: normalizeLifecycleEvents(draft.lifecycleEvents),
-    relatedDocIds: normalizeStringArray(draft.relatedDocIds),
     lastAccessedAt: toOptionalNumber(draft.lastAccessedAt),
   }
 }
@@ -229,6 +226,7 @@ export function buildConfigPayload(draft: Record<string, any>): ConfigDraftPaylo
     workspaceId: _workspaceId,
     projectId: _projectId,
     lastAccessedAt: _lastAccessedAt,
+    notes: _notes,
     ...rest
   } = base as any
   void _id
@@ -237,6 +235,7 @@ export function buildConfigPayload(draft: Record<string, any>): ConfigDraftPaylo
   void _workspaceId
   void _projectId
   void _lastAccessedAt
+  void _notes
   const fields = buildFieldsFromTemplate(rest, rest.templateId)
 
   return {
@@ -258,7 +257,7 @@ export function normalizeConfigItem(raw: unknown, fallbackId?: string): ConfigIt
   const createdAt = Number(draft.createdAt) > 0 ? Number(draft.createdAt) : Date.now()
   const updatedAt = Number(draft.updatedAt) > 0 ? Number(draft.updatedAt) : createdAt
   const lastAccessedAt = toOptionalNumber(draft.lastAccessedAt)
-  const relatedDocIds = normalizeStringArray(draft.relatedDocIds)
+  const notes = toText(draft.notes)
   const workspaceId = toText(draft.workspaceId)
   const projectId = Object.prototype.hasOwnProperty.call(draft, 'projectId')
     ? (draft.projectId ? toText(draft.projectId) : null)
@@ -272,6 +271,6 @@ export function normalizeConfigItem(raw: unknown, fallbackId?: string): ConfigIt
     createdAt,
     updatedAt,
     ...(lastAccessedAt ? { lastAccessedAt } : {}),
-    ...(relatedDocIds.length > 0 ? { relatedDocIds } : {}),
+    ...(notes ? { notes } : {}),
   } as ConfigItem
 }

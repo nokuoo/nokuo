@@ -22,39 +22,6 @@
 
       <SidebarConfigNavSection :collapsed="props.collapsed" />
 
-      <section class="sidebar-section">
-        <div v-if="!props.collapsed" class="sidebar-label">{{ t('consoleSidebar.knowledgeGroup') }}</div>
-        <RouterLink class="sidebar-item" :class="{ active: route.path === '/docs/notes' }" to="/docs/notes">
-          <BookOpen :size="17" />
-          <span v-if="!props.collapsed">{{ t('consoleSidebar.notes') }}</span>
-        </RouterLink>
-        <!--
-        <RouterLink class="sidebar-item" :class="{ active: route.path === '/docs/snippets' }" to="/docs/snippets">
-          <Puzzle :size="17" />
-          <span v-if="!props.collapsed">{{ t('consoleSidebar.snippets') }}</span>
-        </RouterLink>
-        <RouterLink class="sidebar-item" :class="{ active: route.path === '/docs/diaries' }" to="/docs/diaries">
-          <Calendar :size="17" />
-          <span v-if="!props.collapsed">{{ t('consoleSidebar.diaries') }}</span>
-        </RouterLink>
-        -->
-      </section>
-
-      <section class="sidebar-section">
-        <div v-if="!props.collapsed" class="sidebar-label">{{ t('consoleSidebar.toolsGroup') }}</div>
-        <RouterLink class="sidebar-item" :class="{ active: route.path === '/recent' }" to="/recent">
-          <Clock :size="17" />
-          <span v-if="!props.collapsed">{{ t('consoleSidebar.recent') }}</span>
-        </RouterLink>
-        <RouterLink class="sidebar-item" :class="{ active: route.path === '/favorites' }" to="/favorites">
-          <Star :size="17" />
-          <span v-if="!props.collapsed">{{ t('consoleSidebar.favorites') }}</span>
-        </RouterLink>
-        <RouterLink class="sidebar-item" :class="{ active: route.path === '/trash' }" to="/trash">
-          <Trash2 :size="17" />
-          <span v-if="!props.collapsed">{{ t('consoleSidebar.trash') }}</span>
-        </RouterLink>
-      </section>
     </nav>
 
     <ConsoleSidebarFooter
@@ -69,15 +36,7 @@
 import { computed } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import {
-  BookOpen,
-  Calendar,
-  Clock,
-  LayoutDashboard,
-  Puzzle,
-  Star,
-  Trash2,
-} from 'lucide-vue-next'
+import { LayoutDashboard } from 'lucide-vue-next'
 import { useDevWorkspaceStore, type WorkspaceScope } from '@/stores/devWorkspace'
 import SidebarConfigNavSection from './sidebar/SidebarConfigNavSection.vue'
 import ConsoleSidebarFooter from './sidebar/ConsoleSidebarFooter.vue'

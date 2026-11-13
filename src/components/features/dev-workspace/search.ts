@@ -20,14 +20,31 @@ export function getConfigLastActivityAt(item: ConfigItem, localLastUsedAt?: numb
   return localLastUsedAt || item.lastAccessedAt || item.updatedAt || item.createdAt
 }
 
-export function hasRelatedDocs(item: ConfigItem, existingDocIds?: Set<string>) {
-  const ids = item.relatedDocIds || []
-  if (ids.length === 0) return false
-  if (!existingDocIds) return true
-  return ids.some((id) => existingDocIds.has(id))
+/** 从 Tiptap JSON 文档里抽取纯文本，用于搜索匹配 */
+export function extractNotesText(notes?: string) {
+  if (!notes) return ''
+  try {
+    const doc = JSON.parse(notes) as { text?: string; content?: unknown[] }
+    const parts: string[] = []
+    const walk = (node: any) => {
+      if (!node || typeof node !== 'object') return
+      if (typeof node.text === 'string') parts.push(node.text)
+      if (Array.isArray(node.content)) node.content.forEach(walk)
+    }
+    walk(doc)
+    return parts.join(' ')
+  } catch {
+    // notes 不是合法 JSON（例如纯文本），退化为原字符串
+    return notes
+  }
 }
 
-export function getConfigSearchText(item: ConfigItem, relatedDocLabels?: Map<string, string>) {
+/** 条目是否有说明内容 */
+export function hasNotes(item: ConfigItem) {
+  return Boolean(extractNotesText(item.notes).trim())
+}
+
+export function getConfigSearchText(item: ConfigItem) {
   const template = getConfigTemplate(item.templateId)
   const parts = [
     item.name,
@@ -72,23 +89,16 @@ export function getConfigSearchText(item: ConfigItem, relatedDocLabels?: Map<str
     parts.push(String(getProviderOption(platformType, providerValue)?.label || providerValue || ''))
   }
 
-  if (item.relatedDocIds?.length) {
-    parts.push(...item.relatedDocIds)
-    if (relatedDocLabels) {
-      for (const id of item.relatedDocIds) {
-        const label = relatedDocLabels.get(id)
-        if (label) parts.push(label)
-      }
-    }
-  }
+  const notesText = extractNotesText(item.notes)
+  if (notesText) parts.push(notesText)
 
   return parts.filter(Boolean).join(' ').toLocaleLowerCase()
 }
 
-export function matchesConfigSearch(item: ConfigItem, query: string, relatedDocLabels?: Map<string, string>) {
+export function matchesConfigSearch(item: ConfigItem, query: string) {
   const normalizedQuery = toText(query).toLocaleLowerCase()
   if (!normalizedQuery) return true
-  return getConfigSearchText(item, relatedDocLabels).includes(normalizedQuery)
+  return getConfigSearchText(item).includes(normalizedQuery)
 }
 
 export function hasSecretContent(item: ConfigItem) {
@@ -140,13 +150,11 @@ export function filterWorkspaceItems(
   items: ConfigItem[],
   query: string,
   mode: WorkspaceFilterMode,
-  existingDocIds?: Set<string>,
-  relatedDocLabels?: Map<string, string>,
 ) {
-  const filtered = items.filter((item) => matchesConfigSearch(item, query, relatedDocLabels))
+  const filtered = items.filter((item) => matchesConfigSearch(item, query))
 
-  if (mode === 'docs') {
-    return filtered.filter((item) => hasRelatedDocs(item, existingDocIds))
+  if (mode === 'notes') {
+    return filtered.filter((item) => hasNotes(item))
   }
 
   if (mode === 'secrets') {

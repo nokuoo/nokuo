@@ -22,7 +22,7 @@ const META_KEYS = new Set([
   'createdAt',
   'updatedAt',
   'lastAccessedAt',
-  'relatedDocIds',
+  'notes',
 ])
 
 const TEMPLATE_META: Record<string, { type: ConfigType; categoryId: string }> = {
@@ -186,7 +186,7 @@ function migrateConfigItem(raw: unknown) {
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
     lastAccessedAt: raw.lastAccessedAt,
-    relatedDocIds: raw.relatedDocIds,
+    notes: raw.notes,
   }
 }
 
@@ -217,7 +217,6 @@ export function migrateDevWorkspaceData(raw: unknown): { data: Partial<DevWorksp
       projects: projects as DevWorkspaceData['projects'],
       personalItems: migrateItems(source.personalItems) as DevWorkspaceData['personalItems'],
       projectItems: projectItems as DevWorkspaceData['projectItems'],
-      projectDocumentLinks: Array.isArray(source.projectDocumentLinks) ? source.projectDocumentLinks as DevWorkspaceData['projectDocumentLinks'] : [],
       customTemplates: Array.isArray(source.customTemplates) ? source.customTemplates as DevWorkspaceData['customTemplates'] : [],
     },
   }

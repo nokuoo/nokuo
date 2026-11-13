@@ -1,4 +1,3 @@
-import { useFilesStore } from './stores/files'
 import { useAccountStore } from './stores/account'
 import { useSyncStore } from './stores/sync'
 import { useTelemetryStore } from './stores/telemetry'
@@ -14,9 +13,6 @@ export const bootstrapApp = async () => {
   bootstrapPromise = (async () => {
     const vaultStore = useVaultStore()
     await vaultStore.init()
-
-    const filesStore = useFilesStore()
-    await filesStore.init()
 
     const accountStore = useAccountStore()
     await accountStore.init()

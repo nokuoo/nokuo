@@ -21,7 +21,7 @@ describe('dev workspace import system', () => {
   it('parses official single-type CSV template rows', () => {
     const drafts = parseOfficialTemplateCsv(
       'dev-workspace-login-account-template.csv',
-      'name,environment,status,tags,expiresAt,note,relatedDocIds,username,password,loginUrl\n后台管理员,production,active,admin|prod,,生产后台账号,doc-1|doc-2,root,ChangeMe123!,https://admin.example.com/login',
+      'name,environment,status,tags,expiresAt,note,username,password,loginUrl\n后台管理员,production,active,admin|prod,,生产后台账号,root,ChangeMe123!,https://admin.example.com/login',
       'login-account',
     )
 
@@ -33,7 +33,6 @@ describe('dev workspace import system', () => {
       loginUrl: 'https://admin.example.com/login',
       username: 'root',
       password: 'ChangeMe123!',
-      relatedDocIds: ['doc-1', 'doc-2'],
     })
   })
 

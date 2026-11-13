@@ -16,7 +16,7 @@ export function getProjectEntryTemplates(): TemplateDef[] {
     officialTemplate: {
       fileSlug: 'project-website',
       sampleRows: [
-        { name: 'Production site', url: 'https://www.example.com', note: 'Main site', environment: 'production', status: 'active', tags: 'official,public', relatedDocIds: '' },
+        { name: 'Production site', url: 'https://www.example.com', note: 'Main site', environment: 'production', status: 'active', tags: 'official,public' },
       ],
     },
     defaultValues: { websiteType: 'production' },
@@ -31,7 +31,7 @@ export function getProjectEntryTemplates(): TemplateDef[] {
     officialTemplate: {
       fileSlug: 'admin-panel',
       sampleRows: [
-        { name: '1Panel admin', url: 'https://panel.example.com:8443', username: 'admin', password: 'ChangeMe123!', note: 'Server panel entry', environment: 'production', status: 'active', tags: 'ops,panel', relatedDocIds: '' },
+        { name: '1Panel admin', url: 'https://panel.example.com:8443', username: 'admin', password: 'ChangeMe123!', note: 'Server panel entry', environment: 'production', status: 'active', tags: 'ops,panel' },
       ],
     },
     fields: [getCommonNameField(), { key: 'url', label: tr('后台地址', 'Admin URL'), type: 'url', required: true }, { key: 'username', label: tr('用户名', 'Username'), type: 'text' }, { key: 'password', label: tr('密码', 'Password'), type: 'password', secret: true }, getNoteField()],

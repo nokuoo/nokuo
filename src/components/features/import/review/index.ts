@@ -305,7 +305,6 @@ function buildDraftSummary(draft: ConfigDraftPayload) {
 }
 
 function getImportFieldLabel(field: string) {
-  if (field === 'relatedDocIds') return t('devWorkspace.importReview.fieldLabels.relatedDocIds')
   const known = [
     'name', 'type', 'note', 'websiteType', 'url', 'panelType', 'username', 'password', 'accountType', 'loginUrl',
     'systemName', 'mfaNote', 'dbType', 'host', 'port', 'database', 'serverType', 'authType', 'privateKey', 'provider',

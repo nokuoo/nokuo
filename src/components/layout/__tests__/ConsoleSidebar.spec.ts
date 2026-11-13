@@ -31,7 +31,7 @@ describe('ConsoleSidebar', () => {
     setAppLocale('zh-CN')
   })
 
-  it('keeps knowledge center available while project features are disabled without a project', () => {
+  it('hides the retired knowledge center entry while keeping config navigation', () => {
     const store = useDevWorkspaceStore()
     store.currentWorkspaceScope = 'project'
     store.currentProjectId = null
@@ -45,7 +45,7 @@ describe('ConsoleSidebar', () => {
       },
     })
 
-    expect(wrapper.text()).toContain('文档')
+    expect(wrapper.text()).not.toContain('文档')
     expect(wrapper.text()).toContain('配置')
     expect(wrapper.text()).not.toContain('工作空间')
     expect(wrapper.text()).not.toContain('项目总览')
@@ -71,7 +71,6 @@ describe('ConsoleSidebar', () => {
       }],
       personalItems: [],
       projectItems: { 'project-1': [] },
-      projectDocumentLinks: [],
       customTemplates: [],
     }
 
@@ -102,7 +101,6 @@ describe('ConsoleSidebar', () => {
       projects: [],
       personalItems: [],
       projectItems: {},
-      projectDocumentLinks: [],
       customTemplates: [],
     }
 
@@ -158,7 +156,6 @@ describe('ConsoleSidebar', () => {
       projects: [],
       personalItems: [],
       projectItems: { 'project-1': [], 'project-2': [] },
-      projectDocumentLinks: [],
       customTemplates: [],
     }
 
@@ -214,7 +211,6 @@ describe('ConsoleSidebar', () => {
         updatedAt: 1,
       }],
       projectItems: {},
-      projectDocumentLinks: [],
       customTemplates: [],
     }
 
@@ -242,7 +238,6 @@ describe('ConsoleSidebar', () => {
       projects: [],
       personalItems: [],
       projectItems: { 'project-1': [] },
-      projectDocumentLinks: [],
       customTemplates: [],
     }
 
@@ -316,7 +311,6 @@ describe('ConsoleSidebar', () => {
           },
         ],
       },
-      projectDocumentLinks: [],
       customTemplates: [],
     }
 
@@ -359,7 +353,6 @@ describe('ConsoleSidebar', () => {
       projects: [],
       personalItems: [],
       projectItems: { 'project-1': [] },
-      projectDocumentLinks: [],
       customTemplates: [],
     }
 
@@ -378,7 +371,7 @@ describe('ConsoleSidebar', () => {
 
     expect(wrapper.text()).toContain('Database')
     expect(wrapper.text()).toContain('Configs')
-    expect(wrapper.text()).toContain('Knowledge center')
+    expect(wrapper.text()).not.toContain('Knowledge center')
     expect(wrapper.text()).not.toContain('Workspace')
     expect(wrapper.text()).not.toContain('Project overview')
   })

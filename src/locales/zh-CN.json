@@ -519,8 +519,7 @@
         "credential": "凭证",
         "metadata": "附加信息",
         "accessType": "接入类型",
-        "content": "内容",
-        "relatedDocIds": "关联文档"
+        "content": "内容"
       },
       "typeLabels": {
         "website": "项目网址",
@@ -560,8 +559,7 @@
         "provider": "服务商",
         "apiKey": "API Key",
         "aiProvider": "AI 服务商",
-        "platformName": "平台名称",
-        "relatedDocIds": "关联文档"
+        "platformName": "平台名称"
       }
     },
     "exportFormats": {
@@ -667,9 +665,9 @@
       "stats": {
         "projects": "项目",
         "configs": "配置",
-        "documents": "文档",
         "pending": "待处理",
-        "sync": "同步"
+        "sync": "同步",
+        "notes": "有说明"
       },
       "quickActions": {
         "addConfigTitle": "添加配置",
@@ -682,7 +680,6 @@
         "newProjectHint": "创建新的开发项目"
       },
       "newDocumentName": "未命名文档",
-      "projectItemDocCount": "{configCount} 配置 / {docCount} 文档",
       "panels": {
         "recentProjects": "最近项目",
         "projectOverview": "项目总览",
@@ -739,7 +736,8 @@
         "syncDisabledDescription": "启用 S3/Vault 云同步后，工作台配置可随 Vault 备份。",
         "syncErrorTitle": "工作台配置同步失败",
         "syncErrorDescription": "检查 S3 配置或进入工作台查看同步状态。"
-      }
+      },
+      "projectItemConfigCount": "{configCount} 项配置"
     },
     "configCard": {
       "actions": {
@@ -875,6 +873,13 @@
         "openField": "打开 {label}",
         "copyField": "复制 {label}"
       }
+    },
+    "notes": {
+      "title": "说明",
+      "placeholder": "记录这个条目的用途、注意事项、操作步骤…",
+      "saving": "保存中…",
+      "saved": "已保存",
+      "saveFailed": "保存失败"
     },
     "configDetail": {
       "fields": "完整字段",
@@ -1037,7 +1042,7 @@
       },
       "list": {
         "projectCount": "{count} 个项目",
-        "projectStats": "{configCount} 配置 · {docCount} 文档",
+        "projectStats": "{configCount} 配置",
         "configCount": "{count} 配置"
       },
       "projectDescriptionPlaceholder": "暂无项目描述，可在管理中补充用途、范围和维护说明。",
@@ -1207,7 +1212,7 @@
       "title": "导出环境变量",
       "ariaLabel": "导出格式",
       "groupByConfig": "按配置分组",
-      "summary": "聚合了 {configCount} 个配置的 {envCount} 个环境变量",
+      "summary": "共 {count} 条结果",
       "copy": "复制",
       "saveFile": "保存文件",
       "noExportable": "没有可导出的环境变量",
@@ -1343,7 +1348,7 @@
     "workspaceFilters": {
       "all": "全部",
       "recent": "最近使用",
-      "docs": "已关联文档",
+      "notes": "有说明",
       "secrets": "含密钥"
     },
     "projectSections": {
@@ -1731,11 +1736,11 @@
       "lockConfirm": "锁定后需要重新输入主密码才能继续访问当前 Vault。"
     },
     "storage": "存储设置",
-  "update": {
-    "title": "更新",
-    "nativeOnly": "仅桌面端可用",
-    "titlebarUpdate": "更新",
-    "titlebarUpdateWithVersion": "更新到 {version}",
+    "update": {
+      "title": "更新",
+      "nativeOnly": "仅桌面端可用",
+      "titlebarUpdate": "更新",
+      "titlebarUpdateWithVersion": "更新到 {version}",
       "currentVersion": "当前版本",
       "loadingVersion": "正在读取版本信息...",
       "availableKicker": "可用更新",
@@ -1762,7 +1767,7 @@
       "checkFailed": "检查更新失败",
       "versionLoadFailed": "读取版本信息失败"
     },
-  "storageSummary": {
+    "storageSummary": {
       "imageUploadTitle": "图片上传",
       "cloudBaseTitle": "云同步底座",
       "cloudBaseDesc": "同一套 S3 配置会被图片上传与 Vault 云同步共同使用。",
@@ -1952,11 +1957,11 @@
     "systemReload": "系统错误，请刷新页面重试"
   },
   "searchModal": {
-    "placeholder": "搜索文件内容...",
+    "placeholder": "搜索配置名称、字段与说明...",
     "searching": "正在搜索...",
     "noResults": "未找到相关结果",
     "emptyHint": "输入关键词开始搜索",
-    "summary": "找到 {fileCount} 个文件中的 {matchCount} 个匹配"
+    "summary": "共 {count} 条结果"
   },
   "importWizard": {
     "scope": {
@@ -2364,21 +2369,64 @@
         "continueWriting": "上下文：{context}\n\n请从上文结尾继续写作，只写一句话，不要重复原文。",
         "startWriting": "开始写一个新段落，只写一句话。"
       },
-      "continue_writing": { "title": "继续写作", "subtext": "从当前位置继续写作" },
-      "ai_ask_button": { "title": "询问 AI", "subtext": "让 AI 生成内容" },
-      "text": { "title": "文本", "subtext": "普通文本段落" },
-      "heading_1": { "title": "标题 1", "subtext": "一级标题" },
-      "heading_2": { "title": "标题 2", "subtext": "二级标题" },
-      "heading_3": { "title": "标题 3", "subtext": "三级标题" },
-      "bullet_list": { "title": "无序列表", "subtext": "项目符号列表" },
-      "ordered_list": { "title": "有序列表", "subtext": "数字编号列表" },
-      "task_list": { "title": "任务列表", "subtext": "待办事项列表" },
-      "quote": { "title": "引用", "subtext": "引用文本块" },
-      "code_block": { "title": "代码块", "subtext": "带语法高亮的代码块" },
-      "mention": { "title": "提及", "subtext": "提及用户或项目" },
-      "emoji": { "title": "表情符号", "subtext": "插入表情符号" },
-      "table": { "title": "表格", "subtext": "插入表格" },
-      "divider": { "title": "分隔线", "subtext": "插入水平分隔线" },
+      "continue_writing": {
+        "title": "继续写作",
+        "subtext": "从当前位置继续写作"
+      },
+      "ai_ask_button": {
+        "title": "询问 AI",
+        "subtext": "让 AI 生成内容"
+      },
+      "text": {
+        "title": "文本",
+        "subtext": "普通文本段落"
+      },
+      "heading_1": {
+        "title": "标题 1",
+        "subtext": "一级标题"
+      },
+      "heading_2": {
+        "title": "标题 2",
+        "subtext": "二级标题"
+      },
+      "heading_3": {
+        "title": "标题 3",
+        "subtext": "三级标题"
+      },
+      "bullet_list": {
+        "title": "无序列表",
+        "subtext": "项目符号列表"
+      },
+      "ordered_list": {
+        "title": "有序列表",
+        "subtext": "数字编号列表"
+      },
+      "task_list": {
+        "title": "任务列表",
+        "subtext": "待办事项列表"
+      },
+      "quote": {
+        "title": "引用",
+        "subtext": "引用文本块"
+      },
+      "code_block": {
+        "title": "代码块",
+        "subtext": "带语法高亮的代码块"
+      },
+      "mention": {
+        "noResults": "未找到用户"
+      },
+      "emoji": {
+        "noResults": "未找到表情符号"
+      },
+      "table": {
+        "title": "表格",
+        "subtext": "插入表格"
+      },
+      "divider": {
+        "title": "分隔线",
+        "subtext": "插入水平分隔线"
+      },
       "image": {
         "title": "图片",
         "subtext": "可调整大小的带标题图片",
@@ -2410,7 +2458,6 @@
         "linkPlaceholder": "粘贴链接...",
         "captionPlaceholder": "输入说明..."
       },
-
       "link": {
         "popover": {
           "title": "链接",
@@ -2419,12 +2466,6 @@
           "open": "打开链接",
           "remove": "移除链接"
         }
-      },
-      "mention": {
-        "noResults": "未找到用户"
-      },
-      "emoji": {
-        "noResults": "未找到表情符号"
       }
     },
     "paper": {
@@ -2478,7 +2519,7 @@
       "makeLonger": "扩充内容",
       "simplify": "简化语言",
       "tldr": "总结 (TL;DR)",
-      "tone": "更改语气",
+      "tone": "语气",
       "translate": "翻译",
       "generate": "生成",
       "summarize": "总结",
@@ -2488,7 +2529,6 @@
       "discard": "放弃",
       "tryAgain": "重试",
       "language": "语言",
-      "tone": "语气",
       "languages": {
         "en": "英语",
         "ko": "韩语",
@@ -2665,7 +2705,6 @@
       "secretAccessKey": "秘密访问密钥"
     }
   },
-
   "sample": {
     "welcome": {
       "title": "欢迎使用 Nokuo",

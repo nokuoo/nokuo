@@ -19,10 +19,6 @@
           <strong>{{ configCount }}</strong>
         </article>
         <article>
-          <span>{{ statsLabels.relatedDocs }}</span>
-          <strong>{{ relatedDocCount }}</strong>
-        </article>
-        <article>
           <span>{{ statsLabels.secrets }}</span>
           <strong>{{ secretItemCount }}</strong>
         </article>
@@ -57,31 +53,12 @@
       </section>
 
       <section class="project-detail-section">
-        <header class="project-detail-section__head">
-          <h3>{{ panelLabels.relatedDocs }}</h3>
-          <button type="button" @click="$emit('open-knowledge-center')">
-            {{ actionLabels.knowledgeCenter }}
-          </button>
-        </header>
-        <ul v-if="relatedDocs.length" class="project-doc-list">
-          <li v-for="entry in relatedDocs" :key="entry.link.id">
-            <button type="button" class="project-doc-row" @click="$emit('open-document', entry.file)">
-              <span>
-                <strong>{{ entry.file.name }}</strong>
-                <small>{{ relationLabels[entry.link.relationType] || relationLabels.projectLinked }}</small>
-              </span>
-            </button>
-            <button
-              type="button"
-              class="project-doc-unlink"
-              :title="actionLabels.unlink"
-              @click="$emit('unlink-doc', entry.link.id)"
-            >
-              <X :size="12" />
-            </button>
-          </li>
-        </ul>
-        <p v-else class="project-detail-empty-line">{{ emptyLabels.noRelatedDocs }}</p>
+        <NotesEditor
+          :key="project.id"
+          :model-value="project.notes || ''"
+          :doc-id="`project-notes-${project.id}`"
+          :on-persist="persistNotes"
+        />
       </section>
 
       <section class="project-detail-section">
@@ -108,23 +85,17 @@
 </template>
 
 <script setup lang="ts">
-import { Archive, Pencil, Trash2, X } from 'lucide-vue-next'
+import { Archive, Pencil, Trash2 } from 'lucide-vue-next'
 import AppEmptyState from '@/components/ui/empty/AppEmptyState.vue'
-import type { FileNode } from '@/stores/files'
-import type { ConfigType, Project, ProjectDocumentRelationType } from '@/stores/devWorkspace'
+import type { ConfigType, Project } from '@/stores/devWorkspace'
+import { useDevWorkspaceStore } from '@/stores/devWorkspace'
+import { useSyncStore } from '@/stores/sync'
+import NotesEditor from '@/components/features/dev-workspace/NotesEditor.vue'
 
 type ModuleStat = {
   type: ConfigType
   label: string
   count: number
-}
-
-type RelatedDocEntry = {
-  link: {
-    id: string
-    relationType: ProjectDocumentRelationType
-  }
-  file: FileNode
 }
 
 const props = defineProps<{
@@ -134,45 +105,43 @@ const props = defineProps<{
   ownerLabel: string
   projectTypeLabel: string
   configCount: number
-  relatedDocCount: number
   secretItemCount: number
   moduleStats: ModuleStat[]
-  relatedDocs: RelatedDocEntry[]
   statsLabels: {
     configs: string
-    relatedDocs: string
     secrets: string
     projectType: string
   }
   panelLabels: {
     quickActions: string
-    relatedDocs: string
     manage: string
   }
   actionLabels: {
     configOverview: string
-    knowledgeCenter: string
-    unlink: string
     archive: string
     restore: string
     delete: string
   }
   emptyLabels: {
     projectNoConfigs: string
-    noRelatedDocs: string
   }
-  relationLabels: Record<ProjectDocumentRelationType, string> & { projectLinked: string }
   commonLabels: {
     edit: string
   }
 }>()
 
+const devWorkspaceStore = useDevWorkspaceStore()
+const syncStore = useSyncStore()
+
+async function persistNotes(value: string) {
+  if (!props.project) return
+  await devWorkspaceStore.updateProjectNotes(props.project.id, value)
+  syncStore.markWorkspaceActivity()
+}
+
 defineEmits<{
   (e: 'open-config-overview'): void
   (e: 'open-module', module: ConfigType): void
-  (e: 'open-knowledge-center'): void
-  (e: 'open-document', file: FileNode): void
-  (e: 'unlink-doc', linkId: string): void
   (e: 'edit-project', project: Project): void
   (e: 'toggle-archive', project: Project): void
   (e: 'delete-project', project: Project): void
@@ -330,80 +299,12 @@ defineEmits<{
   font-size: var(--app-font-xs);
 }
 
-.project-doc-list {
-  display: grid;
-  gap: var(--app-space-15);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 
-.project-doc-list li {
-  display: flex;
-  align-items: center;
-  gap: var(--app-space-1);
-}
 
-.project-doc-row {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--app-space-2) 10px;
-  border: 1px solid var(--app-border-soft);
-  border-radius: var(--app-radius-md);
-  background: var(--app-surface);
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  text-align: left;
-}
 
-.project-doc-row span {
-  min-width: 0;
-  display: grid;
-  gap: 3px;
-}
 
-.project-doc-row strong {
-  overflow: hidden;
-  color: var(--app-text-primary);
-  font-size: var(--app-font-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
-.project-doc-row small {
-  color: var(--app-text-muted);
-  font-size: var(--app-font-xs);
-}
 
-.project-doc-unlink {
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  border: 1px solid var(--app-border-soft);
-  border-radius: var(--app-radius-sm);
-  background: transparent;
-  color: var(--app-text-muted);
-  cursor: pointer;
-}
 
-.project-doc-unlink:hover,
-.project-manage-actions button.danger:hover {
-  border-color: color-mix(in srgb, var(--app-danger) 36%, var(--app-border-soft));
-  background: var(--app-danger-soft);
-  color: var(--app-danger);
-}
 
-.project-detail-empty-line {
-  margin: 0;
-  color: var(--app-text-muted);
-  font-size: var(--app-font-sm);
-  line-height: 1.6;
-}
 </style>

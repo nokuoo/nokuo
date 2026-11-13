@@ -14,8 +14,8 @@
       </div>
       <div class="stat-chip">
         <FileText :size="15" class="stat-chip-icon" />
-        <span>{{ t('devWorkspace.dashboard.stats.documents') }}</span>
-        <strong>{{ documentCount }}</strong>
+        <span>{{ t('devWorkspace.dashboard.stats.notes') }}</span>
+        <strong>{{ notesCount }}</strong>
       </div>
       <div class="stat-chip">
         <AlertCircle :size="15" class="stat-chip-icon" />
@@ -37,15 +37,6 @@
         <span class="quick-action-text">
           <strong>{{ t('devWorkspace.dashboard.quickActions.addConfigTitle') }}</strong>
           <small>{{ t('devWorkspace.dashboard.quickActions.addConfigHint') }}</small>
-        </span>
-      </button>
-      <button type="button" class="quick-action-card" @click="createKnowledgeDoc">
-        <span class="quick-action-icon quick-action-icon--green">
-          <FilePlus :size="18" />
-        </span>
-        <span class="quick-action-text">
-          <strong>{{ t('devWorkspace.dashboard.quickActions.newDocumentTitle') }}</strong>
-          <small>{{ t('devWorkspace.dashboard.quickActions.newDocumentHint') }}</small>
         </span>
       </button>
       <button type="button" class="quick-action-card" @click="handleImportConfig">
@@ -86,7 +77,7 @@
                 <strong>{{ project.name }}</strong>
                 <small>{{ getProjectMeta(project) }}</small>
               </span>
-              <span class="row-metrics">{{ t('devWorkspace.dashboard.projectItemDocCount', { configCount: getProjectItemCount(project.id), docCount: getProjectDocCount(project.id) }) }}</span>
+              <span class="row-metrics">{{ t('devWorkspace.dashboard.projectItemConfigCount', { configCount: getProjectItemCount(project.id) }) }}</span>
             </button>
           </div>
           <p v-else class="panel-empty">{{ t('devWorkspace.dashboard.empty.recentProjects') }}</p>
@@ -136,28 +127,6 @@
           <p v-else class="panel-empty">{{ t('devWorkspace.dashboard.empty.recentConfigs') }}</p>
         </article>
 
-        <article class="dashboard-panel">
-          <header class="panel-header">
-            <h2>{{ t('devWorkspace.dashboard.panels.recentDocuments') }}</h2>
-            <button type="button" @click="router.push('/docs/notes')">{{ t('devWorkspace.dashboard.panels.knowledgeCenter') }}</button>
-          </header>
-          <div v-if="recentDocuments.length > 0" class="item-list">
-            <button
-              v-for="file in recentDocuments"
-              :key="file.id"
-              type="button"
-              class="work-row"
-              @click="openDocument(file)"
-            >
-              <span class="row-main">
-                <strong>{{ file.name }}</strong>
-                <small>{{ getDocumentCategoryLabel(file) }}</small>
-              </span>
-              <span class="row-metrics">{{ formatTime(file.updatedAt.getTime()) }}</span>
-            </button>
-          </div>
-          <p v-else class="panel-empty">{{ t('devWorkspace.dashboard.empty.recentDocuments') }}</p>
-        </article>
       </section>
 
     <section class="summary-grid">
@@ -194,7 +163,6 @@ import {
   getConfigTypeLabel,
   getConfigTypeOptions,
 } from '@/components/features/dev-workspace/devWorkspaceSchema'
-import { ROOT_CATEGORIES, SPECIAL_CATEGORIES, type FileNode, useFilesStore } from '@/stores/files'
 import { useDevWorkspaceStore, type ConfigItem, type Project, type ProjectType } from '@/stores/devWorkspace'
 import { useSettingsStore } from '@/stores/settings'
 import { useSyncStore } from '@/stores/sync'
@@ -206,14 +174,12 @@ import {
   AlertCircle,
   RefreshCw,
   Plus,
-  FilePlus,
   Download,
   FolderOpen,
 } from 'lucide-vue-next'
 
 const router = useRouter()
 const devWorkspaceStore = useDevWorkspaceStore()
-const filesStore = useFilesStore()
 const settingsStore = useSettingsStore()
 const syncStore = useSyncStore()
 const vaultStore = useVaultStore()
@@ -252,19 +218,9 @@ const allConfigEntries = computed(() => {
 const recentConfigEntries = computed(() => [...allConfigEntries.value]
   .sort((a, b) => getConfigLastActivityAt(b.item) - getConfigLastActivityAt(a.item))
   .slice(0, 8))
-const recentDocuments = computed(() => filesStore.recentFiles.slice(0, 8))
 const currentProjectItems = computed(() => (
   currentProject.value ? devWorkspaceStore.workspaceData?.projectItems[currentProject.value.id] || [] : []
 ))
-const currentProjectDocLinks = computed(() => (
-  currentProject.value ? devWorkspaceStore.getProjectDocumentLinks(currentProject.value.id) : []
-))
-const missingRelatedDocCount = computed(() => {
-  const existingDocIds = new Set(filesStore.files.filter((file) => file.type === 'file' && !file.deletedAt).map((file) => file.id))
-  return allConfigEntries.value.reduce((count, entry) => {
-    return count + (entry.item.relatedDocIds || []).filter((docId) => !existingDocIds.has(docId)).length
-  }, 0)
-})
 const workspaceSyncStatuses = computed(() => [
   vaultStore.getRemoteSyncStatusForPath('dev-workspace/meta.json'),
   vaultStore.getRemoteSyncStatusForPath('dev-workspace/workspace.enc'),
@@ -308,26 +264,6 @@ const riskItems = computed(() => {
       title: t('devWorkspace.dashboard.risk.emptyProjectConfigTitle'),
       description: t('devWorkspace.dashboard.risk.emptyProjectConfigDescription'),
       tone: 'info',
-      action: () => void router.push('/dev-workspace'),
-    })
-  }
-
-  if (currentProject.value && currentProjectDocLinks.value.length === 0) {
-    items.push({
-      id: 'no-linked-docs',
-      title: t('devWorkspace.dashboard.risk.noLinkedDocsTitle'),
-      description: t('devWorkspace.dashboard.risk.noLinkedDocsDescription'),
-      tone: 'info',
-      action: () => void router.push('/docs/notes'),
-    })
-  }
-
-  if (missingRelatedDocCount.value > 0) {
-    items.push({
-      id: 'missing-related-docs',
-      title: t('devWorkspace.dashboard.risk.missingRelatedDocsTitle', { count: missingRelatedDocCount.value }),
-      description: t('devWorkspace.dashboard.risk.missingRelatedDocsDescription'),
-      tone: 'danger',
       action: () => void router.push('/dev-workspace'),
     })
   }
@@ -378,15 +314,13 @@ const configTypeStats = computed(() => {
 
 const projectCount = computed(() => devWorkspaceStore.projects.filter((p) => !p.archived).length)
 const configCount = computed(() => allConfigEntries.value.length)
-const documentCount = computed(() => filesStore.files.filter((f) => f.type === 'file' && !f.deletedAt).length)
+const notesCount = computed(() => allConfigEntries.value.filter((entry) => Boolean(entry.item.notes && entry.item.notes.trim())).length)
 const pendingCount = computed(() => riskItems.value.length)
-const conflictCount = computed(() => syncStore.conflicts.size)
 
 const syncStatusInfo = computed(() => {
   if (!workspaceCloudSyncEnabled.value) return { label: t('devWorkspace.dashboard.syncStatus.disabled'), tone: 'muted' as const }
   if (syncStore.isSyncing) return { label: t('devWorkspace.dashboard.syncStatus.syncing'), tone: 'info' as const }
   if (syncStore.syncError) return { label: t('devWorkspace.dashboard.syncStatus.error'), tone: 'danger' as const }
-  if (conflictCount.value > 0) return { label: t('devWorkspace.dashboard.syncStatus.conflict', { count: conflictCount.value }), tone: 'warning' as const }
   return { label: t('devWorkspace.dashboard.syncStatus.synced'), tone: 'success' as const }
 })
 
@@ -398,47 +332,12 @@ function getProjectItemCount(projectId: string) {
   return devWorkspaceStore.workspaceData?.projectItems[projectId]?.length || 0
 }
 
-function getProjectDocCount(projectId: string) {
-  return devWorkspaceStore.getProjectDocumentLinks(projectId).length
-}
-
 function getProjectMeta(project: Project) {
   return [t(`devWorkspace.dashboard.projectTypeLabels.${project.projectType}`), project.affiliation].filter(Boolean).join(' / ') || t('devWorkspace.dashboard.ownerLabels.uncategorized')
 }
 
 function openProjectCreate() {
   window.dispatchEvent(new CustomEvent(OPEN_PROJECT_CREATE_EVENT))
-}
-
-function getCategoryForFile(file: FileNode | null) {
-  let node: FileNode | undefined | null = file
-
-  while (node?.parentId) {
-    if (Object.values(ROOT_CATEGORIES).includes(node.parentId as typeof ROOT_CATEGORIES[keyof typeof ROOT_CATEGORIES])) {
-      return node.parentId
-    }
-    node = filesStore.getNodeById(node.parentId)
-  }
-
-  return null
-}
-
-function getRouteForCategory(category: string | null) {
-  if (category === SPECIAL_CATEGORIES.RECENT) return '/recent'
-  if (category === SPECIAL_CATEGORIES.FAVORITES) return '/favorites'
-  if (category === ROOT_CATEGORIES.SNIPPETS) return '/docs/snippets'
-  if (category === ROOT_CATEGORIES.DIARIES) return '/docs/diaries'
-  if (category === ROOT_CATEGORIES.TRASH) return '/trash'
-  return '/docs/notes'
-}
-
-function getDocumentCategoryLabel(file: FileNode) {
-  const category = getCategoryForFile(file)
-  if (category === ROOT_CATEGORIES.SNIPPETS) return t('devWorkspace.dashboard.documentCategoryLabels.snippets')
-  if (category === ROOT_CATEGORIES.DIARIES) return t('devWorkspace.dashboard.documentCategoryLabels.diaries')
-  return devWorkspaceStore.getDocumentProjectLinks(file.id).length > 0
-    ? t('devWorkspace.dashboard.documentCategoryLabels.projectLinked')
-    : t('devWorkspace.dashboard.documentCategoryLabels.document')
 }
 
 function formatTime(timestamp: number) {
@@ -471,16 +370,6 @@ async function openConfig(item: ConfigItem) {
   await router.push(`/dev-workspace/module/${item.type}`)
 }
 
-async function openDocument(file: FileNode) {
-  await filesStore.setCurrentFile(file)
-  await router.push(getRouteForCategory(getCategoryForFile(file)))
-}
-
-async function createKnowledgeDoc() {
-  const file = await filesStore.createFile(t('devWorkspace.dashboard.newDocumentName'), ROOT_CATEGORIES.NOTES)
-  await filesStore.setCurrentFile(file)
-  await router.push('/docs/notes')
-}
 </script>
 
 <style scoped>

@@ -14,7 +14,6 @@ const commonColumns: TemplateColumnDefinition[] = [
   { key: 'tags', label: 'tags', zhLabel: '标签' },
   { key: 'expiresAt', label: 'expiresAt', zhLabel: '到期时间' },
   { key: 'note', label: 'note', zhLabel: '备注' },
-  { key: 'relatedDocIds', label: 'relatedDocIds', zhLabel: '关联文档ID' },
 ]
 
 function buildTemplateColumns(templateId: string): TemplateColumnDefinition[] {

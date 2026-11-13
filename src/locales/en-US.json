@@ -517,8 +517,7 @@
         "credential": "Credential",
         "metadata": "Metadata",
         "accessType": "Access type",
-        "content": "Content",
-        "relatedDocIds": "Linked docs"
+        "content": "Content"
       },
       "typeLabels": {
         "website": "Project URLs",
@@ -558,8 +557,7 @@
         "provider": "Provider",
         "apiKey": "API key",
         "aiProvider": "AI provider",
-        "platformName": "Platform name",
-        "relatedDocIds": "Linked docs"
+        "platformName": "Platform name"
       }
     },
     "exportFormats": {
@@ -665,9 +663,9 @@
       "stats": {
         "projects": "Projects",
         "configs": "Configs",
-        "documents": "Documents",
         "pending": "Pending",
-        "sync": "Sync"
+        "sync": "Sync",
+        "notes": "With notes"
       },
       "quickActions": {
         "addConfigTitle": "Add config",
@@ -680,7 +678,6 @@
         "newProjectHint": "Create a new development project"
       },
       "newDocumentName": "Untitled document",
-      "projectItemDocCount": "{configCount} configs / {docCount} docs",
       "panels": {
         "recentProjects": "Recent projects",
         "projectOverview": "Project overview",
@@ -737,7 +734,8 @@
         "syncDisabledDescription": "Enable S3/Vault cloud sync and workspace configs will be backed up with the Vault.",
         "syncErrorTitle": "Workspace config sync failed",
         "syncErrorDescription": "Check your S3 config or open the workspace to inspect sync status."
-      }
+      },
+      "projectItemConfigCount": "{configCount} configs"
     },
     "configCard": {
       "actions": {
@@ -873,6 +871,13 @@
         "openField": "Open {label}",
         "copyField": "Copy {label}"
       }
+    },
+    "notes": {
+      "title": "Notes",
+      "placeholder": "Record purpose, caveats, runbook steps…",
+      "saving": "Saving…",
+      "saved": "Saved",
+      "saveFailed": "Save failed"
     },
     "configDetail": {
       "fields": "Full fields",
@@ -1035,7 +1040,7 @@
       },
       "list": {
         "projectCount": "{count} projects",
-        "projectStats": "{configCount} configs · {docCount} docs",
+        "projectStats": "{configCount} configs",
         "configCount": "{count} configs"
       },
       "projectDescriptionPlaceholder": "No project description yet. Add purpose, scope, or maintenance notes in management.",
@@ -1205,7 +1210,7 @@
       "title": "Export environment variables",
       "ariaLabel": "Export format",
       "groupByConfig": "Group by config",
-      "summary": "Aggregated {configCount} configs into {envCount} environment variables",
+      "summary": "{count} results",
       "copy": "Copy",
       "saveFile": "Save file",
       "noExportable": "No exportable environment variables",
@@ -1341,7 +1346,7 @@
     "workspaceFilters": {
       "all": "All",
       "recent": "Recent",
-      "docs": "Linked docs",
+      "notes": "With notes",
       "secrets": "Has secrets"
     },
     "projectSections": {
@@ -1617,7 +1622,7 @@
       "languageDesc": "Switch the interface language and save the choice locally.",
       "themeHelp": "Switch the application light or dark theme.",
       "codeThemeHelp": "Switch the syntax highlighting theme for code blocks."
-      },
+    },
     "language": {
       "label": "Language",
       "options": {
@@ -1728,11 +1733,11 @@
       "lockConfirm": "After locking, the master password is required before this Vault can be accessed again."
     },
     "storage": "Image Storage",
-  "update": {
-    "title": "Updates",
-    "nativeOnly": "Desktop only",
-    "titlebarUpdate": "Update",
-    "titlebarUpdateWithVersion": "Update to {version}",
+    "update": {
+      "title": "Updates",
+      "nativeOnly": "Desktop only",
+      "titlebarUpdate": "Update",
+      "titlebarUpdateWithVersion": "Update to {version}",
       "currentVersion": "Current version",
       "loadingVersion": "Loading version info...",
       "availableKicker": "Available update",
@@ -2046,11 +2051,11 @@
     "systemReload": "System error, please reload the page."
   },
   "searchModal": {
-    "placeholder": "Search file contents...",
+    "placeholder": "Search configs, fields and notes...",
     "searching": "Searching...",
     "noResults": "No matching results",
     "emptyHint": "Type a keyword to start searching",
-    "summary": "Found {matchCount} matches in {fileCount} files"
+    "summary": "{count} results"
   },
   "importWizard": {
     "scope": {
@@ -2390,21 +2395,64 @@
         "continueWriting": "Context: {context}\n\nContinue writing from where the text above ends. Write only one sentence. Do not repeat the text.",
         "startWriting": "Start writing a new paragraph. Write only one sentence."
       },
-      "continue_writing": { "title": "Continue Writing", "subtext": "Continue writing from the current position" },
-      "ai_ask_button": { "title": "Ask AI", "subtext": "Ask AI to generate content" },
-      "text": { "title": "Text", "subtext": "Regular text paragraph" },
-      "heading_1": { "title": "Heading 1", "subtext": "Top-level heading" },
-      "heading_2": { "title": "Heading 2", "subtext": "Key section heading" },
-      "heading_3": { "title": "Heading 3", "subtext": "Subsection and group heading" },
-      "bullet_list": { "title": "Bullet List", "subtext": "List with unordered items" },
-      "ordered_list": { "title": "Numbered List", "subtext": "List with ordered items" },
-      "task_list": { "title": "To-do list", "subtext": "List with tasks" },
-      "quote": { "title": "Blockquote", "subtext": "Blockquote block" },
-      "code_block": { "title": "Code Block", "subtext": "Code block with syntax highlighting" },
-      "mention": { "title": "Mention", "subtext": "Mention a user or item" },
-      "emoji": { "title": "Emoji", "subtext": "Insert an emoji" },
-      "table": { "title": "Table", "subtext": "Insert a table" },
-      "divider": { "title": "Separator", "subtext": "Horizontal line to separate content" },
+      "continue_writing": {
+        "title": "Continue Writing",
+        "subtext": "Continue writing from the current position"
+      },
+      "ai_ask_button": {
+        "title": "Ask AI",
+        "subtext": "Ask AI to generate content"
+      },
+      "text": {
+        "title": "Text",
+        "subtext": "Regular text paragraph"
+      },
+      "heading_1": {
+        "title": "Heading 1",
+        "subtext": "Top-level heading"
+      },
+      "heading_2": {
+        "title": "Heading 2",
+        "subtext": "Key section heading"
+      },
+      "heading_3": {
+        "title": "Heading 3",
+        "subtext": "Subsection and group heading"
+      },
+      "bullet_list": {
+        "title": "Bullet List",
+        "subtext": "List with unordered items"
+      },
+      "ordered_list": {
+        "title": "Numbered List",
+        "subtext": "List with ordered items"
+      },
+      "task_list": {
+        "title": "To-do list",
+        "subtext": "List with tasks"
+      },
+      "quote": {
+        "title": "Blockquote",
+        "subtext": "Blockquote block"
+      },
+      "code_block": {
+        "title": "Code Block",
+        "subtext": "Code block with syntax highlighting"
+      },
+      "mention": {
+        "noResults": "No users found"
+      },
+      "emoji": {
+        "noResults": "No emojis found"
+      },
+      "table": {
+        "title": "Table",
+        "subtext": "Insert a table"
+      },
+      "divider": {
+        "title": "Separator",
+        "subtext": "Horizontal line to separate content"
+      },
       "image": {
         "title": "Image",
         "subtext": "Resizable image with caption",
@@ -2436,7 +2484,6 @@
         "linkPlaceholder": "Paste link...",
         "captionPlaceholder": "Enter caption..."
       },
-
       "link": {
         "popover": {
           "title": "Link",
@@ -2445,12 +2492,6 @@
           "open": "Open Link",
           "remove": "Remove Link"
         }
-      },
-      "mention": {
-        "noResults": "No users found"
-      },
-      "emoji": {
-        "noResults": "No emojis found"
       }
     },
     "paper": {
@@ -2504,7 +2545,7 @@
       "makeLonger": "Make longer",
       "simplify": "Simplify language",
       "tldr": "Summarize (TL;DR)",
-      "tone": "Change tone",
+      "tone": "Tone",
       "translate": "Translate",
       "generate": "Generate",
       "summarize": "Summarize",
@@ -2514,7 +2555,6 @@
       "discard": "Discard",
       "tryAgain": "Try again",
       "language": "Language",
-      "tone": "Tone",
       "languages": {
         "en": "English",
         "ko": "Korean",

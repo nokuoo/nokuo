@@ -68,7 +68,6 @@
             <span class="project-card__stats">
               {{ t('devWorkspace.projectManager.list.projectStats', {
                 configCount: getProjectItemCount(project.id),
-                docCount: getProjectDocCount(project.id),
               }) }}
             </span>
             <button
@@ -89,43 +88,29 @@
         :owner-label="projectOwnerLabel"
         :project-type-label="selectedProject ? getProjectTypeLabel(selectedProject.projectType) : '-'"
         :config-count="selectedProjectItems.length"
-        :related-doc-count="relatedDocs.length"
         :secret-item-count="secretItemCount"
         :module-stats="moduleStats"
-        :related-docs="relatedDocs"
         :stats-labels="{
           configs: t('devWorkspace.projectManager.stats.configs'),
-          relatedDocs: t('devWorkspace.projectManager.stats.relatedDocs'),
           secrets: t('devWorkspace.projectManager.stats.secrets'),
           projectType: t('devWorkspace.projectManager.stats.projectType'),
         }"
         :panel-labels="{
           quickActions: t('devWorkspace.projectManager.panels.quickActions'),
-          relatedDocs: t('devWorkspace.projectManager.panels.relatedDocs'),
           manage: t('devWorkspace.projectManager.panels.manage'),
         }"
         :action-labels="{
           configOverview: t('devWorkspace.projectManager.buttons.configOverview'),
-          knowledgeCenter: t('devWorkspace.projectManager.buttons.knowledgeCenter'),
-          unlink: t('devWorkspace.projectManager.buttons.unlink'),
           archive: t('devWorkspace.projectManager.actions.archive'),
           restore: t('devWorkspace.projectManager.actions.restore'),
           delete: t('devWorkspace.projectManager.actions.delete'),
         }"
         :empty-labels="{
           projectNoConfigs: t('devWorkspace.projectManager.empty.projectNoConfigs'),
-          noRelatedDocs: t('devWorkspace.projectManager.empty.noRelatedDocs'),
-        }"
-        :relation-labels="{
-          ...relationLabels,
-          projectLinked: t('devWorkspace.projectManager.relations.projectLinked'),
         }"
         :common-labels="{ edit: t('common.edit') }"
         @open-config-overview="openConfigOverview"
         @open-module="openModule"
-        @open-knowledge-center="goKnowledgeCenter"
-        @open-document="openDocument"
-        @unlink-doc="handleUnlinkDoc"
         @edit-project="openEdit"
         @toggle-archive="toggleArchive"
         @delete-project="deleteProject"
@@ -157,17 +142,14 @@ import { getProjectModuleLabels, hasSecretContent } from '@/components/features/
 import ProjectDetailPanel from '@/components/features/projects/ProjectDetailPanel.vue'
 import { confirmDialogService } from '@/services/confirm-dialog-service'
 import { notificationService } from '@/services/notification-service'
-import { useFilesStore, type FileNode } from '@/stores/files'
 import {
   useDevWorkspaceStore,
   type ConfigType,
   type Project,
-  type ProjectDocumentRelationType,
   type ProjectType,
 } from '@/stores/devWorkspace'
 
 const store = useDevWorkspaceStore()
-const filesStore = useFilesStore()
 const router = useRouter()
 const { t } = useI18n()
 
@@ -207,6 +189,9 @@ const editingProject = computed<Project | null>(() => {
 })
 const selectedProject = computed<Project | null>(() => {
   if (!selectedProjectId.value) return null
+  // meta.json 是明文索引，不存说明内容；说明只存在于加密的 workspace.enc
+  const fullProject = store.workspaceData?.projects.find((project) => project.id === selectedProjectId.value)
+  if (fullProject) return fullProject
   return store.projects.find((project) => project.id === selectedProjectId.value) || null
 })
 const selectedProjectItems = computed(() => (
@@ -231,25 +216,6 @@ const moduleStats = computed(() => {
     }))
     .filter((item) => item.count > 0)
 })
-const relationLabels = computed<Record<ProjectDocumentRelationType, string>>(() => ({
-  spec: t('devWorkspace.projectManager.relations.spec'),
-  api: t('devWorkspace.projectManager.relations.api'),
-  deploy: t('devWorkspace.projectManager.relations.deploy'),
-  note: t('devWorkspace.projectManager.relations.note'),
-  meeting: t('devWorkspace.projectManager.relations.meeting'),
-  other: t('devWorkspace.projectManager.relations.other'),
-}))
-const relatedDocs = computed(() => {
-  if (!selectedProject.value) return []
-  return store.getProjectDocumentLinks(selectedProject.value.id)
-    .map((link) => {
-      const file = filesStore.getNodeById(link.documentId)
-      if (!file || file.type !== 'file' || file.deletedAt) return null
-      return { link, file }
-    })
-    .filter((entry): entry is { link: NonNullable<typeof entry>['link']; file: FileNode } => !!entry)
-})
-
 const emptyText = computed(() => {
   if (searchQuery.value.trim()) return t('devWorkspace.projectsPage.noMatch')
   return t('devWorkspace.projectsPage.empty')
@@ -266,10 +232,6 @@ function getProjectTypeLabel(projectType: ProjectType) {
 
 function getProjectItemCount(projectId: string) {
   return store.workspaceData?.projectItems[projectId]?.length || 0
-}
-
-function getProjectDocCount(projectId: string) {
-  return store.getProjectDocumentLinks(projectId).length
 }
 
 function selectProject(projectId: string) {
@@ -320,19 +282,6 @@ async function openModule(type: ConfigType) {
   await store.setCurrentProject(selectedProject.value.id)
   store.setCurrentProjectModule(type)
   void router.push(`/dev-workspace/module/${type}`)
-}
-
-function goKnowledgeCenter() {
-  void router.push('/docs/notes')
-}
-
-async function openDocument(file: FileNode) {
-  await filesStore.setCurrentFile(file)
-  void router.push('/docs/notes')
-}
-
-async function handleUnlinkDoc(linkId: string) {
-  await store.deleteProjectDocumentLink(linkId)
 }
 
 async function toggleArchive(project: Project) {

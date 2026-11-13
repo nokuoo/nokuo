@@ -25,7 +25,6 @@ export type ConfigStatus = 'active' | 'expiring' | 'expired' | 'rotation-due' | 
 export type ConfigFieldValue = string | number | boolean | null | ConfigFieldValue[] | { [key: string]: ConfigFieldValue }
 export type WorkspaceScope = 'personal' | 'project'
 export type ProjectType = 'personal' | 'client' | 'learning' | 'internal' | 'opensource' | 'other'
-export type ProjectDocumentRelationType = 'spec' | 'api' | 'deploy' | 'note' | 'meeting' | 'other'
 
 // PlatformType 从 platformConfig.ts re-export，保持向后兼容的导入路径
 export type { PlatformType } from '@/components/features/dev-workspace/platformConfig'
@@ -64,7 +63,8 @@ export interface ConfigItem {
   createdAt: number
   updatedAt: number
   lastAccessedAt?: number
-  relatedDocIds?: string[]
+  /** 条目专属说明，Tiptap JSON 字符串，随条目一起加密存储 */
+  notes?: string
 }
 
 export interface ConfigUsageEntry {
@@ -78,17 +78,11 @@ export interface Project {
   affiliation: string
   projectType: ProjectType
   tags: string[]
+  /** 短文本摘要，列表页展示用 */
   description: string
+  /** 项目级富文本说明，Tiptap JSON 字符串 */
+  notes?: string
   archived: boolean
-  createdAt: number
-  updatedAt: number
-}
-
-export interface ProjectDocumentLink {
-  id: string
-  projectId: string
-  documentId: string
-  relationType: ProjectDocumentRelationType
   createdAt: number
   updatedAt: number
 }
@@ -98,7 +92,6 @@ export interface DevWorkspaceData {
   projects: Project[]
   personalItems: ConfigItem[]
   projectItems: Record<string, ConfigItem[]>
-  projectDocumentLinks: ProjectDocumentLink[]
   customTemplates: ConfigTemplateDefinition[]
 }
 
@@ -209,29 +202,8 @@ function normalizeProject(raw: unknown): Project | null {
     projectType,
     tags: normalizeStringArray(data.tags),
     description: toText(data.description),
+    ...(toText(data.notes) ? { notes: toText(data.notes) } : {}),
     archived: Boolean(data.archived),
-    createdAt,
-    updatedAt: toTimestamp(data.updatedAt, createdAt),
-  }
-}
-
-function normalizeProjectDocumentLink(raw: unknown): ProjectDocumentLink | null {
-  if (!raw || typeof raw !== 'object') return null
-  const data = raw as Partial<ProjectDocumentLink>
-  const projectId = toText(data.projectId)
-  const documentId = toText(data.documentId)
-  if (!projectId || !documentId) return null
-  const relationTypes: ProjectDocumentRelationType[] = ['spec', 'api', 'deploy', 'note', 'meeting', 'other']
-  const relationType = relationTypes.includes(data.relationType as ProjectDocumentRelationType)
-    ? data.relationType as ProjectDocumentRelationType
-    : 'note'
-  const createdAt = toTimestamp(data.createdAt)
-
-  return {
-    id: toText(data.id) || generateId(),
-    projectId,
-    documentId,
-    relationType,
     createdAt,
     updatedAt: toTimestamp(data.updatedAt, createdAt),
   }
@@ -256,7 +228,6 @@ function createEmptyWorkspaceData(): DevWorkspaceData {
     projects: [],
     personalItems: [],
     projectItems: {},
-    projectDocumentLinks: [],
     customTemplates: [],
   }
 }
@@ -298,7 +269,6 @@ function normalizeWorkspaceData(raw: unknown): DevWorkspaceData {
   const projects = Array.isArray(data.projects)
     ? data.projects.map(normalizeProject).filter((project): project is Project => !!project)
     : []
-  const projectIds = new Set(projects.map((project) => project.id))
   const projectItems: Record<string, ConfigItem[]> = {}
 
   for (const project of projects) {
@@ -327,11 +297,6 @@ function normalizeWorkspaceData(raw: unknown): DevWorkspaceData {
     projects,
     personalItems,
     projectItems,
-    projectDocumentLinks: Array.isArray(data.projectDocumentLinks)
-      ? data.projectDocumentLinks
-          .map(normalizeProjectDocumentLink)
-          .filter((link): link is ProjectDocumentLink => !!link && projectIds.has(link.projectId))
-      : [],
     customTemplates: Array.isArray(data.customTemplates)
       ? data.customTemplates.filter((template): template is ConfigTemplateDefinition => (
           !!template
@@ -447,19 +412,6 @@ export const useDevWorkspaceStore = defineStore('devWorkspace', () => {
         loadLocalUsage()
         await reloadFromDisk()
         await selectDefaultProject()
-
-        // 监听文档删除事件，级联清理关联数据
-        window.addEventListener('nokuo:documents-deleted', ((event: CustomEvent<{ ids: string[] }>) => {
-          const ids = event.detail?.ids || []
-          for (const docId of ids) {
-            if (workspaceData.value) {
-              workspaceData.value.projectDocumentLinks = workspaceData.value.projectDocumentLinks.filter(
-                (link) => link.documentId !== docId,
-              )
-            }
-          }
-          if (ids.length > 0) void saveWorkspaceData()
-        }) as EventListener)
       } finally {
         isLoading.value = false
       }
@@ -680,7 +632,6 @@ export const useDevWorkspaceStore = defineStore('devWorkspace', () => {
     if (!workspaceData.value) return
     workspaceData.value.projects = workspaceData.value.projects.filter((project) => project.id !== projectId)
     delete workspaceData.value.projectItems[projectId]
-    workspaceData.value.projectDocumentLinks = workspaceData.value.projectDocumentLinks.filter((link) => link.projectId !== projectId)
     if (meta.value?.recentProjectIds) {
       meta.value.recentProjectIds = meta.value.recentProjectIds.filter((id) => id !== projectId)
     }
@@ -936,53 +887,25 @@ export const useDevWorkspaceStore = defineStore('devWorkspace', () => {
     return preferredProjectId
   }
 
-  async function addProjectDocumentLink(payload: { projectId: string; documentId: string; relationType?: ProjectDocumentRelationType }) {
-    if (!workspaceData.value) return
-    const exists = workspaceData.value.projectDocumentLinks.find((link) => (
-      link.projectId === payload.projectId && link.documentId === payload.documentId
-    ))
-    if (exists) return exists
-    const timestamp = now()
-    const link: ProjectDocumentLink = {
-      id: generateId(),
-      projectId: payload.projectId,
-      documentId: payload.documentId,
-      relationType: payload.relationType || 'note',
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    }
-    workspaceData.value.projectDocumentLinks.push(link)
+  /** 更新条目说明（Tiptap JSON），随条目一起进入加密工作区文件 */
+  async function updateConfigNotes(itemId: string, notes: string) {
+    const item = getItemById(itemId)
+    if (!item) return null
+    item.notes = notes
+    item.updatedAt = now()
     await saveWorkspaceData()
-    return link
+    return item
   }
 
-  async function deleteProjectDocumentLink(linkId: string) {
-    if (!workspaceData.value) return
-    workspaceData.value.projectDocumentLinks = workspaceData.value.projectDocumentLinks.filter((link) => link.id !== linkId)
+  /** 更新项目说明（Tiptap JSON） */
+  async function updateProjectNotes(projectId: string, notes: string) {
+    if (!workspaceData.value) return null
+    const project = workspaceData.value.projects.find((entry) => entry.id === projectId)
+    if (!project) return null
+    project.notes = notes
+    project.updatedAt = now()
     await saveWorkspaceData()
-  }
-
-  async function deleteProjectDocumentLinksForDocument(documentId: string) {
-    if (!workspaceData.value) return
-    workspaceData.value.projectDocumentLinks = workspaceData.value.projectDocumentLinks.filter((link) => link.documentId !== documentId)
-    await saveWorkspaceData()
-  }
-
-  async function updateProjectDocumentLinkType(linkId: string, relationType: ProjectDocumentRelationType) {
-    if (!workspaceData.value) return
-    const link = workspaceData.value.projectDocumentLinks.find((item) => item.id === linkId)
-    if (!link) return
-    link.relationType = relationType
-    link.updatedAt = now()
-    await saveWorkspaceData()
-  }
-
-  function getProjectDocumentLinks(projectId: string) {
-    return workspaceData.value?.projectDocumentLinks.filter((link) => link.projectId === projectId) || []
-  }
-
-  function getDocumentProjectLinks(documentId: string) {
-    return workspaceData.value?.projectDocumentLinks.filter((link) => link.documentId === documentId) || []
+    return project
   }
 
   function getItemById(itemId: string): ConfigItem | null {
@@ -1105,12 +1028,8 @@ export const useDevWorkspaceStore = defineStore('devWorkspace', () => {
     selectDefaultProject,
     getCurrentWorkspaceContext,
     getCurrentItems,
-    addProjectDocumentLink,
-    deleteProjectDocumentLink,
-    deleteProjectDocumentLinksForDocument,
-    updateProjectDocumentLinkType,
-    getProjectDocumentLinks,
-    getDocumentProjectLinks,
+    updateConfigNotes,
+    updateProjectNotes,
     getItemById,
     addCustomTemplate,
     updateCustomTemplate,

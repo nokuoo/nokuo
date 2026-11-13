@@ -16,7 +16,7 @@ export function getExternalServicesTemplates(): TemplateDef[] {
     officialTemplate: {
       fileSlug: 'ai-provider',
       sampleRows: [
-        { name: 'OpenAI production', provider: 'OpenAI', apiKey: 'sk-proj-xxx', endpoint: 'https://api.openai.com/v1', defaultModel: 'gpt-4o', note: 'Production AI API', environment: 'production', status: 'active', tags: 'ai,llm', relatedDocIds: '' },
+        { name: 'OpenAI production', provider: 'OpenAI', apiKey: 'sk-proj-xxx', endpoint: 'https://api.openai.com/v1', defaultModel: 'gpt-4o', note: 'Production AI API', environment: 'production', status: 'active', tags: 'ai,llm' },
       ],
     },
     fields: [getCommonNameField(), { key: 'provider', label: tr('服务商', 'Provider'), type: 'text', required: true }, { key: 'apiKey', label: tr('API Key', 'API key'), type: 'password', required: true, secret: true }, { key: 'endpoint', label: tr('接口地址', 'Endpoint'), type: 'url' }, { key: 'defaultModel', label: tr('默认模型', 'Default model'), type: 'text' }, getNoteField()],
@@ -70,7 +70,7 @@ export function getExternalServicesTemplates(): TemplateDef[] {
     officialTemplate: {
       fileSlug: 'webhook',
       sampleRows: [
-        { name: 'Stripe webhook', endpoint: 'https://api.example.com/webhooks/stripe', secret: 'whsec_xxx', note: 'Payment callback', environment: 'production', status: 'active', tags: 'webhook,callback', relatedDocIds: '' },
+        { name: 'Stripe webhook', endpoint: 'https://api.example.com/webhooks/stripe', secret: 'whsec_xxx', note: 'Payment callback', environment: 'production', status: 'active', tags: 'webhook,callback' },
       ],
     },
     fields: [getCommonNameField(), { key: 'endpoint', label: tr('回调地址', 'Callback URL'), type: 'url', required: true }, { key: 'secret', label: tr('签名密钥', 'Signing secret'), type: 'password', secret: true }, getNoteField()],

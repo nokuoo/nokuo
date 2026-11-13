@@ -10,16 +10,14 @@ describe('router', () => {
     expect(paths).toContain('/dev-workspace/module/:module')
     expect(paths).toContain('/projects')
     expect(paths).toContain('/project-overview')
-    expect(paths).toContain('/docs/:category')
-    expect(paths).toContain('/recent')
-    expect(paths).toContain('/favorites')
-    expect(paths).toContain('/trash')
   })
 
-  it('keeps the legacy editor route as a knowledge center redirect', () => {
-    const editorRoute = router.getRoutes().find((route) => route.path === '/editor')
+  it('redirects retired documentation routes back to the workspace', () => {
+    const catchAll = router.getRoutes().find((route) => route.path === '/:pathMatch(.*)*')
 
-    expect(editorRoute?.redirect).toBe('/docs/notes')
+    expect(catchAll?.redirect).toBe('/dev-workspace')
+    expect(router.hasRoute('KnowledgeDocs')).toBe(false)
+    expect(router.hasRoute('RecentDocs')).toBe(false)
   })
 
   it('renders project management and redirects the legacy project overview page', () => {

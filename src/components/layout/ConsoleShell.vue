@@ -12,7 +12,7 @@
     </div>
 
     <SettingsModal :visible="isSettingsOpen" @close="isSettingsOpen = false" />
-    <GlobalSearchModal :visible="isSearchOpen" @close="isSearchOpen = false" @select-file="handleSearchSelect" />
+    <GlobalSearchModal :visible="isSearchOpen" @close="isSearchOpen = false" @select-item="handleSearchSelect" />
     <CreateWorkspaceEntryModal
       v-model="isProjectCreateOpen"
       mode="project"
@@ -25,8 +25,7 @@
 import { computed, ref } from 'vue'
 import { RouterView, useRouter } from 'vue-router'
 import { useVaultStore } from '@/stores/vault'
-import { useFilesStore, ROOT_CATEGORIES, SPECIAL_CATEGORIES, type FileNode } from '@/stores/files'
-import { useDevWorkspaceStore } from '@/stores/devWorkspace'
+import { useDevWorkspaceStore, type ConfigItem } from '@/stores/devWorkspace'
 import { useUiStore } from '@/stores/ui'
 import { useEventListener } from '@/hooks/use-event-listener'
 import ConsoleSidebar from './ConsoleSidebar.vue'
@@ -36,7 +35,6 @@ import CreateWorkspaceEntryModal from '@/components/features/dev-workspace/Creat
 
 const router = useRouter()
 const vaultStore = useVaultStore()
-const filesStore = useFilesStore()
 const devWorkspaceStore = useDevWorkspaceStore()
 const uiStore = useUiStore()
 const isSettingsOpen = ref(false)
@@ -52,33 +50,15 @@ useEventListener('nokuo-open-project-manager-create', () => {
   isProjectCreateOpen.value = true
 })
 
-function getCategoryForFile(file: FileNode | null) {
-  let node: FileNode | undefined | null = file
-
-  while (node?.parentId) {
-    if (Object.values(ROOT_CATEGORIES).includes(node.parentId as typeof ROOT_CATEGORIES[keyof typeof ROOT_CATEGORIES])) {
-      return node.parentId
-    }
-    node = filesStore.getNodeById(node.parentId)
-  }
-
-  return null
-}
-
-function routeForCategory(category: string) {
-  if (category === SPECIAL_CATEGORIES.RECENT) return '/recent'
-  if (category === SPECIAL_CATEGORIES.FAVORITES) return '/favorites'
-  if (category === ROOT_CATEGORIES.TRASH) return '/trash'
-  if (category === ROOT_CATEGORIES.SNIPPETS) return '/docs/snippets'
-  if (category === ROOT_CATEGORIES.DIARIES) return '/docs/diaries'
-  return '/docs/notes'
-}
-
-async function handleSearchSelect(file: FileNode) {
-  const targetCategory = getCategoryForFile(file) || ROOT_CATEGORIES.NOTES
-  await filesStore.setCurrentFile(file)
+async function handleSearchSelect(item: ConfigItem) {
   isSearchOpen.value = false
-  await router.push(routeForCategory(targetCategory))
+  if (item.projectId) {
+    await devWorkspaceStore.setCurrentProject(item.projectId)
+  } else {
+    await devWorkspaceStore.setWorkspaceScope('personal')
+  }
+  await router.push('/dev-workspace')
+  window.dispatchEvent(new CustomEvent('nokuo-open-config-detail', { detail: { id: item.id } }))
 }
 
 async function handleCreateProject(payload: { name: string; affiliation: string; description?: string }) {

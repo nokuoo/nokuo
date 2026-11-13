@@ -16,7 +16,7 @@ export function getInfrastructureTemplates(): TemplateDef[] {
     officialTemplate: {
       fileSlug: 'database',
       sampleRows: [
-        { name: 'Production PostgreSQL', dbType: 'postgresql', host: 'db.example.com', port: 5432, database: 'app_prod', username: 'app_user', password: 'ChangeMe123!', note: 'Primary database', environment: 'production', status: 'active', tags: 'db,postgres', relatedDocIds: '' },
+        { name: 'Production PostgreSQL', dbType: 'postgresql', host: 'db.example.com', port: 5432, database: 'app_prod', username: 'app_user', password: 'ChangeMe123!', note: 'Primary database', environment: 'production', status: 'active', tags: 'db,postgres' },
       ],
     },
     defaultValues: { dbType: 'mysql', port: 3306 },
@@ -38,7 +38,7 @@ export function getInfrastructureTemplates(): TemplateDef[] {
     officialTemplate: {
       fileSlug: 'server',
       sampleRows: [
-        { name: 'Production SSH', serverType: 'ssh', host: '10.0.0.8', port: 22, username: 'root', authType: 'password', password: 'ChangeMe123!', note: 'Production server', environment: 'production', status: 'active', tags: 'ops,ssh', relatedDocIds: '' },
+        { name: 'Production SSH', serverType: 'ssh', host: '10.0.0.8', port: 22, username: 'root', authType: 'password', password: 'ChangeMe123!', note: 'Production server', environment: 'production', status: 'active', tags: 'ops,ssh' },
       ],
     },
     defaultValues: { serverType: 'ssh', authType: 'password', port: 22 },
@@ -77,7 +77,7 @@ export function getInfrastructureTemplates(): TemplateDef[] {
     officialTemplate: {
       fileSlug: 'object-storage',
       sampleRows: [
-        { name: 'Production R2 bucket', provider: 'Cloudflare R2', endpoint: 'https://xxx.r2.cloudflarestorage.com', region: 'auto', bucket: 'app-prod', consoleUrl: 'https://dash.cloudflare.com', note: 'Static assets bucket', environment: 'production', status: 'active', tags: 's3,storage', relatedDocIds: '' },
+        { name: 'Production R2 bucket', provider: 'Cloudflare R2', endpoint: 'https://xxx.r2.cloudflarestorage.com', region: 'auto', bucket: 'app-prod', consoleUrl: 'https://dash.cloudflare.com', note: 'Static assets bucket', environment: 'production', status: 'active', tags: 's3,storage' },
       ],
     },
     defaultValues: { platformType: 'cloud' },

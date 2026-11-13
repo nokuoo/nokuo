@@ -24,7 +24,6 @@ const baseItem = {
   createdAt: Date.now(),
   updatedAt: Date.now(),
   name: 'Test Config',
-  relatedDocIds: [],
 }
 
 function makeDatabase(overrides: Partial<ConfigItem> = {}): ConfigItem {
