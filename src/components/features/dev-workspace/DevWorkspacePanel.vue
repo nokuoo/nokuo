@@ -198,6 +198,7 @@
                 @toggle-status="handleToggleStatus"
                 @rotate="handleRotate"
                 @open-detail="handleOpenConfigDetail"
+                @connect-ssh="handleConnectSsh"
               />
             </div>
           </template>
@@ -218,6 +219,7 @@
                   @toggle-status="handleToggleStatus"
                   @rotate="handleRotate"
                     @open-detail="handleOpenConfigDetail"
+                  @connect-ssh="handleConnectSsh"
                 />
               </div>
             </section>
@@ -239,6 +241,7 @@
                   @toggle-status="handleToggleStatus"
                   @rotate="handleRotate"
                     @open-detail="handleOpenConfigDetail"
+                  @connect-ssh="handleConnectSsh"
                 />
               </div>
             </section>
@@ -258,6 +261,7 @@
               @toggle-status="handleToggleStatus"
               @rotate="handleRotate"
               @open-detail="handleOpenConfigDetail"
+              @connect-ssh="handleConnectSsh"
             />
           </div>
         </div>
@@ -306,6 +310,10 @@
       :item="selectedConfigDetailItem"
       :last-used-at="selectedConfigDetailItem ? store.getItemLastUsedAt(selectedConfigDetailItem.id) : undefined"
       @edit="handleEditFromDetail"
+    />
+    <SshTerminalDrawer
+      v-model="sshTerminalDrawerVisible"
+      :item="sshTerminalItem"
     />
     <ImportWizardDialog
       v-model="showImportWizard"
@@ -383,6 +391,7 @@ import { browserStorage } from '@/services/browser-storage'
 import DevWorkspaceNav from './DevWorkspaceNav.vue'
 import ConfigCard from './ConfigCard.vue'
 import ConfigDetailDrawer from './ConfigDetailDrawer.vue'
+import SshTerminalDrawer from './SshTerminalDrawer.vue'
 import ConfigEditorDrawer from './ConfigEditorDrawer.vue'
 import ModulePickerModal from './ModulePickerModal.vue'
 import ProjectEnvExportDialog from './ProjectEnvExportDialog.vue'
@@ -430,6 +439,8 @@ const prefillFormData = ref<Record<string, any> | null>(null)
 const loadError = ref('')
 const configDetailDrawerVisible = ref(false)
 const selectedConfigDetailItem = ref<ConfigItem | null>(null)
+const sshTerminalDrawerVisible = ref(false)
+const sshTerminalItem = ref<ConfigItem | null>(null)
 const previewLoading = ref(false)
 const showImportWizard = ref(false)
 const showScanModal = ref(false)
@@ -903,6 +914,12 @@ function handleOpenConfigDetail(item: ConfigItem) {
   void store.touchItem(item.id)
   selectedConfigDetailItem.value = item
   configDetailDrawerVisible.value = true
+}
+
+function handleConnectSsh(item: ConfigItem) {
+  void store.touchItem(item.id)
+  sshTerminalItem.value = item
+  sshTerminalDrawerVisible.value = true
 }
 
 function clearWorkspaceFilters() {

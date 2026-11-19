@@ -713,6 +713,7 @@
         "copy": "Copy",
         "copyAs": "Copy as...",
         "checkConnectivity": "Check connectivity",
+        "connectSsh": "Connect SSH terminal",
         "hidePlainText": "Hide plain text",
         "showPlainText": "Show plain text",
         "editConfig": "Edit config",
@@ -843,6 +844,34 @@
         "copyField": "Copy {label}"
       },
       "notesBadge": "Has notes"
+    },
+    "sshTerminal": {
+      "title": "SSH terminal · {name}",
+      "connect": "Connect",
+      "disconnect": "Disconnect",
+      "keyPassphrase": "Private key passphrase",
+      "keyPassphraseHint": "Only needed for encrypted keys",
+      "connectionFailed": "Connection failed",
+      "nativeOnly": "The SSH terminal is available in the desktop app only",
+      "missingCredentials": "The server config is missing a host, username, or credential. Fill it in before connecting.",
+      "terminalUnavailable": "The terminal could not be initialized",
+      "terminalLabel": "SSH terminal",
+      "terminalHint": "Verify the server fingerprint on first connection. Closing this drawer disconnects SSH.",
+      "hostKeyFirstUse": "First connection: verify the server identity",
+      "hostKeyChanged": "The server identity has changed",
+      "hostKeyConfirmHint": "Verify the fingerprint before continuing. Trust records are stored on this device.",
+      "previousFingerprint": "Recorded fingerprint",
+      "fingerprint": "Current fingerprint",
+      "rejectHostKey": "Reject and disconnect",
+      "trustHostKey": "Trust and continue",
+      "updateTrustedKey": "Confirm fingerprint update",
+      "status": {
+        "idle": "Not connected",
+        "connecting": "Connecting",
+        "connected": "Connected",
+        "disconnected": "Disconnected",
+        "error": "Connection failed"
+      }
     },
     "notes": {
       "title": "Notes",
@@ -1696,6 +1725,8 @@
       "desc": "Help us understand stability issues while keeping the local-first experience intact.",
       "diagnosticsTitle": "Anonymous diagnostics",
       "diagnosticsDesc": "When enabled, Nokuo sends a small amount of anonymous runtime information to help diagnose crashes, sync issues, and version compatibility.",
+      "productTitle": "Product usage statistics",
+      "productDesc": "When enabled, Nokuo sends one anonymous activity record per day (hashed install ID, version, OS, architecture) to measure active users and version adoption.",
       "detailsAction": "Learn more",
       "anonymousIdTitle": "Anonymous installation ID",
       "anonymousIdDesc": "Used to group anonymous diagnostics from the same installation. You can reset it at any time.",

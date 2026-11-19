@@ -35,6 +35,9 @@
               <LoaderCircle v-if="testingConnection" :size="14" class="is-spinning" />
               <Wifi v-else :size="14" />{{ t('devWorkspace.configCard.actions.checkConnectivity') }}
             </button>
+            <button v-if="canConnectSsh" class="dropdown-item" type="button" :title="t('devWorkspace.configCard.actions.connectSsh')" @click.stop="connectSshFromMenu">
+              <Terminal :size="14" />{{ t('devWorkspace.configCard.actions.connectSsh') }}
+            </button>
             <button v-if="hasSensitiveFields" class="dropdown-item" type="button" :title="showPlainText ? t('devWorkspace.configCard.actions.hidePlainText') : t('devWorkspace.configCard.actions.showPlainText')" @click.stop="togglePlainTextFromMenu">
               <component :is="showPlainText ? EyeOff : Eye" :size="14" />{{ showPlainText ? t('devWorkspace.configCard.actions.hidePlainText') : t('devWorkspace.configCard.actions.showPlainText') }}
             </button>
@@ -178,6 +181,9 @@
                 <LoaderCircle v-if="testingConnection" :size="14" class="is-spinning" />
                 <Wifi v-else :size="14" />{{ t('devWorkspace.configCard.actions.checkConnectivity') }}
               </button>
+              <button v-if="canConnectSsh" class="dropdown-item" type="button" :title="t('devWorkspace.configCard.actions.connectSsh')" @click.stop="connectSshFromMenu">
+                <Terminal :size="14" />{{ t('devWorkspace.configCard.actions.connectSsh') }}
+              </button>
               <button v-if="hasSensitiveFields" class="dropdown-item" type="button" :title="showPlainText ? t('devWorkspace.configCard.actions.hidePlainText') : t('devWorkspace.configCard.actions.showPlainText')" @click.stop="togglePlainTextFromMenu">
                 <component :is="showPlainText ? EyeOff : Eye" :size="14" />{{ showPlainText ? t('devWorkspace.configCard.actions.hidePlainText') : t('devWorkspace.configCard.actions.showPlainText') }}
               </button>
@@ -210,7 +216,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, onUnmounted, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Database, Server, KeyRound, Bot, Copy, Trash2, Pencil, Eye, EyeOff, Globe, LayoutPanelTop, UserRound, Puzzle, GitBranch, ChevronDown, CopyPlus, FolderInput, Power, Wifi, LoaderCircle, MoreHorizontal, RefreshCcw, FileText } from 'lucide-vue-next'
+import { Database, Server, KeyRound, Bot, Copy, Trash2, Pencil, Eye, EyeOff, Globe, LayoutPanelTop, UserRound, Puzzle, GitBranch, ChevronDown, CopyPlus, FolderInput, Power, Wifi, LoaderCircle, MoreHorizontal, RefreshCcw, FileText, Terminal } from 'lucide-vue-next'
 import { notificationService } from '@/services/notification-service'
 import { confirmDialogService } from '@/services/confirm-dialog-service'
 import { host } from '@/platform/host'
@@ -243,6 +249,7 @@ const emit = defineEmits<{
     (e: 'toggle-status', item: ConfigItem): void
     (e: 'rotate', item: ConfigItem): void
     (e: 'open-detail', item: ConfigItem): void
+    (e: 'connect-ssh', item: ConfigItem): void
 }>()
 
 const { t, locale } = useI18n()
@@ -463,6 +470,12 @@ const rotationLabel = computed(() => {
 })
 const supportsRotation = computed(() => hasSensitiveFields.value || Boolean(props.item.rotationIntervalDays))
 const canTestConnection = computed(() => Boolean(getConfigTemplate(props.item.templateId)?.capabilities?.some((capability) => capability === 'test-url' || capability === 'test-s3')))
+const canConnectSsh = computed(() => {
+    const serverType = String(readItemValue(props.item, 'serverType') || 'ssh')
+    return props.item.type === 'server'
+        && props.item.status !== 'disabled'
+        && (serverType === 'ssh' || serverType === 'other')
+})
 
 const updatedAtText = computed(() => {
     const formatter = new Intl.DateTimeFormat(String(locale.value), {
@@ -815,6 +828,11 @@ async function openPrimaryLink() {
 async function testConnectionFromMenu() {
     showActionMenu.value = false
     await testConnection()
+}
+
+function connectSshFromMenu() {
+    showActionMenu.value = false
+    emit('connect-ssh', props.item)
 }
 
 watch(

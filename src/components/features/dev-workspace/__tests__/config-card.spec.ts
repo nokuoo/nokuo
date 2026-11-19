@@ -44,6 +44,27 @@ function makeCredential() {
   })!
 }
 
+function makeSshServer(serverType = 'ssh') {
+  return normalizeConfigItem({
+    id: 'server-1',
+    type: 'server',
+    templateId: 'server',
+    name: 'Production server',
+    fields: {
+      serverType,
+      host: 'server.example.com',
+      port: 22,
+      username: 'deploy',
+      authType: 'password',
+      password: 'secret',
+    },
+    workspaceId: 'project:test',
+    projectId: 'test',
+    createdAt: 1,
+    updatedAt: 1,
+  })!
+}
+
 describe('ConfigCard', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -87,6 +108,21 @@ describe('ConfigCard', () => {
     await wrapper.get('.config-card').trigger('click')
 
     expect(wrapper.emitted('open-detail')?.[0]).toEqual([item])
+  })
+
+  it('opens the SSH terminal action only for SSH server configs', async () => {
+    const item = makeSshServer()
+    const wrapper = mount(ConfigCard, { global: { plugins: [i18n] }, props: { item } })
+
+    await wrapper.get('button[title="更多操作"]').trigger('click')
+    await wrapper.get('button[title="连接 SSH 终端"]').trigger('click')
+
+    expect(wrapper.emitted('connect-ssh')?.[0]).toEqual([item])
+
+    const dockerItem = makeSshServer('docker')
+    const dockerCard = mount(ConfigCard, { global: { plugins: [i18n] }, props: { item: dockerItem } })
+    await dockerCard.get('button[title="更多操作"]').trigger('click')
+    expect(dockerCard.find('button[title="连接 SSH 终端"]').exists()).toBe(false)
   })
 
   it('tests URL reachability for templates with the capability', async () => {

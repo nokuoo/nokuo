@@ -30,6 +30,24 @@
         </div>
       </div>
 
+      <div class="settings-row">
+        <div class="settings-row-copy">
+          <strong>{{ t('settings.privacy.productTitle') }}</strong>
+          <span>{{ t('settings.privacy.productDesc') }}</span>
+        </div>
+        <div class="row-actions">
+          <button
+            type="button"
+            class="switch"
+            :class="{ checked: telemetryStore.settings.productAnalyticsEnabled }"
+            :aria-pressed="telemetryStore.settings.productAnalyticsEnabled"
+            @click="toggleProductAnalytics"
+          >
+            <span></span>
+          </button>
+        </div>
+      </div>
+
       <div class="settings-row is-block">
         <div class="settings-row-copy">
           <strong>{{ t('settings.privacy.anonymousIdTitle') }}</strong>
@@ -79,6 +97,12 @@ const privacyDetailItems = computed(() => [
 const toggleDiagnostics = () => {
   telemetryStore.updateSettings({
     diagnosticsEnabled: !telemetryStore.settings.diagnosticsEnabled,
+  })
+}
+
+const toggleProductAnalytics = () => {
+  telemetryStore.updateSettings({
+    productAnalyticsEnabled: !telemetryStore.settings.productAnalyticsEnabled,
   })
 }
 

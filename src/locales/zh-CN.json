@@ -715,6 +715,7 @@
         "copy": "复制",
         "copyAs": "复制为...",
         "checkConnectivity": "检查连通性",
+        "connectSsh": "连接 SSH 终端",
         "hidePlainText": "隐藏明文",
         "showPlainText": "显示明文",
         "editConfig": "编辑配置",
@@ -845,6 +846,34 @@
         "copyField": "复制 {label}"
       },
       "notesBadge": "有说明"
+    },
+    "sshTerminal": {
+      "title": "SSH 终端 · {name}",
+      "connect": "连接",
+      "disconnect": "断开连接",
+      "keyPassphrase": "私钥口令",
+      "keyPassphraseHint": "加密私钥才需要填写",
+      "connectionFailed": "连接失败",
+      "nativeOnly": "SSH 终端仅在桌面端可用",
+      "missingCredentials": "服务器配置缺少主机、用户名或认证凭证，请先补充后再连接。",
+      "terminalUnavailable": "终端初始化失败",
+      "terminalLabel": "SSH 终端",
+      "terminalHint": "首次连接请核对服务器指纹；关闭抽屉会断开 SSH。",
+      "hostKeyFirstUse": "首次连接：确认服务器身份",
+      "hostKeyChanged": "服务器身份已变化",
+      "hostKeyConfirmHint": "核对指纹后再继续。信任记录仅保存在本机。",
+      "previousFingerprint": "已记录指纹",
+      "fingerprint": "当前指纹",
+      "rejectHostKey": "拒绝并断开",
+      "trustHostKey": "信任并继续",
+      "updateTrustedKey": "确认更新指纹",
+      "status": {
+        "idle": "未连接",
+        "connecting": "正在连接",
+        "connected": "已连接",
+        "disconnected": "已断开",
+        "error": "连接失败"
+      }
     },
     "notes": {
       "title": "说明",
@@ -1703,6 +1732,8 @@
       "desc": "帮助我们了解稳定性问题，同时保持本地优先的使用方式。",
       "diagnosticsTitle": "匿名诊断数据",
       "diagnosticsDesc": "开启后，Nokuo 会发送少量匿名运行状态，用于定位崩溃、同步异常和版本兼容问题。",
+      "productTitle": "产品使用统计",
+      "productDesc": "开启后每天发送一次匿名活跃记录（安装 ID 哈希、版本、系统、架构），用于统计活跃用户和版本分布。",
       "detailsAction": "查看说明",
       "anonymousIdTitle": "匿名安装 ID",
       "anonymousIdDesc": "用于区分同一安装产生的匿名诊断事件，可随时重置。",

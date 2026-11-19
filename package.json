@@ -14,6 +14,7 @@
     "tauri:build": "tauri build",
     "tauri:build:updater": "node scripts/build-tauri-updater.mjs",
     "release:publish": "node scripts/publish-release.mjs",
+    "cleanup:releases": "node scripts/cleanup-releases.mjs",
     "build:web": "vue-tsc --noEmit && vite build",
     "build:mac": "vue-tsc --noEmit && vite build && tauri build --mac",
     "test:unit": "vitest run",
@@ -77,7 +78,9 @@
     "vue-router": "^4.2.5",
     "xlsx": "^0.18.5",
     "zod": "^3.24.4",
-    "@nokuo/editor": "git+ssh://git@fn.codingguy.cn:222/wangjie/nokuo-editor.git#b5b9f63cb87c821b9b84d23c9240fa4cea92f88f&path:/packages/editor"
+    "@nokuo/editor": "git+ssh://git@fn.codingguy.cn:222/wangjie/nokuo-editor.git#b5b9f63cb87c821b9b84d23c9240fa4cea92f88f&path:/packages/editor",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0"
   },
   "pnpm": {
     "overrides": {

@@ -232,7 +232,16 @@ function buildServerSshCommand(item: ConfigItem): string {
   const port = fieldVal(item, 'port') || 22
   const user = fieldVal(item, 'username') || 'root'
   const host = fieldVal(item, 'host') || 'localhost'
-  return port === 22 ? `ssh ${user}@${host}` : `ssh -p ${port} ${user}@${host}`
+  const sshArgs = port === 22
+    ? `ssh ${user}@${host}`
+    : `ssh -p ${port} ${user}@${host}`
+  const password = fieldVal(item, 'password')
+
+  if (fieldVal(item, 'authType') !== 'password' || !password) return sshArgs
+
+  // ssh 本身不支持从命令行传密码；sshpass 通过 SSHPASS 环境变量读取密码。
+  const shellQuotedPassword = `'${String(password).replace(/'/g, `'\\''`)}'`
+  return `SSHPASS=${shellQuotedPassword} sshpass -e ${sshArgs}`
 }
 
 function getServerFormats(item: ConfigItem): ExportFormatOption[] {

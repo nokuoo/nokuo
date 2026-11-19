@@ -349,7 +349,7 @@ describe('config-export-formatters', () => {
 
       const cmd = formats.find((f) => f.id === 'ssh-command')
       expect(cmd).toBeDefined()
-      expect(cmd!.value).toBe('ssh deploy@192.168.1.100')
+      expect(cmd!.value).toBe("SSHPASS='sshpass' sshpass -e ssh deploy@192.168.1.100")
     })
 
     it('includes -p flag when port is not 22', () => {
@@ -357,7 +357,24 @@ describe('config-export-formatters', () => {
       const formats = getExportFormats(item)
 
       const cmd = formats.find((f) => f.id === 'ssh-command')
-      expect(cmd!.value).toBe('ssh -p 2222 deploy@192.168.1.100')
+      expect(cmd!.value).toBe("SSHPASS='sshpass' sshpass -e ssh -p 2222 deploy@192.168.1.100")
+    })
+
+    it('shell-quotes passwords in password-auth SSH commands', () => {
+      const item = makeServer({ fields: { password: "p'ass $word" } })
+      const cmd = getExportFormats(item).find((format) => format.id === 'ssh-command')
+
+      expect(cmd!.value).toBe("SSHPASS='p'\\''ass $word' sshpass -e ssh deploy@192.168.1.100")
+    })
+
+    it('keeps a plain SSH command for key auth or an empty password', () => {
+      const keyAuth = makeServer({ fields: { authType: 'key', password: 'unused' } })
+      const emptyPassword = makeServer({ fields: { password: '' } })
+
+      expect(getExportFormats(keyAuth).find((format) => format.id === 'ssh-command')!.value)
+        .toBe('ssh deploy@192.168.1.100')
+      expect(getExportFormats(emptyPassword).find((format) => format.id === 'ssh-command')!.value)
+        .toBe('ssh deploy@192.168.1.100')
     })
 
     it('includes IdentityFile for key-based auth', () => {

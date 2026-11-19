@@ -103,6 +103,22 @@ NOKUO_UPDATER_ENDPOINTS="https://api.nokuo.xyz/updates/{{target}}/{{arch}}/{{cur
 
 `NOKUO_UPDATER_ENDPOINTS` 支持多个 HTTPS endpoint，用英文逗号分隔。不要使用 `example.com`、`localhost` 或 `127.0.0.1` 作为正式 endpoint。
 
+### 多应用发布
+
+Analytics Worker 现在支持 `nokuo` 与 `devstackpro` 两个应用，发布脚本通过 `APP_ID`（或 `--app`）区分：
+
+```bash
+# 默认 nokuo
+pnpm release:publish --version 1.0.13
+# DevStack Pro
+APP_ID=devstackpro pnpm release:publish --version 0.1.1
+```
+
+- R2 前缀：`apps/{app}/releases/v{version}/...`。
+- 更新接口：`https://api.nokuo.xyz/apps/{app}/updates/{{target}}/{{arch}}/{{current_version}}`。
+- 旧的 `/updates/...` 与 `/releases/...` 前缀继续按 `nokuo` 工作。
+- 两个应用应使用各自独立的 updater 密钥对，不要共用私钥。
+
 ## 4. 正式发布打包
 
 正式自动更新包使用：

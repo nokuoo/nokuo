@@ -3,6 +3,7 @@
 mod dialogs;
 mod menu;
 mod s3;
+mod ssh_terminal;
 mod storage;
 mod vault;
 mod watcher;
@@ -17,6 +18,10 @@ use menu::{localized_texts, run_app_command, set_menu_bar_visible, setup};
 use s3::{
     s3_delete_file, s3_discover_buckets, s3_download_file, s3_list_files, s3_test_connection,
     s3_upload,
+};
+use ssh_terminal::{
+    ssh_close_session, ssh_confirm_host_key, ssh_resize_terminal, ssh_send_input,
+    ssh_start_session, SshTerminalState,
 };
 use std::sync::Mutex;
 use storage::{
@@ -132,6 +137,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(UpdaterBuilder::new().build())
         .manage(CriticalOperationState::default())
+        .manage(SshTerminalState::default())
         .manage(dialogs::ScannedPaths::default())
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -275,6 +281,11 @@ fn main() {
             scan_common_dirs,
             read_credential_file,
             read_ssh_config,
+            ssh_start_session,
+            ssh_send_input,
+            ssh_resize_terminal,
+            ssh_confirm_host_key,
+            ssh_close_session,
         ])
         .build(context)
         .expect("error while building Nokuo Tauri shell");

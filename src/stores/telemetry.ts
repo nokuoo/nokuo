@@ -32,6 +32,7 @@ const TELEMETRY_SETTINGS_KEY = 'nokuo-telemetry-settings'
 const LEGACY_TELEMETRY_SETTINGS_KEY = 'melon-telemetry-settings'
 const TELEMETRY_QUEUE_KEY = 'nokuo-telemetry-queue'
 const LEGACY_TELEMETRY_QUEUE_KEY = 'melon-telemetry-queue'
+const DAILY_ACTIVE_KEY = 'nokuo-telemetry-daily-active'
 const TELEMETRY_CONSENT_VERSION = 1
 const MAX_QUEUE_LENGTH = 100
 const FLUSH_BATCH_SIZE = 20
@@ -63,6 +64,10 @@ const SENSITIVE_KEYS = new Set([
 const WORKER_ALLOWED_EVENTS = new Set([
   'app_start',
   'app_exit',
+  'app_active',
+  'app_installed',
+  'app_updated',
+  'update_completed',
   'vault_create',
   'vault_open',
   'vault_lock',
@@ -468,11 +473,29 @@ export const useTelemetryStore = defineStore('telemetry', () => {
         ...(systemInfoCache.osVersion ? { os_version: systemInfoCache.osVersion } : {}),
         ...(systemInfoCache.arch ? { arch: systemInfoCache.arch } : {}),
       })
+      reportDailyActive()
     }).finally(() => {
       initPromise = null
     })
 
     return initPromise
+  }
+
+  /**
+   * 每个安装实例每天最多上报一次 app_active。
+   * 使用本地日期记录，避免重复请求；服务端另有 UTC 日期幂等。
+   */
+  const reportDailyActive = () => {
+    if (!isCategoryEnabled('diagnostic')) return
+    const today = new Date().toISOString().slice(0, 10)
+    const lastReported = browserStorage.getJson<string>(DAILY_ACTIVE_KEY)
+    if (lastReported === today) return
+
+    capture('app_active', 'diagnostic', {
+      ...(systemInfoCache.arch ? { arch: systemInfoCache.arch } : {}),
+    })
+    browserStorage.setJson(DAILY_ACTIVE_KEY, today)
+    void flush()
   }
 
   return {

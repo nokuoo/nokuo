@@ -133,6 +133,7 @@ const main = async () => {
   const args = parseArgs(process.argv.slice(2))
   const source = args.source || 'release-artifacts'
   const version = (args.version || process.env.NOKUO_RELEASE_VERSION || '').trim().replace(/^v/i, '')
+  const app = (args.app || process.env.APP_ID || 'nokuo').trim()
   const bundleDir = args['bundle-dir'] || defaultBundleDir
   const shouldCollect = args.collect !== 'false' && args['no-collect'] !== 'true'
   const shouldClean = args.clean !== 'false'
@@ -146,7 +147,7 @@ const main = async () => {
 
   if (collectOnly) return
 
-  const commonArgs = ['--source', source, '--version', version]
+  const commonArgs = ['--source', source, '--version', version, '--app', app]
   runStep('Upload release assets to R2', path.join('scripts', 'publish-release-assets.mjs'), commonArgs)
   runStep('Publish updater metadata to Worker', path.join('scripts', 'publish-worker-release-metadata.mjs'), commonArgs)
 }

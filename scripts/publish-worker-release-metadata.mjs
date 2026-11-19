@@ -55,13 +55,31 @@ const walkFiles = async (rootDir, currentDir = rootDir) => {
 
 const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex')
 
+const RELEASE_APPS = new Set(['nokuo', 'devstackpro'])
+const APP_LABELS = { nokuo: 'Nokuo', devstackpro: 'DevStack Pro' }
+
 const normalizeUrl = (value, fallback) => (value || fallback).trim().replace(/\/+$/, '')
 
-const buildDownloadUrl = ({ downloadBaseUrl, platform, arch, version, channel }) => {
-  const url = new URL(`${downloadBaseUrl}/${platform}/${arch}/${version}`)
+const buildDownloadUrl = ({ downloadBaseUrl, app, platform, arch, version, channel }) => {
+  // downloadBaseUrl 可能是 .../download；多应用下载路由位于站点根路径 /apps/{app}/download/。
+  const url = new URL(downloadBaseUrl)
+  url.pathname = `/apps/${app}/download/${platform}`
+  url.search = ''
+  url.searchParams.set('version', version)
+  url.searchParams.set('arch', arch)
   url.searchParams.set('source', 'updater')
   if (channel !== 'stable') url.searchParams.set('channel', channel)
   return url.toString()
+}
+
+const buildFallbackUrl = ({ fallbackBaseUrl, gitHubRepo, tagPrefix, version, artifactName }) => {
+  if (gitHubRepo) {
+    return `https://github.com/${gitHubRepo}/releases/download/${tagPrefix}${version}/${encodeURIComponent(artifactName)}`
+  }
+  if (fallbackBaseUrl) {
+    return `${fallbackBaseUrl.replace(/\/+$/, '')}/${encodeURIComponent(artifactName)}`
+  }
+  return null
 }
 
 const inferPlatform = (relativePath) => {
@@ -91,7 +109,18 @@ const artifactScore = (relativePath) => {
   return 0
 }
 
-const buildPayloads = async ({ sourceDir, version, prefix, downloadBaseUrl, channel, notes }) => {
+const buildPayloads = async ({
+  sourceDir,
+  app,
+  version,
+  prefix,
+  downloadBaseUrl,
+  fallbackBaseUrl,
+  gitHubRepo,
+  tagPrefix,
+  channel,
+  notes,
+}) => {
   const files = await walkFiles(sourceDir)
   const relativeFiles = new Set(files.map((file) => path.relative(sourceDir, file).split(path.sep).join('/')))
   const mismatchedFiles = findMismatchedReleaseArtifacts([...relativeFiles], version)
@@ -126,13 +155,21 @@ const buildPayloads = async ({ sourceDir, version, prefix, downloadBaseUrl, chan
       score,
       key: `${platform}:${arch}`,
       payload: {
+        app,
         version,
         platform,
         arch,
         channel,
         artifactName: path.basename(relativePath),
         objectKey,
-        downloadUrl: buildDownloadUrl({ downloadBaseUrl, platform, arch, version, channel }),
+        downloadUrl: buildDownloadUrl({ downloadBaseUrl, app, platform, arch, version, channel }),
+        fallbackUrl: buildFallbackUrl({
+          fallbackBaseUrl,
+          gitHubRepo,
+          tagPrefix,
+          version,
+          artifactName: path.basename(relativePath),
+        }),
         signature,
         checksum: sha256(body),
         fileSizeBytes: fileStat.size,
@@ -171,23 +208,39 @@ const main = async () => {
   const args = parseArgs(process.argv.slice(2))
   const sourceDir = path.resolve(args.source || 'release-artifacts')
   const version = (args.version || process.env.NOKUO_RELEASE_VERSION || '').trim().replace(/^v/i, '')
-  const prefix = (process.env.NOKUO_R2_PREFIX || `releases/v${version}`).trim().replace(/^\/+|\/+$/g, '')
+  const app = (args.app || process.env.APP_ID || 'nokuo').trim()
+  const prefix = (process.env.NOKUO_R2_PREFIX || `apps/${app}/releases/v${version}`).trim().replace(/^\/+|\/+$/g, '')
   const apiBaseUrl = normalizeUrl(process.env.NOKUO_ANALYTICS_API_BASE_URL, 'https://api.nokuo.xyz')
   const downloadBaseUrl = normalizeUrl(process.env.NOKUO_DOWNLOAD_BASE_URL, `${apiBaseUrl}/download`)
   const adminToken = (process.env.NOKUO_ANALYTICS_ADMIN_TOKEN || '').trim()
   const channel = (process.env.NOKUO_RELEASE_CHANNEL || 'stable').trim()
-  const notes = (process.env.NOKUO_RELEASE_NOTES || `Nokuo ${version}`).trim()
+  const notes = (process.env.RELEASE_NOTES || process.env.NOKUO_RELEASE_NOTES || `${APP_LABELS[app] || app} ${version}`).trim()
+  const fallbackBaseUrl = (process.env.RELEASE_FALLBACK_BASE_URL || '').trim()
+  const gitHubRepo = (process.env.RELEASE_GITHUB_REPO || '').trim()
+  const tagPrefix = (process.env.RELEASE_GITHUB_TAG_PREFIX || 'v').trim()
 
   if (!version) throw new Error('Missing version. Pass --version or set NOKUO_RELEASE_VERSION.')
+  if (!RELEASE_APPS.has(app)) throw new Error(`Unknown app: ${app}. Expected one of ${[...RELEASE_APPS].join(', ')}.`)
   if (!adminToken) throw new Error('Missing NOKUO_ANALYTICS_ADMIN_TOKEN.')
   if (!prefix) throw new Error('Missing R2 object prefix.')
 
-  const payloads = await buildPayloads({ sourceDir, version, prefix, downloadBaseUrl, channel, notes })
+  const payloads = await buildPayloads({
+    sourceDir,
+    app,
+    version,
+    prefix,
+    downloadBaseUrl,
+    fallbackBaseUrl,
+    gitHubRepo,
+    tagPrefix,
+    channel,
+    notes,
+  })
   if (payloads.length === 0) throw new Error(`No signed updater artifacts found in ${sourceDir}.`)
 
   for (const payload of payloads) {
     await publishPayload({ apiBaseUrl, adminToken, payload })
-    console.log(`Published updater metadata for ${payload.platform}/${payload.arch} -> ${payload.objectKey}`)
+    console.log(`Published ${app} updater metadata for ${payload.platform}/${payload.arch} -> ${payload.objectKey}`)
   }
 }
 

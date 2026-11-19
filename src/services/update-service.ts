@@ -56,6 +56,13 @@ function isMissingUpdaterEndpointError(error: unknown) {
   return /does not have any endpoints set/i.test(message)
 }
 
+function isRetryableDownloadError(error: unknown) {
+  const message = toErrorMessage(error, '').toLowerCase()
+  // 签名/公钥错误不可重试，网络类错误可以重试一次。
+  if (isInvalidUpdaterSignatureError(error)) return false
+  return /network|timeout|timed out|connection|reset|abort|dns|temporar|failed to fetch|502|503|504/.test(message)
+}
+
 function isInvalidUpdaterSignatureError(error: unknown) {
   const message = toErrorMessage(error, '')
   return /Invalid encoding in minisign data/i.test(message)
@@ -187,8 +194,8 @@ async function downloadAndRestartUpdate() {
     })
   }
 
-  try {
-    await state.availableUpdate.downloadAndInstall((event) => {
+  const runInstall = async () => {
+    await state.availableUpdate?.downloadAndInstall((event) => {
       handleDownloadEvent(event)
       if (event && typeof event === 'object' && 'event' in event) {
         logger.info('download event', {
@@ -199,6 +206,20 @@ async function downloadAndRestartUpdate() {
       }
       publishDownloadProgress()
     })
+  }
+
+  try {
+    try {
+      await runInstall()
+    } catch (error) {
+      if (!isRetryableDownloadError(error)) throw error
+      logger.warn('downloadAndRestartUpdate retrying after transient error', error)
+      setStatus('下载中断，正在重试…', 'warning')
+      state.downloadCurrent = 0
+      state.downloadTotal = 0
+      publishDownloadProgress()
+      await runInstall()
+    }
     logger.info('downloadAndRestartUpdate install finished, relaunching app')
     setStatus('更新已安装，正在重启应用...', 'success')
     releaseProgress?.update({

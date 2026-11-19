@@ -12,6 +12,17 @@ pnpm build:web
 pnpm test:unit
 ```
 
+### Editor dependency
+
+`@nokuo/editor` 目前通过 Git 子目录安装。开源前它使用私有 SSH 地址，公开构建会失败。仓库公开后，维护者应执行：
+
+```bash
+node scripts/switch-editor-to-public.mjs https://github.com/<org>/nokuo-editor.git
+pnpm install
+```
+
+并移除 CI 中的 `Configure editor repository access` 步骤。详见 `docs/open-source-checklist.md`。
+
 Use `pnpm` consistently. Do not add `npm run` or Electron workflow instructions; the current desktop shell is Tauri 2.
 
 ## Change Rules
