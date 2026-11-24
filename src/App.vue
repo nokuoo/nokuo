@@ -288,25 +288,6 @@ onUnmounted(() => {
   display: none;
 }
 
-#app.app-window-shell.app-platform-gnome {
-  padding: 10px;
-  background: transparent;
-}
-
-#app.app-window-shell.app-platform-gnome .app-window-surface {
-  overflow: hidden;
-  border-radius: var(--app-radius-xl);
-  border: 1px solid color-mix(in srgb, var(--app-border) 92%, white 8%);
-  background: var(--app-bg);
-  box-shadow:
-    0 18px 48px rgba(15, 23, 42, 0.28),
-    0 4px 14px rgba(15, 23, 42, 0.18);
-}
-
-#app.app-window-frame.app-platform-gnome::after {
-  display: none;
-}
-
 * {
   margin: 0;
   padding: 0;

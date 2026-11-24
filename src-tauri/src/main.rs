@@ -130,6 +130,13 @@ mod tests {
 }
 
 fn main() {
+    #[cfg(all(target_os = "linux", not(debug_assertions)))]
+    if std::env::var_os("GDK_BACKEND").is_none() {
+        // 在 GTK 初始化前优先选择 X11/XWayland，避开原生 Wayland 下的 NVIDIA 渲染卡死。
+        // X11 不可用时，GDK 会继续尝试其他后端。
+        std::env::set_var("GDK_BACKEND", "x11,*");
+    }
+
     let context = tauri::generate_context!();
     let mut builder = tauri::Builder::default()
         .plugin(process_init())
