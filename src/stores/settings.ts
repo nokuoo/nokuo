@@ -86,6 +86,8 @@ export const useSettingsStore = defineStore('settings', () => {
 
   const s3Config = ref<S3Config>(createDefaultS3Config())
   let pendingLegacyS3Credentials: S3CredentialPayload | null = null
+  // 锁定状态下写入的凭据（如恢复页刚填的）先暂存，解锁时再落盘，避免被清空。
+  let pendingLockedS3Credentials: S3CredentialPayload | null = null
   let s3CredentialKey: Uint8Array | null = null
   let suppressS3CredentialPersistence = false
 
@@ -136,11 +138,19 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   const persistS3CredentialsNow = async (config: S3Config = getS3ConfigSnapshot()) => {
-    if (suppressS3CredentialPersistence || !s3CredentialKey) return
+    if (suppressS3CredentialPersistence) return
 
     const payload: S3CredentialPayload = {
       accessKeyId: config.accessKeyId || '',
       secretAccessKey: config.secretAccessKey || '',
+    }
+
+    if (!s3CredentialKey) {
+      // 未解锁时没有加密密钥，凭据先暂存，解锁时由 unlockS3Credentials 消费落盘。
+      if (payload.accessKeyId || payload.secretAccessKey) {
+        pendingLockedS3Credentials = payload
+      }
+      return
     }
 
     if (!payload.accessKeyId && !payload.secretAccessKey) {
@@ -216,6 +226,13 @@ export const useSettingsStore = defineStore('settings', () => {
     if (pendingLegacyS3Credentials?.accessKeyId || pendingLegacyS3Credentials?.secretAccessKey) {
       applyS3CredentialsInMemory(pendingLegacyS3Credentials)
       pendingLegacyS3Credentials = null
+      await persistS3Config()
+      return true
+    }
+
+    if (pendingLockedS3Credentials?.accessKeyId || pendingLockedS3Credentials?.secretAccessKey) {
+      applyS3CredentialsInMemory(pendingLockedS3Credentials)
+      pendingLockedS3Credentials = null
       await persistS3Config()
       return true
     }

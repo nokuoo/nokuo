@@ -19,14 +19,16 @@ import type {
 import { VAULT_DOC_INDEX_FILE, docMetaPath } from '@/services/vault-paths'
 import type { S3DownloadFileResult } from '@/platform/host/types'
 import type { S3Config } from '@/stores/settings'
+import type { AccountVaultTransport } from '@/services/account-vault-transport'
 import { threeWayMerge } from '@/services/three-way-merge-service'
 
 interface VaultRemoteSyncServiceOptions {
   state: VaultState
   ensureDocRevision: (entry: { revision: number; lastSyncedRevision?: number }) => number
   getS3Config: () => S3Config
-  isS3SyncActive: () => boolean
+  isRemoteSyncActive: () => boolean
   buildS3ObjectKey: (relativePath: string) => string
+  accountTransport?: AccountVaultTransport
   canWriteRemoteSync?: () => boolean
   serializeManifest: () => Promise<string>
   parseManifestBase64: (base64: string) => Promise<{ manifest: ManifestV2; docsFromIndex: boolean }>
@@ -96,8 +98,9 @@ export const createVaultRemoteSyncService = ({
   state,
   ensureDocRevision,
   getS3Config,
-  isS3SyncActive,
+  isRemoteSyncActive,
   buildS3ObjectKey,
+  accountTransport,
   canWriteRemoteSync = () => true,
   serializeManifest,
   parseManifestBase64,
@@ -150,6 +153,14 @@ export const createVaultRemoteSyncService = ({
   }
 
   const getVaultId = () => state.vaultConfig?.vaultId || 'unknown'
+
+  // Account-bound team vaults sync through the account server; the BYO-S3
+  // branch below stays for unbound personal vaults. Bound wins, never both.
+  const getAccountBinding = () => {
+    const sharing = state.vaultConfig?.sharing
+    if (!accountTransport || !state.vaultConfig || sharing?.mode !== 'team' || !sharing.teamId) return null
+    return { teamId: sharing.teamId, vaultId: state.vaultConfig.vaultId }
+  }
 
   const getLocalSyncStateKey = () => `nokuo-local-sync-state:${getVaultId()}`
   const getLegacyLocalSyncStateKey = () => `melon-local-sync-state:${getVaultId()}`
@@ -271,7 +282,7 @@ export const createVaultRemoteSyncService = ({
   }
 
   const scheduleRemoteSyncRetry = (reason: string) => {
-    if (!isS3SyncActive()) return
+    if (!isRemoteSyncActive()) return
     if (remoteSyncRetryTimer) return
 
     remoteSyncRetryAttempt += 1
@@ -330,14 +341,31 @@ export const createVaultRemoteSyncService = ({
   }
 
   const downloadS3Object = async (key: string): Promise<S3DownloadFileResult> => {
+    const binding = getAccountBinding()
+    if (binding && accountTransport) {
+      const prefix = `${state.vaultConfig?.sharing?.storagePrefix || `teams/${binding.teamId}/vaults/${binding.vaultId}`}/`
+      const relativePath = key.startsWith(prefix) ? key.slice(prefix.length) : key
+      const result = await accountTransport.get(binding.teamId, binding.vaultId, relativePath)
+      return {
+        success: result.success,
+        base64: result.base64 || '',
+        ...(result.error ? { message: result.error } : {}),
+      }
+    }
     const config = getS3Config()
     return host.s3.downloadFile(key, JSON.parse(JSON.stringify(config)))
   }
 
   const uploadToS3Now = async (relativePath: string, base64Data: string) => {
-    const config = getS3Config()
-    if (!isS3SyncActive() || !canWriteRemoteSync()) return false
+    if (!isRemoteSyncActive() || !canWriteRemoteSync()) return false
 
+    const binding = getAccountBinding()
+    if (binding && accountTransport) {
+      await accountTransport.put(binding.teamId, binding.vaultId, relativePath, base64Data)
+      return true
+    }
+
+    const config = getS3Config()
     const key = buildS3ObjectKey(relativePath)
     await host.s3.upload({
       name: relativePath,
@@ -368,8 +396,13 @@ export const createVaultRemoteSyncService = ({
   }
 
   const deleteFromS3Now = async (relativePath: string) => {
+    if (!isRemoteSyncActive() || !canWriteRemoteSync()) return
+    const binding = getAccountBinding()
+    if (binding && accountTransport) {
+      await accountTransport.delete(binding.teamId, binding.vaultId, relativePath)
+      return
+    }
     const config = getS3Config()
-    if (!isS3SyncActive() || !canWriteRemoteSync()) return
     await host.s3.deleteFile(buildS3ObjectKey(relativePath), JSON.parse(JSON.stringify(config)))
   }
 
@@ -414,7 +447,7 @@ export const createVaultRemoteSyncService = ({
   }
 
   const readRemoteManifest = async (): Promise<ManifestV2 | null> => {
-    if (!state.isUnlocked || !state.vaultConfig || !isS3SyncActive()) return null
+    if (!state.isUnlocked || !state.vaultConfig || !isRemoteSyncActive()) return null
 
     try {
       const result = await downloadS3Object(buildS3ObjectKey('manifest.enc'))
@@ -592,7 +625,7 @@ export const createVaultRemoteSyncService = ({
       await waitForActiveFlushToSettle()
       return
     }
-    if (!isS3SyncActive()) return
+    if (!isRemoteSyncActive()) return
 
     if (shouldDeferFlush()) {
       scheduleRemoteSyncRetry('deferred')
@@ -612,7 +645,7 @@ export const createVaultRemoteSyncService = ({
       const localState = await loadLocalSyncState()
 
       while (localState.outbox.length > 0) {
-        if (!isS3SyncActive()) break
+        if (!isRemoteSyncActive()) break
 
         const operation = localState.outbox.shift()
         if (!operation) continue
@@ -742,7 +775,7 @@ export const createVaultRemoteSyncService = ({
       }
 
       await waitForPendingOutboxWrites()
-      if (localState.outbox.length === 0 && isS3SyncActive() && state.manifest && canPublishCurrentManifest(localState)) {
+      if (localState.outbox.length === 0 && isRemoteSyncActive() && state.manifest && canPublishCurrentManifest(localState)) {
         await saveManifest({ queueRemote: false, flushIndex: true })
         // 先发布索引再发布树 manifest：远端 manifest 切到 v3 之后，
         // 读取方依赖 meta/index.enc 才能看到文档条目。
@@ -755,7 +788,7 @@ export const createVaultRemoteSyncService = ({
       isFlushingOutbox = false
 
       const localState = await loadLocalSyncState()
-      if (!stoppedByError && localState.outbox.length > 0 && isS3SyncActive()) {
+      if (!stoppedByError && localState.outbox.length > 0 && isRemoteSyncActive()) {
         resetRemoteSyncRetryBackoff()
         void flushOutbox().catch((error) => console.warn('[S3 Sync] Follow-up flush failed', error))
       } else if (localState.outbox.length === 0) {
@@ -765,7 +798,7 @@ export const createVaultRemoteSyncService = ({
   }
 
   const enqueueOutboxItem = (operation: LocalSyncOutboxInput) => {
-    if (!isS3SyncActive() || !canWriteRemoteSync()) return Promise.resolve()
+    if (!isRemoteSyncActive() || !canWriteRemoteSync()) return Promise.resolve()
 
     const task = outboxWritePromise.catch(() => undefined).then(async () => {
       const localState = await loadLocalSyncState()
@@ -953,7 +986,7 @@ export const createVaultRemoteSyncService = ({
   }
 
   const pullRemoteChanges = async (_reason: string = 'manual') => {
-    if (!state.isUnlocked || !state.manifest || !state.vaultConfig || !isS3SyncActive()) return
+    if (!state.isUnlocked || !state.manifest || !state.vaultConfig || !isRemoteSyncActive()) return
 
     await waitForActiveFlushToSettle()
     await waitForPendingOutboxWrites()
@@ -1256,6 +1289,7 @@ export const createVaultRemoteSyncService = ({
     ]
     const total = 5 + devWorkspaceTextFiles.length + docs.length + assets.length
     let current = 0
+    let failedCount = 0
     const report = (phase: FullRemoteSyncProgress['phase'], path: string) => {
       current += 1
       onProgress?.({ phase, current, total, path })
@@ -1268,9 +1302,11 @@ export const createVaultRemoteSyncService = ({
     for (const relativePath of devWorkspaceTextFiles) {
       report('uploading', relativePath)
       try {
-        const content = await api.vaultReadText(relativePath)
-        await uploadToS3Now(relativePath, textToBase64(content))
+        if (!await api.vaultExists(relativePath)) continue
+        const base64 = await api.vaultReadBinaryBase64(relativePath)
+        if (!await uploadToS3Now(relativePath, base64)) throw new Error('Upload skipped')
       } catch (error) {
+        failedCount += 1
         console.warn(`Failed to sync dev workspace file ${relativePath}`, error)
       }
     }
@@ -1283,10 +1319,11 @@ export const createVaultRemoteSyncService = ({
       report('uploading', entry.file)
       try {
         const base64 = await api.vaultReadBinaryBase64(entry.file)
-        await uploadToS3Now(entry.file, base64)
+        if (!await uploadToS3Now(entry.file, base64)) throw new Error('Upload skipped')
         entry.lastSyncedRevision = entry.revision
         markDocEntryDirty(docId)
       } catch (error) {
+        failedCount += 1
         console.warn(`Failed to sync document ${entry.file}`, error)
       }
     }
@@ -1296,8 +1333,9 @@ export const createVaultRemoteSyncService = ({
         report('uploading', entry.file)
         try {
           const base64 = await api.vaultReadBinaryBase64(entry.file)
-          await uploadToS3Now(entry.file, base64)
+          if (!await uploadToS3Now(entry.file, base64)) throw new Error('Upload skipped')
         } catch (error) {
+          failedCount += 1
           console.warn(`Failed to sync asset ${entry.file}`, error)
         }
       }
@@ -1312,19 +1350,33 @@ export const createVaultRemoteSyncService = ({
     report('finalizing', 'manifest.enc')
     const finalManifestBase64 = await serializeManifest()
     await uploadToS3Now('manifest.enc', finalManifestBase64)
+
+    if (failedCount > 0) {
+      throw new Error(`Failed to upload ${failedCount} file(s); remote vault is incomplete`)
+    }
   }
 
   const downloadAllFromS3 = async (onProgress?: FullRemoteSyncProgressHandler) => {
     if (!state.isUnlocked || !state.vaultConfig) return
 
-    const prefix = `vaults/${state.vaultConfig.vaultId}/`
     const api = requireNativeHost()
-    const result = await host.s3.listFiles(prefix, JSON.parse(JSON.stringify(getS3Config())))
-    if (!result.success) throw new Error('Failed to list S3 files')
+    const binding = getAccountBinding()
+    let prefix: string
+    let remoteFiles: Array<{ key: string }>
+    if (binding && accountTransport) {
+      prefix = `${state.vaultConfig.sharing?.storagePrefix || `teams/${binding.teamId}/vaults/${binding.vaultId}`}/`
+      const entries = await accountTransport.list(binding.teamId, binding.vaultId)
+      remoteFiles = entries.map((entry) => ({ key: `${prefix}${entry.relativePath}` }))
+    } else {
+      prefix = `vaults/${state.vaultConfig.vaultId}/`
+      const result = await host.s3.listFiles(prefix, JSON.parse(JSON.stringify(getS3Config())))
+      if (!result.success) throw new Error('Failed to list S3 files')
+      remoteFiles = result.files
+    }
 
     let current = 0
-    const total = result.files.length
-    for (const s3File of result.files) {
+    const total = remoteFiles.length
+    for (const s3File of remoteFiles) {
       const relativePath = s3File.key.substring(prefix.length)
       if (!relativePath) continue
 
@@ -1356,6 +1408,16 @@ export const createVaultRemoteSyncService = ({
     Object.keys(remoteSyncStatus).forEach(key => delete remoteSyncStatus[key])
     Object.keys(remoteSyncConflicts).forEach(key => delete remoteSyncConflicts[key])
   }
+
+  // 供设置页总览展示：待传条数与最近一次成功上传/拉取时间。锁定状态下读不到加密状态则返回 0。
+  const getRemoteSyncSummary = async () => {
+    const localState = await loadLocalSyncState()
+    return {
+      outboxCount: Array.isArray(localState.outbox) ? localState.outbox.length : 0,
+      lastPushedAt: localState.lastPushedAt || 0,
+      lastPulledAt: localState.lastPulledAt || 0,
+    }
+  }
   return {
     remoteSyncStatus,
     remoteSyncConflicts,
@@ -1373,6 +1435,7 @@ export const createVaultRemoteSyncService = ({
     resolveRemoteSyncConflict,
     uploadAllToS3,
     downloadAllFromS3,
+    getRemoteSyncSummary,
     resetRemoteSyncState,
   }
 }

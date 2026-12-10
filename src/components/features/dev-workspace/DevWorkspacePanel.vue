@@ -27,7 +27,7 @@
       </AppEmptyState>
 
       <template v-else>
-        <section class="project-summary" :class="{ 'is-stuck': isSummaryStuck }">
+        <section ref="summaryRef" class="project-summary" :class="{ 'is-stuck': isSummaryStuck }">
           <div class="project-summary__main">
             <div class="project-summary__eyebrow">
               <span>{{ currentProjectOwnerLabel }}</span>
@@ -159,7 +159,7 @@
           </div>
         </section>
 
-        <section v-if="recentUsedItems.length > 0" class="recent-configs">
+        <section v-if="recentUsedItems.length > 0" ref="recentRef" class="recent-configs">
           <div class="recent-configs__header">
             <span class="recent-configs__title">{{ t('devWorkspace.recentUsedConfigs') }}</span>
             <span class="recent-configs__subtitle">{{ t('devWorkspace.frequentConfigs') }}</span>
@@ -181,76 +181,16 @@
           </div>
         </section>
 
-        <template v-if="displayedItems.length > 0">
-        <div class="workspace-results">
-          <template v-if="workspaceViewMode === 'grid'">
-            <div class="config-grid">
-              <ConfigCard
-                v-for="item in displayedGridItems"
-                :key="item.id"
-                :item="item"
-                :last-used-at="store.getItemLastUsedAt(item.id)"
-                :layout="workspaceViewMode"
-                @edit="handleEdit"
-                @delete="handleDelete"
-                @clone="handleClone"
-                @move="handleMoveStart"
-                @toggle-status="handleToggleStatus"
-                @rotate="handleRotate"
-                @open-detail="handleOpenConfigDetail"
-                @connect-ssh="handleConnectSsh"
-              />
-            </div>
-          </template>
-
-          <template v-else-if="isPlatformModule">
-            <section v-for="section in platformSections" :key="section.id" class="project-section">
-              <div class="config-list">
-                <ConfigCard
-                  v-for="item in section.items"
-                  :key="item.id"
-                  :item="item"
-                  :last-used-at="store.getItemLastUsedAt(item.id)"
-                  :layout="workspaceViewMode"
-                  @edit="handleEdit"
-                  @delete="handleDelete"
-                  @clone="handleClone"
-                  @move="handleMoveStart"
-                  @toggle-status="handleToggleStatus"
-                  @rotate="handleRotate"
-                    @open-detail="handleOpenConfigDetail"
-                  @connect-ssh="handleConnectSsh"
-                />
-              </div>
-            </section>
-          </template>
-
-          <template v-else-if="isProjectSpace && !isPlatformModule">
-            <section v-for="section in projectSections" :key="section.id" class="project-section">
-              <div class="config-list">
-                <ConfigCard
-                  v-for="item in section.items"
-                  :key="item.id"
-                  :item="item"
-                  :last-used-at="store.getItemLastUsedAt(item.id)"
-                  :layout="workspaceViewMode"
-                  @edit="handleEdit"
-                  @delete="handleDelete"
-                  @clone="handleClone"
-                  @move="handleMoveStart"
-                  @toggle-status="handleToggleStatus"
-                  @rotate="handleRotate"
-                    @open-detail="handleOpenConfigDetail"
-                  @connect-ssh="handleConnectSsh"
-                />
-              </div>
-            </section>
-          </template>
-
-          <div v-else class="config-list">
+        <WorkspaceCardList
+          v-if="displayedItems.length > 0"
+          class="workspace-results"
+          :groups="cardGroups"
+          :layout="workspaceViewMode"
+          :scroll-element="contentRef"
+          :preceding-elements="cardListHeaders"
+        >
+          <template #default="{ item }">
             <ConfigCard
-              v-for="item in displayedItems"
-              :key="item.id"
               :item="item"
               :last-used-at="store.getItemLastUsedAt(item.id)"
               :layout="workspaceViewMode"
@@ -263,11 +203,8 @@
               @open-detail="handleOpenConfigDetail"
               @connect-ssh="handleConnectSsh"
             />
-          </div>
-        </div>
-
-      </template>
-
+          </template>
+        </WorkspaceCardList>
         <AppEmptyState v-else :description="emptyDescription">
           <template #default>
             <div class="empty-actions">
@@ -390,6 +327,7 @@ import { useVaultStore } from '@/stores/vault'
 import { browserStorage } from '@/services/browser-storage'
 import DevWorkspaceNav from './DevWorkspaceNav.vue'
 import ConfigCard from './ConfigCard.vue'
+import WorkspaceCardList from './WorkspaceCardList.vue'
 import ConfigDetailDrawer from './ConfigDetailDrawer.vue'
 import SshTerminalDrawer from './SshTerminalDrawer.vue'
 import ConfigEditorDrawer from './ConfigEditorDrawer.vue'
@@ -509,20 +447,7 @@ const currentProjectAllItems = computed(() => {
   return store.projectSpace?.projects.find((project) => project.id === store.currentProjectId)?.items || []
 })
 const devWorkspaceSyncPaths = ['dev-workspace/meta.json', 'dev-workspace/workspace.enc'] as const
-const hasS3RequiredFields = computed(() => Boolean(
-  settingsStore.s3Config.endpoint?.trim() &&
-  settingsStore.s3Config.region?.trim() &&
-  settingsStore.s3Config.accessKeyId?.trim() &&
-  settingsStore.s3Config.secretAccessKey?.trim() &&
-  settingsStore.s3Config.bucket?.trim(),
-))
-const workspaceCloudSyncEnabled = computed(() => (
-  hasNativeHost &&
-  settingsStore.s3Config.enabled &&
-  settingsStore.s3Config.syncEnabled &&
-  hasS3RequiredFields.value &&
-  !!vaultStore.state.vaultConfig
-))
+const workspaceCloudSyncEnabled = computed(() => vaultStore.isRemoteSyncActive())
 const workspaceSyncBadge = computed(() => {
   if (!workspaceCloudSyncEnabled.value) {
     return {
@@ -586,10 +511,10 @@ const displayedItems = computed(() => {
     store.currentItems,
     workspaceSearchQuery.value,
     workspaceFilterMode.value,
+    store.getSearchDocument,
   )
   return sortWorkspaceItems(filtered, workspaceSortMode.value, (item) => store.getItemLastUsedAt(item.id) || undefined)
 })
-const displayedGridItems = computed(() => displayedItems.value)
 const recentUsedItems = computed(() => displayedItems.value
   .filter((item) => !!getConfigLocalLastUsedAt(item))
   .slice()
@@ -607,91 +532,22 @@ const projectEmptyDescription = computed(() => {
   return t('devWorkspace.emptySelectProject')
 })
 
-const projectSections = computed(() => {
-  if ((!isProjectSpace.value && !isPersonalSpace.value) || isPlatformModule.value) {
-    return []
+const projectCardTypeOrder: ConfigItem['type'][] = [
+  'website', 'panel', 'account', 'database', 'server', 'apikey', 'aiprovider', 'platform', 'devaccess',
+]
+const cardGroups = computed(() => {
+  const items = displayedItems.value
+  const groupByPlatform = isPlatformModule.value
+  if (workspaceViewMode.value === 'grid' || (!groupByPlatform && !isProjectSpace.value)) return [items]
+
+  const order = groupByPlatform ? getPlatformTypeOptions().map((option) => option.value) : projectCardTypeOrder
+  const groups = new Map(order.map((key): [string, ConfigItem[]] => [key, []]))
+  for (const item of items) {
+    if (groupByPlatform && item.type !== 'platform') continue
+    const key = groupByPlatform ? item.fields.platformType : item.type
+    if (typeof key === 'string') groups.get(key)?.push(item)
   }
-
-  const sectionDefs = [
-    {
-      id: 'website',
-      title: t('devWorkspace.projectSections.website.title'),
-      description: t('devWorkspace.projectSections.website.description'),
-      types: ['website'] as string[],
-    },
-    {
-      id: 'panel',
-      title: t('devWorkspace.projectSections.panel.title'),
-      description: t('devWorkspace.projectSections.panel.description'),
-      types: ['panel'] as string[],
-    },
-    {
-      id: 'account',
-      title: t('devWorkspace.projectSections.account.title'),
-      description: t('devWorkspace.projectSections.account.description'),
-      types: ['account'] as string[],
-    },
-    {
-      id: 'database',
-      title: t('devWorkspace.projectSections.database.title'),
-      description: t('devWorkspace.projectSections.database.description'),
-      types: ['database'] as string[],
-    },
-    {
-      id: 'server',
-      title: t('devWorkspace.projectSections.server.title'),
-      description: t('devWorkspace.projectSections.server.description'),
-      types: ['server'] as string[],
-    },
-    {
-      id: 'apikey',
-      title: t('devWorkspace.projectSections.apikey.title'),
-      description: t('devWorkspace.projectSections.apikey.description'),
-      types: ['apikey'] as string[],
-    },
-    {
-      id: 'aiprovider',
-      title: t('devWorkspace.projectSections.aiprovider.title'),
-      description: t('devWorkspace.projectSections.aiprovider.description'),
-      types: ['aiprovider'] as string[],
-    },
-    {
-      id: 'platform',
-      title: t('devWorkspace.projectSections.platform.title'),
-      description: t('devWorkspace.projectSections.platform.description'),
-      types: ['platform'] as string[],
-    },
-    {
-      id: 'devaccess',
-      title: t('devWorkspace.projectSections.devaccess.title'),
-      description: t('devWorkspace.projectSections.devaccess.description'),
-      types: ['devaccess'] as string[],
-    },
-  ] as const
-
-  return sectionDefs
-    .map((section) => ({
-      ...section,
-      items: displayedItems.value.filter((item) => section.types.includes(item.type)),
-    }))
-    .filter((section) => section.items.length > 0)
-})
-
-const platformSections = computed(() => {
-  if (!isPlatformModule.value) {
-    return []
-  }
-
-  return getPlatformTypeOptions()
-    .map((option) => ({
-      id: option.value,
-      title: option.label,
-      description: t('devWorkspace.projectSections.platformScope', { name: option.label }),
-      items: displayedItems.value.filter(
-        (item) => item.type === 'platform' && item.fields.platformType === option.value,
-      ),
-    }))
-    .filter((section) => section.items.length > 0)
+  return [...groups.values()].filter((group) => group.length > 0)
 })
 
 function formatConfigActivity(item: ConfigItem) {
@@ -933,6 +789,9 @@ function openSyncSettings() {
 }
 
 const contentRef = ref<HTMLElement | null>(null)
+const summaryRef = ref<HTMLElement | null>(null)
+const recentRef = ref<HTMLElement | null>(null)
+const cardListHeaders = computed(() => [summaryRef.value, recentRef.value])
 const isSummaryStuck = ref(false)
 
 /** 顶部操作栏吸顶后加一道投影，和滚动内容拉开层次。 */
@@ -1419,20 +1278,6 @@ async function handleImportPackage() {
   font-size: var(--app-font-xs);
 }
 
-.config-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: var(--app-space-3);
-  width: 100%;
-  align-items: start;
-}
-
-.config-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-15);
-}
-
 .toolbar-view-switcher__button {
   display: inline-flex;
   align-items: center;
@@ -1460,14 +1305,6 @@ async function handleImportPackage() {
     color: var(--app-text-secondary);
     background: color-mix(in srgb, var(--app-surface-subtle) 42%, var(--app-surface));
   }
-}
-
-.project-section {
-  margin-bottom: 14px;
-}
-
-.project-section:last-child {
-  margin-bottom: 0;
 }
 
 .workspace-results {
@@ -1499,17 +1336,7 @@ async function handleImportPackage() {
   color: var(--app-text-secondary);
 }
 
-@media (max-width: 1680px) {
-  .config-grid {
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  }
-}
-
 @media (max-width: 1280px) {
-  .config-grid {
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  }
-
   .workspace-results {
     padding: var(--app-space-3);
   }
@@ -1545,10 +1372,6 @@ async function handleImportPackage() {
   .project-summary.is-stuck {
     position: static;
     box-shadow: none;
-  }
-
-  .config-grid {
-    grid-template-columns: 1fr;
   }
 
   .workspace-results {

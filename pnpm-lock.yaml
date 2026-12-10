@@ -47,6 +47,9 @@ importers:
       '@nokuo/editor':
         specifier: git+ssh://git@fn.codingguy.cn:222/wangjie/nokuo-editor.git#b5b9f63cb87c821b9b84d23c9240fa4cea92f88f&path:/packages/editor
         version: git+ssh://git@fn.codingguy.cn:222/wangjie/nokuo-editor.git#b5b9f63cb87c821b9b84d23c9240fa4cea92f88f&path:/packages/editor(@floating-ui/dom@1.7.6)(@tiptap/extension-list@3.20.5(@tiptap/core@3.20.5(@tiptap/pm@3.20.5))(@tiptap/pm@3.20.5))(@tiptap/extensions@3.20.5(@tiptap/core@3.20.5(@tiptap/pm@3.20.5))(@tiptap/pm@3.20.5))(highlight.js@11.11.1)(vue-i18n@11.3.0(vue@3.5.31(typescript@5.2.2)))(vue@3.5.31(typescript@5.2.2))
+      '@tanstack/vue-virtual':
+        specifier: 3.13.24
+        version: 3.13.24(vue@3.5.31(typescript@5.2.2))
       '@tauri-apps/api':
         specifier: ^2.10.1
         version: 2.10.1

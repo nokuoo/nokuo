@@ -5,7 +5,6 @@ import { browserStorage } from '@/services/browser-storage'
 import { createLogger } from '@/services/logger-service'
 import { useVaultStore } from './vault'
 import { useDevWorkspaceStore } from './devWorkspace'
-import { useSettingsStore } from './settings'
 import { criticalOperationService } from '@/services/critical-operation-service'
 
 const logger = createLogger('SyncStore')
@@ -14,12 +13,23 @@ const WORKSPACE_ACTIVITY_IDLE_MS = 15000
 const SYNC_CONFIG_STORAGE_KEY = 'nokuo-sync-config'
 const LEGACY_SYNC_CONFIG_STORAGE_KEY = 'melon-sync-config'
 
-/** 工作区数据文件，变更后需要重新加载并触发同步 */
-const WORKSPACE_FILE_PATHS = new Set([
-  'manifest.enc',
-  'dev-workspace/meta.json',
-  'dev-workspace/workspace.enc',
-])
+const VAULT_DATA_DIRS = new Set(['docs', 'meta', 'assets', 'dev-workspace'])
+
+/**
+ * 外部文件同步工具（OneDrive/Syncthing 等）可能改动的数据文件：
+ * 文档正文、清单、元数据、工作区与资源。临时/隐藏路径一律排除。
+ */
+export const isVaultDataPath = (rawPath: string): boolean => {
+  const path = rawPath.replace(/\\/g, '/').replace(/^\/+/, '')
+  if (!path) return false
+  const segments = path.split('/')
+  if (segments.some((segment) => segment.startsWith('.') || segment.includes('.tmp'))) return false
+  if (path === 'manifest.enc' || path === 'vault.json') return true
+  return VAULT_DATA_DIRS.has(segments[0])
+}
+
+const EXTERNAL_RECHECK_CAP_MS = 16000
+const EXTERNAL_RECHECK_MAX_ATTEMPTS = 3
 
 interface SyncAllOptions {
   reason?: string
@@ -58,15 +68,13 @@ export const useSyncStore = defineStore('sync', () => {
   let lastForegroundPullAt = 0
   let lastWorkspaceActivityAt = 0
   let workspaceActivityTimer: ReturnType<typeof setTimeout> | null = null
+  let externalRecheckTimer: ReturnType<typeof setTimeout> | null = null
 
   const setLocalSaveTime = () => {
     lastLocalSaveTime.value = Date.now()
   }
 
-  const getS3SyncEnabled = () => {
-    const settingsStore = useSettingsStore()
-    return !!vaultStore.state.vaultConfig && settingsStore.s3Config.enabled && settingsStore.s3Config.syncEnabled
-  }
+  const getRemoteSyncEnabled = () => vaultStore.isRemoteSyncActive()
 
   const refreshLocalVaultFromDisk = async () => {
     if (!vaultStore.state.isUnlocked) return
@@ -98,7 +106,7 @@ export const useSyncStore = defineStore('sync', () => {
     const startTime = Date.now()
     logger.info(`Starting workspace sync (${reason})`)
     try {
-      if (getS3SyncEnabled()) {
+      if (getRemoteSyncEnabled()) {
         await vaultStore.syncNow(reason)
       } else {
         await vaultStore.loadManifest()
@@ -141,33 +149,74 @@ export const useSyncStore = defineStore('sync', () => {
     }, WORKSPACE_ACTIVITY_IDLE_MS)
   }
 
-  const handleVaultFileChanged = async (_event: any, payload: any) => {
+  const clearExternalRecheckTimer = () => {
+    if (externalRecheckTimer) {
+      clearTimeout(externalRecheckTimer)
+      externalRecheckTimer = null
+    }
+  }
+
+  // 外部变更到达时若正值自身写入/编辑窗口，不直接丢弃：合并成一次延迟重检。
+  // delay 不传时按静默窗口剩余时间计算并封顶；重读失败的重试同样走这里（限次）。
+  const scheduleExternalRecheck = (path: string, type: unknown, delayMs?: number, attempt = 0) => {
+    clearExternalRecheckTimer()
+    const now = Date.now()
+    const quietUntil = Math.max(
+      (lastLocalSaveTime.value || 0) + 2000,
+      (lastWorkspaceActivityAt || 0) + WORKSPACE_ACTIVITY_IDLE_MS,
+    )
+    const delay = Math.min(
+      EXTERNAL_RECHECK_CAP_MS,
+      Math.max(250, delayMs ?? quietUntil - now),
+    )
+    externalRecheckTimer = setTimeout(() => {
+      externalRecheckTimer = null
+      void handleVaultFileChanged(undefined, { path, type }, attempt)
+    }, delay)
+  }
+
+  const handleVaultFileChanged = async (_event: any, payload: any, attempt = 0) => {
     if (!config.enabled) return
     const path = typeof payload?.path === 'string' ? payload.path.replace(/\\/g, '/') : ''
     const type = payload?.type ?? payload?.eventType
-    if (!WORKSPACE_FILE_PATHS.has(path)) return
+    if (!isVaultDataPath(path)) return
+    if (!vaultStore.state.isUnlocked) return
 
-    if (vaultStore.wasRecentlyWrittenLocally(path)) return
-    // 本地写入后的短时间窗口内忽略自身触发
-    if (Date.now() - lastLocalSaveTime.value < 2000) return
-    // 用户正在编辑说明时先不打断，等空闲后再同步
-    if (isWorkspaceRecentlyActive()) return
+    if (vaultStore.wasRecentlyWrittenLocally(path)) {
+      scheduleExternalRecheck(path, type, 5500)
+      return
+    }
+    // 本地写入后的短时间窗口内先不处理自身触发，稍后补检
+    if (Date.now() - lastLocalSaveTime.value < 2000) {
+      scheduleExternalRecheck(path, type)
+      return
+    }
+    // 用户正在编辑说明时先不打断，等空闲后再同步（补检而非丢弃）
+    if (isWorkspaceRecentlyActive()) {
+      scheduleExternalRecheck(path, type)
+      return
+    }
 
-    logger.info(`Detected external workspace change: ${type} ${path}`)
+    logger.info(`Detected external vault change: ${type} ${path}`)
     try {
-      if (getS3SyncEnabled()) {
+      if (getRemoteSyncEnabled()) {
         await syncWorkspace('watcher')
       } else {
+        await vaultStore.refreshVaultConfig()
         await vaultStore.loadManifest()
         await devWorkspaceStore.reloadFromDisk()
       }
     } catch (e) {
-      logger.error('Failed to handle workspace file change', e)
+      logger.error('Failed to handle vault file change', e)
+      // 对方同步工具可能只写了一半就被读到：限次重试等待完整落盘。
+      if (attempt < EXTERNAL_RECHECK_MAX_ATTEMPTS) {
+        scheduleExternalRecheck(path, type, 4000, attempt + 1)
+      }
     }
   }
 
   const handleWindowFocus = () => {
-    if (!config.enabled || !config.autoSync || !getS3SyncEnabled() || !vaultStore.state.isUnlocked) return
+    if (!config.enabled || !config.autoSync || !getRemoteSyncEnabled() || !vaultStore.state.isUnlocked) return
     if (Date.now() - lastForegroundPullAt < 60_000) return
     if (isWorkspaceRecentlyActive()) return
     lastForegroundPullAt = Date.now()
@@ -178,6 +227,7 @@ export const useSyncStore = defineStore('sync', () => {
 
   const dispose = () => {
     clearWorkspaceActivityTimer()
+    clearExternalRecheckTimer()
 
     if (host.runtime.hasNativeHost) {
       host.events.offVaultFileChanged()
@@ -206,7 +256,7 @@ export const useSyncStore = defineStore('sync', () => {
   const syncOnUnlock = () => {
     if (!config.enabled || !config.autoSync) return false
 
-    const shouldStartCloudSync = getS3SyncEnabled()
+    const shouldStartCloudSync = getRemoteSyncEnabled()
     void (async () => {
       try {
         await refreshLocalVaultFromDisk()

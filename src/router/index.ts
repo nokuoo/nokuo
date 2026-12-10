@@ -69,8 +69,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/account',
-    name: 'Account',
-    component: () => import('../views/Account.vue')
+    redirect: '/dashboard',
   },
 
   // 旧文档入口（/docs/*、/recent、/favorites、/trash）已下线，统一回到工作台

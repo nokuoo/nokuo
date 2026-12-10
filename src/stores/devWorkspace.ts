@@ -1,11 +1,12 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { host } from '@/platform/host'
 import { useVaultStore } from './vault'
 import { browserStorage } from '@/services/browser-storage'
 import { cryptoService, type EncryptedData } from '@/utils/crypto'
 import { t } from '@/i18n'
 import { normalizeConfigItem } from '@/components/features/dev-workspace/devWorkspaceSchema'
+import { createConfigSearchCache, getConfigSearchDocument } from '@/components/features/dev-workspace/search'
 import {
   DEV_WORKSPACE_SCHEMA_VERSION,
   migrateDevWorkspaceData,
@@ -352,6 +353,17 @@ export const useDevWorkspaceStore = defineStore('devWorkspace', () => {
 
   const currentItems = computed(() => getCurrentItems())
   const customTemplates = computed(() => workspaceData.value?.customTemplates || [])
+  const searchCache = createConfigSearchCache()
+
+  watch(() => vaultStore.state.isUnlocked, (unlocked) => {
+    if (!unlocked) searchCache.clear()
+  }, { flush: 'sync' })
+
+  function getSearchDocument(item: ConfigItem) {
+    return vaultStore.state.isUnlocked || isMemoryPreview.value
+      ? searchCache.get(item)
+      : getConfigSearchDocument(item)
+  }
 
   function syncCustomTemplates() {
     setCustomConfigTemplates(workspaceData.value?.customTemplates || [])
@@ -1086,6 +1098,7 @@ export const useDevWorkspaceStore = defineStore('devWorkspace', () => {
     moveItemToProject,
     touchItem,
     getItemLastUsedAt,
+    getSearchDocument,
     getPackage,
     exportPackage,
     importPackage,

@@ -17,10 +17,32 @@ export interface AccountSnapshot {
   id: string
   email: string
   displayName: string
+  avatarUrl: string | null
   planId: AccountPlanId
   subscriptionStatus: AccountSubscriptionStatus
   currentPeriodEnd: string | null
   isPro: boolean
+}
+
+export type OAuthProviderName = 'google' | 'github'
+
+export interface OAuthPollResult {
+  success: boolean
+  status: 'pending' | 'completed' | 'expired' | 'failed'
+  user?: AccountSnapshot
+  accessToken?: string
+  refreshToken?: string
+  accessTokenExpiresIn?: number
+  refreshTokenExpiresIn?: number
+  linkedProvider?: OAuthProviderName
+  code?: string
+  message?: string
+}
+
+export interface BoundIdentity {
+  provider: OAuthProviderName
+  email: string | null
+  createdAt: string
 }
 
 export interface SessionPayload {
@@ -78,11 +100,23 @@ const toIso = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOSt
 
 const isStorageAvailable = () => typeof window !== 'undefined' && typeof localStorage !== 'undefined'
 
+const resolveLocaleHeader = () => {
+  try {
+    return localStorage.getItem('nokuo-language') || 'zh-CN'
+  } catch {
+    return 'zh-CN'
+  }
+}
+
 const httpRequest = async <T>(path: string, init: RequestInit = {}, accessToken?: string | null): Promise<T> => {
+  const method = (init.method || 'GET').toUpperCase()
   const response = await fetch(`${resolveBaseUrl()}${path}`, {
     ...init,
+    // Fastify rejects an empty body with a JSON content-type; bodyless writes send '{}'.
+    body: init.body ?? (method === 'POST' || method === 'PUT' || method === 'PATCH' ? '{}' : undefined),
     headers: {
       'Content-Type': 'application/json',
+      'X-Locale': resolveLocaleHeader(),
       ...(init.headers || {}),
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     },
@@ -149,6 +183,93 @@ export const accountService = {
       method: 'POST',
       body: JSON.stringify(payload),
     })
+  },
+
+  async providers() {
+    return httpRequest<{ success: boolean; providers: Record<OAuthProviderName, boolean> }>('/api/auth/providers')
+  },
+
+  async oauthStart(provider: OAuthProviderName, options: { purpose?: 'login' | 'link'; accessToken?: string | null } = {}) {
+    return httpRequest<{ success: boolean; authUrl: string; nonce: string; expiresInSeconds: number }>('/api/auth/oauth/start', {
+      method: 'POST',
+      body: JSON.stringify({ provider, purpose: options.purpose || 'login' }),
+    }, options.accessToken || null)
+  },
+
+  async identities(accessToken: string) {
+    return httpRequest<{ success: boolean; hasPassword: boolean; identities: BoundIdentity[] }>('/api/auth/identities', {}, accessToken)
+  },
+
+  async unlinkIdentity(provider: OAuthProviderName, accessToken: string) {
+    return httpRequest<{ success: boolean }>(`/api/auth/identities/${encodeURIComponent(provider)}`, {
+      method: 'DELETE',
+    }, accessToken)
+  },
+
+  async oauthPoll(nonce: string) {
+    return httpRequest<OAuthPollResult>('/api/auth/oauth/poll', {
+      method: 'POST',
+      body: JSON.stringify({ nonce }),
+    })
+  },
+
+  async sendEmailCode(email: string) {
+    return httpRequest<{ success: boolean }>('/api/auth/email-code', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    })
+  },
+
+  async loginWithEmailCode(email: string, code: string) {
+    return httpRequest<SessionPayload>('/api/auth/email-login', {
+      method: 'POST',
+      body: JSON.stringify({ email, code }),
+    })
+  },
+
+  async resetPasswordWithCode(email: string, code: string, newPassword: string) {
+    return httpRequest<{ success: boolean }>('/api/auth/reset-password/code', {
+      method: 'POST',
+      body: JSON.stringify({ email, code, newPassword }),
+    })
+  },
+
+  async updateDisplayName(accessToken: string, displayName: string) {
+    return httpRequest<{ success: boolean; user: AccountSnapshot }>('/api/auth/me', {
+      method: 'PATCH',
+      body: JSON.stringify({ displayName }),
+    }, accessToken)
+  },
+
+  async setAvatar(accessToken: string, imageBase64: string) {
+    return httpRequest<{ success: boolean; user: AccountSnapshot }>('/api/auth/avatar', {
+      method: 'POST',
+      body: JSON.stringify({ imageBase64 }),
+    }, accessToken)
+  },
+
+  async removeAvatar(accessToken: string) {
+    return httpRequest<{ success: boolean; user: AccountSnapshot }>('/api/auth/avatar', {
+      method: 'DELETE',
+    }, accessToken)
+  },
+
+  async setPassword(accessToken: string, payload: { newPassword: string; currentPassword?: string }) {
+    return httpRequest<{ success: boolean }>('/api/auth/set-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, accessToken)
+  },
+
+  async forgotPassword(email: string) {
+    return httpRequest<{ success: boolean }>('/api/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    })
+  },
+
+  async openExternalUrl(url: string) {
+    return host.window.openUrl(url)
   },
 
   async refresh(refreshToken: string) {

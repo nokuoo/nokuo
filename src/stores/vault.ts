@@ -15,8 +15,18 @@ import {
   type VaultManifest,
   type VaultState,
 } from '@/services/vault-types'
-import { createVaultRemoteSyncService } from '@/services/vault-remote-sync-service'
+import { createVaultRemoteSyncService, type FullRemoteSyncProgress } from '@/services/vault-remote-sync-service'
+import {
+  deriveSyncMode,
+  isAccountBoundSharing,
+  loadSyncModeMap,
+  saveSyncMode,
+  type VaultSyncMode,
+} from '@/services/sync-mode'
 import { createVaultStorageService } from '@/services/vault-storage-service'
+import { createAccountVaultTransport } from '@/services/account-vault-transport'
+import { teamService } from '@/services/team-service'
+import { useAccountStore } from './account'
 import { toS3DiagnosticError } from '@/utils/s3-diagnostics'
 import { useTelemetryStore } from './telemetry'
 
@@ -344,14 +354,39 @@ export const useVaultStore = defineStore('vault', () => {
     return settingsStore.getS3ConfigSnapshot(config)
   }
 
-  const isS3SyncActive = () => {
-    const config = getS3Config()
-    return (
-      host.runtime.hasNativeHost &&
-      !!state.vaultConfig &&
-      config.enabled &&
-      config.syncEnabled
-    )
+  const isAccountBound = () => isAccountBoundSharing(state.vaultConfig?.sharing)
+
+  const getSyncMode = (): VaultSyncMode => deriveSyncMode({
+    vaultId: state.vaultConfig?.vaultId ?? null,
+    sharing: state.vaultConfig?.sharing,
+    s3: getS3Config(),
+    modeMap: loadSyncModeMap(),
+  })
+
+  // 首次打开库时把派生模式回填到设备级映射；不改旧标志与 sharing，避免静默开启上传通道。
+  const backfillSyncMode = () => {
+    const vaultId = state.vaultConfig?.vaultId
+    if (!vaultId) return
+    const modeMap = loadSyncModeMap()
+    if (!(vaultId in modeMap)) {
+      saveSyncMode(vaultId, deriveSyncMode({
+        vaultId,
+        sharing: state.vaultConfig?.sharing,
+        s3: getS3Config(),
+        modeMap,
+      }))
+    }
+  }
+
+  const isRemoteSyncActive = () => {
+    if (!host.runtime.hasNativeHost || !state.vaultConfig) return false
+    const mode = getSyncMode()
+    if (mode === 'account') return true
+    if (mode === 's3') {
+      const config = getS3Config()
+      return config.enabled && config.syncEnabled
+    }
+    return false
   }
 
   const buildS3ObjectKey = (relativePath: string) => {
@@ -411,11 +446,15 @@ export const useVaultStore = defineStore('vault', () => {
       enqueueDocIndex: (flush) => remoteSyncService.syncOutbox.enqueueDocIndex(flush),
     },
   })
+  const accountTransport = createAccountVaultTransport({
+    getAccessToken: (force) => useAccountStore().getFreshAccessToken(force),
+  })
   remoteSyncService = createVaultRemoteSyncService({
     state,
     ensureDocRevision,
     getS3Config,
-    isS3SyncActive,
+    isRemoteSyncActive,
+    accountTransport,
     buildS3ObjectKey,
     canWriteRemoteSync: canWriteCurrentVault,
     serializeManifest: storageService.serializeManifest,
@@ -466,12 +505,13 @@ export const useVaultStore = defineStore('vault', () => {
     syncNow,
     uploadAllToS3,
     downloadAllFromS3,
+    getRemoteSyncSummary,
     resetRemoteSyncState,
   } = remoteSyncService
   const {
     writeVaultConfig,
     writeVaultText,
-    refreshVaultConfig,
+    refreshVaultConfig: rawRefreshVaultConfig,
     loadManifest: rawLoadManifest,
     saveManifest: rawSaveManifest,
     markManifestDirty,
@@ -490,6 +530,11 @@ export const useVaultStore = defineStore('vault', () => {
     compactManifest,
     createVaultDirectories,
   } = storageService
+
+  async function refreshVaultConfig() {
+    await rawRefreshVaultConfig()
+    backfillSyncMode()
+  }
 
   // 外部调用方（视图、测试）可能直接改过 state.manifest，
   // 因此对外暴露的 saveManifest 保守地标记为脏，确保一定落盘。
@@ -754,6 +799,69 @@ export const useVaultStore = defineStore('vault', () => {
       throw new Error('Remote vault ID does not match the requested vault')
     }
 
+    await stageAndCommitRestore(cleanVaultId, remoteFiles, async (relativePath) => {
+      const file = remoteFiles.find((item) => item.relativePath === relativePath)
+      if (!file) throw new Error(`Failed to download remote file: ${relativePath}`)
+      const downloadResult = await host.s3.downloadFile(file.key, JSON.parse(JSON.stringify(config)))
+      if (!downloadResult.success || !downloadResult.base64) {
+        throw new Error(`Failed to download remote file: ${relativePath}`)
+      }
+      return downloadResult.base64
+    }, remoteConfigResult.base64)
+  }
+
+  async function restoreVaultFromAccount(teamId: string, vaultId: string) {
+    const cleanVaultId = vaultId.trim()
+    if (!cleanVaultId) throw new Error('Vault ID is required')
+    if (!state.vaultRoot) throw new Error('Vault root not set')
+
+    const api = requireNativeHost()
+    await createVaultDirectories()
+    await api.vaultMkdir('docs')
+    await api.vaultMkdir('assets')
+    await api.vaultMkdir('trash')
+    await api.vaultMkdir('locks')
+
+    const entries = await accountTransport.list(teamId, cleanVaultId)
+    const remoteFiles = entries
+      .map((entry) => ({ relativePath: entry.relativePath }))
+      .filter((file) => file.relativePath && !file.relativePath.endsWith('/'))
+    if (remoteFiles.length === 0) {
+      throw new Error('Remote vault files not found')
+    }
+    if (!remoteFiles.some((file) => file.relativePath === 'vault.json')) {
+      throw new Error('Remote vault config not found')
+    }
+
+    const remoteConfigResult = await accountTransport.get(teamId, cleanVaultId, 'vault.json')
+    if (!remoteConfigResult.success || !remoteConfigResult.base64) {
+      throw new Error('Failed to download remote vault config')
+    }
+
+    const remoteConfig = JSON.parse(decoder.decode(base64ToBytes(remoteConfigResult.base64))) as VaultConfigV1
+    assertSupportedVaultConfigVersion(remoteConfig)
+    if (remoteConfig.vaultId !== cleanVaultId) {
+      throw new Error('Remote vault ID does not match the requested vault')
+    }
+
+    await stageAndCommitRestore(cleanVaultId, remoteFiles, async (relativePath) => {
+      const downloadResult = await accountTransport.get(teamId, cleanVaultId, relativePath)
+      if (!downloadResult.success || !downloadResult.base64) {
+        throw new Error(`Failed to download remote file: ${relativePath}`)
+      }
+      return downloadResult.base64
+    }, remoteConfigResult.base64)
+
+    saveSyncMode(cleanVaultId, 'account')
+  }
+
+  async function stageAndCommitRestore(
+    cleanVaultId: string,
+    remoteFiles: Array<{ relativePath: string }>,
+    fetchFileBase64: (relativePath: string) => Promise<string>,
+    configBase64: string,
+  ) {
+    const api = requireNativeHost()
     const tempRestorePrefix = `.restore-tmp/${cleanVaultId}/`
     const stagedFiles: Array<{ tempPath: string; finalPath: string }> = []
     restoreProgress.active = true
@@ -762,7 +870,6 @@ export const useVaultStore = defineStore('vault', () => {
     restoreProgress.currentFile = ''
 
     const cleanupTempFiles = async () => {
-      const api = requireNativeHost()
       for (const file of stagedFiles) {
         try {
           await api.vaultDelete(file.tempPath)
@@ -776,26 +883,6 @@ export const useVaultStore = defineStore('vault', () => {
       for (const file of remoteFiles) {
         restoreProgress.currentFile = file.relativePath
 
-        if (file.relativePath === 'vault.json') {
-          const tempPath = `${tempRestorePrefix}${file.relativePath}`
-          const tempParts = tempPath.split(/[\\/]/)
-          if (tempParts.length > 1) {
-            const tempDir = tempParts.slice(0, -1).join('/')
-            if (tempDir) {
-              await api.vaultMkdir(tempDir)
-            }
-          }
-          await api.vaultWriteBinaryBase64(tempPath, remoteConfigResult.base64)
-          stagedFiles.push({ tempPath, finalPath: file.relativePath })
-          restoreProgress.completedFiles += 1
-          continue
-        }
-
-        const downloadResult = await host.s3.downloadFile(file.key, JSON.parse(JSON.stringify(config)))
-        if (!downloadResult.success || !downloadResult.base64) {
-          throw new Error(`Failed to download remote file: ${file.relativePath}`)
-        }
-
         const tempPath = `${tempRestorePrefix}${file.relativePath}`
         const tempParts = tempPath.split(/[\\/]/)
         if (tempParts.length > 1) {
@@ -805,7 +892,10 @@ export const useVaultStore = defineStore('vault', () => {
           }
         }
 
-        await api.vaultWriteBinaryBase64(tempPath, downloadResult.base64)
+        const base64 = file.relativePath === 'vault.json'
+          ? configBase64
+          : await fetchFileBase64(file.relativePath)
+        await api.vaultWriteBinaryBase64(tempPath, base64)
         stagedFiles.push({ tempPath, finalPath: file.relativePath })
         restoreProgress.completedFiles += 1
       }
@@ -841,6 +931,134 @@ export const useVaultStore = defineStore('vault', () => {
       restoreProgress.active = false
       restoreProgress.currentFile = ''
     }
+  }
+
+  async function bindVaultToAccount(onProgress?: (progress: FullRemoteSyncProgress) => void) {
+    if (!state.vaultConfig) throw new Error('Vault config not loaded')
+    const token = await useAccountStore().getFreshAccessToken()
+    if (!token) throw new Error('Please login first')
+
+    const { team } = await teamService.ensurePersonalTeam(token)
+    const vaultId = state.vaultConfig.vaultId
+    let vault = (await teamService.listVaults(token, team.id)).vaults
+      .find((item) => item.vaultId === vaultId)
+    if (!vault) {
+      try {
+        vault = (await teamService.createVault(token, team.id, { vaultId, name: 'Personal Vault' })).vault
+      } catch {
+        vault = (await teamService.listVaults(token, team.id)).vaults
+          .find((item) => item.vaultId === vaultId)
+        if (!vault) throw new Error('Failed to bind vault to account')
+      }
+    }
+
+    const sharing = {
+      mode: 'team' as const,
+      teamId: team.id,
+      teamVaultId: vault.id,
+      storagePrefix: vault.storagePrefix,
+      role: 'owner' as const,
+      keyVersion: vault.keyVersion,
+    }
+
+    const cloudEntries = await accountTransport.list(team.id, vaultId).catch(() => [])
+    const cloudHasVault = cloudEntries.some((entry) => entry.relativePath === 'manifest.enc')
+
+    if (cloudHasVault) {
+      // Cloud already holds this vault (bound from another device): adopt the
+      // cloud vault.json key config as authoritative, merge via pull, and only
+      // then persist sharing — never blind-uploadAll over newer cloud state.
+      // Exception: a hollow shell left by a partial sync from THIS device
+      // (same key config, manifest present but doc bodies missing) is
+      // completed with a full upload instead of merging against an empty cloud.
+      const localMasterKeyEnc = state.vaultConfig.keys?.masterKeyEnc
+      let cloudConfigMatchesLocal = false
+      try {
+        const cloudConfigResult = await accountTransport.get(team.id, vaultId, 'vault.json')
+        if (cloudConfigResult.success && cloudConfigResult.base64) {
+          const cloudConfig = JSON.parse(decoder.decode(base64ToBytes(cloudConfigResult.base64))) as VaultConfigV1
+          assertSupportedVaultConfigVersion(cloudConfig)
+          if (cloudConfig.vaultId === vaultId) {
+            cloudConfigMatchesLocal = cloudConfig.keys?.masterKeyEnc === localMasterKeyEnc
+            state.vaultConfig = { ...cloudConfig, sharing: { ...sharing } }
+          }
+        }
+      } catch {
+        // Fall back to the local config; syncNow below still merges documents.
+      }
+      state.vaultConfig.sharing = { ...sharing }
+      console.warn('[bind] cloudConfigMatchesLocal=', cloudConfigMatchesLocal)
+      await syncNow('bind')
+      await writeVaultConfig()
+      if (cloudConfigMatchesLocal) {
+        const freshEntries = await accountTransport.list(team.id, vaultId).catch(() => cloudEntries)
+        const cloudPaths = new Set(freshEntries.map((entry) => entry.relativePath))
+        const missingDocFiles = Object.values(state.manifest?.docs || {})
+          .filter((entry) => entry.file && !entry.deleted && !cloudPaths.has(entry.file))
+          .map((entry) => entry.file)
+        console.warn('[bind] missingDocFiles=', missingDocFiles.length, 'manifestDocs=', Object.keys(state.manifest?.docs || {}).length)
+        if (missingDocFiles.length > 0) {
+          await uploadAllToS3(onProgress)
+        }
+      }
+      return vault
+    }
+
+    state.vaultConfig.sharing = { ...sharing }
+    await writeVaultConfig()
+    await uploadAllToS3(onProgress)
+    return vault
+  }
+
+  async function unbindVaultFromAccount() {
+    if (!state.vaultConfig) throw new Error('Vault config not loaded')
+    delete state.vaultConfig.sharing
+    await writeVaultConfig()
+  }
+
+  /**
+   * 单选同步模式的切换编排：UI 负责确认框、登录弹窗与关键操作锁，这里只做时序。
+   * 每次切换都把旧标志写成真实值，保证降级到旧版本时行为不变。
+   */
+  async function setVaultSyncMode(target: VaultSyncMode, onProgress?: (progress: FullRemoteSyncProgress) => void) {
+    if (!state.vaultConfig) throw new Error('Vault config not loaded')
+    if (!state.isUnlocked) throw new Error('Vault is locked')
+    if (!canWriteCurrentVault()) throw new Error('Current team role does not allow changing sync mode for this Vault')
+    if (getSyncMode() === target) return
+
+    const vaultId = state.vaultConfig.vaultId
+    const settingsStore = useSettingsStore()
+
+    if (target === 'account') {
+      await bindVaultToAccount(onProgress)
+      saveSyncMode(vaultId, 'account')
+      return
+    }
+
+    if (target === 's3') {
+      const config = getS3Config()
+      if (!config.endpoint || !config.accessKeyId || !config.secretAccessKey || !config.bucket) {
+        throw new Error('S3 configuration is incomplete')
+      }
+      // 必须先解绑：仍绑定时 uploadAllToS3 走账号通道，自己的桶得不到任何文件。
+      if (isAccountBound()) await unbindVaultFromAccount()
+      settingsStore.setS3Config({ enabled: true, syncEnabled: true })
+      saveSyncMode(vaultId, 's3')
+      await uploadAllToS3(onProgress)
+      try {
+        await syncNow('mode-switch')
+      } catch (error) {
+        console.warn('[Vault] Post mode-switch sync failed', error)
+      }
+      return
+    }
+
+    // target === 'local'
+    if (isAccountBound()) await unbindVaultFromAccount()
+    if (settingsStore.s3Config.syncEnabled) {
+      settingsStore.setS3Config({ syncEnabled: false })
+    }
+    saveSyncMode(vaultId, 'local')
   }
 
   async function unlockWithRecoveryKey(recoveryKey: string) {
@@ -1101,6 +1319,14 @@ export const useVaultStore = defineStore('vault', () => {
     downloadVaultFileFromS3,
     listRemoteVaultIds,
     restoreVaultFromS3,
+    restoreVaultFromAccount,
+    isRemoteSyncActive,
+    isAccountBound,
+    getSyncMode,
+    setVaultSyncMode,
+    getRemoteSyncSummary,
+    bindVaultToAccount,
+    unbindVaultFromAccount,
     remoteSyncStatus,
     getRemoteSyncStatusForPath,
     getDocRemoteSyncStatus,

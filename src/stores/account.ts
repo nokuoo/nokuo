@@ -7,7 +7,10 @@ import {
   type AccountPlanId,
   type AccountSession,
   type AccountSnapshot,
+  type BoundIdentity,
   type CheckoutResult,
+  type OAuthPollResult,
+  type OAuthProviderName,
   type SessionPayload,
 } from '@/services/account-service'
 import { useTelemetryStore } from './telemetry'
@@ -50,6 +53,8 @@ const refreshExpiryWarningMs = 10 * 60 * 1000
 
 export const useAccountStore = defineStore('account', () => {
   const session = ref<AccountSession>(accountService.loadSession() || emptySession())
+  const boundIdentities = ref<BoundIdentity[]>([])
+  const hasPassword = ref(false)
   const plans = ref<AccountPlan[]>(fallbackPlans)
   const status = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const loading = ref(false)
@@ -59,6 +64,7 @@ export const useAccountStore = defineStore('account', () => {
   const stripeConfigured = ref(false)
 
   let initPromise: Promise<void> | null = null
+  let freshTokenPromise: Promise<string | null> | null = null
 
   const user = computed(() => session.value.user)
   const isAuthenticated = computed(() => Boolean(session.value.accessToken && session.value.user))
@@ -71,17 +77,45 @@ export const useAccountStore = defineStore('account', () => {
   })
   const accessTokenExpiringSoon = computed(() => accessTokenExpiresInMs.value > 0 && accessTokenExpiresInMs.value < refreshExpiryWarningMs)
 
+  const avatarObjectUrl = ref<string | null>(null)
+  let loadedAvatarUrl = ''
+
+  // Avatar images load through the API fetch path (not a bare <img> src) so
+  // they work regardless of webview image policies for cross-origin URLs.
+  const refreshAvatarObjectUrl = async () => {
+    const url = session.value.user?.avatarUrl || ''
+    if (url === loadedAvatarUrl) return
+    loadedAvatarUrl = url
+    if (avatarObjectUrl.value) {
+      URL.revokeObjectURL(avatarObjectUrl.value)
+      avatarObjectUrl.value = null
+    }
+    if (!url) return
+    try {
+      const response = await fetch(url)
+      if (!response.ok) return
+      const blob = await response.blob()
+      avatarObjectUrl.value = URL.createObjectURL(blob)
+    } catch {
+      // Fall back to the initial-letter avatar.
+    }
+  }
+
   const persistSession = (nextSession: AccountSession) => {
     session.value = {
       ...nextSession,
       user: nextSession.user ? { ...nextSession.user } : null,
     }
     accountService.saveSession(session.value)
+    void refreshAvatarObjectUrl()
   }
 
   const clearSession = () => {
     session.value = emptySession()
+    boundIdentities.value = []
+    hasPassword.value = false
     accountService.clearSession()
+    void refreshAvatarObjectUrl()
   }
 
   const applyPayload = async (payload: SessionPayload) => {
@@ -195,6 +229,31 @@ export const useAccountStore = defineStore('account', () => {
     }
   }
 
+  // Single-flight: refresh rotates and revokes the old session server-side,
+  // so concurrent refreshes would race and invalidate each other.
+  const getFreshAccessToken = async (force = false): Promise<string | null> => {
+    const current = session.value.accessToken
+    if (!force && current && !accessTokenExpiringSoon.value) return current
+    if (freshTokenPromise) return freshTokenPromise
+
+    freshTokenPromise = (async () => {
+      const refreshToken = session.value.refreshToken
+      if (!refreshToken) return current
+      try {
+        const refreshed = await accountService.refresh(refreshToken)
+        const next = await applyPayload(refreshed)
+        return next.accessToken
+      } catch (e) {
+        logger.warn('Failed to refresh account access token', e)
+        return session.value.accessToken
+      } finally {
+        freshTokenPromise = null
+      }
+    })()
+
+    return freshTokenPromise
+  }
+
   const register = async (payload: { email: string; password: string; displayName?: string }) => {
     const result = await accountService.register(payload)
     await applyPayload(result)
@@ -207,6 +266,117 @@ export const useAccountStore = defineStore('account', () => {
     await applyPayload(result)
     await loadPlans()
     return result
+  }
+
+  const loginWithOAuth = async (
+    provider: OAuthProviderName,
+    purpose: 'login' | 'link' = 'login',
+    options: { signal?: AbortSignal } = {},
+  ) => {
+    const throwIfAborted = () => {
+      if (options.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+    }
+    throwIfAborted()
+    const linkToken = purpose === 'link' ? await getFreshAccessToken() : undefined
+    const start = await accountService.oauthStart(provider, { purpose, accessToken: linkToken || undefined })
+    throwIfAborted()
+    await accountService.openExternalUrl(start.authUrl)
+    const deadline = Date.now() + Math.min(start.expiresInSeconds * 1000, 10 * 60 * 1000)
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+      throwIfAborted()
+      const poll = await accountService.oauthPoll(start.nonce)
+      if (poll.status === 'failed') {
+        const error = new Error(poll.message || 'OAuth sign-in failed') as Error & { code?: string }
+        error.code = poll.code || 'OAUTH_FAILED'
+        throw error
+      }
+      if (poll.status === 'completed') {
+        if (purpose === 'link') {
+          await loadIdentities()
+          return poll
+        }
+        if (poll.accessToken) {
+          const session = await applyPayload(poll as SessionPayload)
+          await loadPlans()
+          return session
+        }
+      }
+      if (poll.status === 'expired') break
+    }
+    throw new Error('OAuth login timed out. Please try again.')
+  }
+
+  const linkOAuth = async (provider: OAuthProviderName): Promise<OAuthPollResult> => (
+    loginWithOAuth(provider, 'link') as Promise<OAuthPollResult>
+  )
+
+  const loadIdentities = async () => {
+    const token = session.value.accessToken
+    if (!token) {
+      boundIdentities.value = []
+      hasPassword.value = false
+      return
+    }
+    try {
+      const result = await accountService.identities(token)
+      boundIdentities.value = result.identities
+      hasPassword.value = result.hasPassword
+    } catch (e) {
+      logger.warn('Failed to load account identities', e)
+    }
+  }
+
+  const unlinkIdentity = async (provider: OAuthProviderName) => {
+    const token = await getFreshAccessToken()
+    if (!token) throw new Error('Please login first')
+    await accountService.unlinkIdentity(provider, token)
+    await loadIdentities()
+  }
+
+  const sendEmailCode = async (email: string) => accountService.sendEmailCode(email.trim())
+
+  const loginWithEmailCode = async (email: string, code: string) => {
+    const result = await accountService.loginWithEmailCode(email.trim(), code.trim())
+    const session = await applyPayload(result)
+    await loadPlans()
+    return session
+  }
+
+  const forgotPassword = async (email: string) => accountService.forgotPassword(email.trim())
+
+  const resetPasswordWithCode = async (email: string, code: string, newPassword: string) =>
+    accountService.resetPasswordWithCode(email.trim(), code.trim(), newPassword)
+
+  const updateDisplayName = async (displayName: string) => {
+    const token = await getFreshAccessToken()
+    if (!token) throw new Error('Please login first')
+    const result = await accountService.updateDisplayName(token, displayName.trim())
+    mergeUserSnapshot(result.user)
+    return result.user
+  }
+
+  const setAvatar = async (imageBase64: string) => {
+    const token = await getFreshAccessToken()
+    if (!token) throw new Error('Please login first')
+    const result = await accountService.setAvatar(token, imageBase64)
+    mergeUserSnapshot(result.user)
+    return result.user
+  }
+
+  const removeAvatar = async () => {
+    const token = await getFreshAccessToken()
+    if (!token) throw new Error('Please login first')
+    const result = await accountService.removeAvatar(token)
+    mergeUserSnapshot(result.user)
+    return result.user
+  }
+
+  const setPassword = async (newPassword: string, currentPassword?: string) => {
+    const token = await getFreshAccessToken()
+    if (!token) throw new Error('Please login first')
+    await accountService.setPassword(token, { newPassword, currentPassword: currentPassword || undefined })
+    await loadIdentities()
   }
 
   const logout = async () => {
@@ -296,8 +466,24 @@ export const useAccountStore = defineStore('account', () => {
     accessTokenExpiringSoon,
     init,
     refreshAccount,
+    getFreshAccessToken,
     register,
     login,
+    loginWithOAuth,
+    linkOAuth,
+    boundIdentities,
+    hasPassword,
+    avatarObjectUrl,
+    loadIdentities,
+    unlinkIdentity,
+    sendEmailCode,
+    loginWithEmailCode,
+    forgotPassword,
+    resetPasswordWithCode,
+    setPassword,
+    updateDisplayName,
+    setAvatar,
+    removeAvatar,
     logout,
     checkout,
     openBillingPortal,

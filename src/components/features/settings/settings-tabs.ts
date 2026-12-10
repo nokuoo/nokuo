@@ -6,5 +6,4 @@ export type SettingsTabId =
   | 'privacy'
   | 'updates'
   | 'security'
-  | 'storage'
   | 'sync'

@@ -52,6 +52,10 @@ useEventListener('nokuo-open-sync-settings', () => {
   openSettings('sync')
 })
 
+useEventListener('nokuo-open-account-settings', () => {
+  openSettings('account')
+})
+
 function openSettings(tab: SettingsTabId = 'general') {
   settingsInitialTab.value = tab
   isSettingsOpen.value = true

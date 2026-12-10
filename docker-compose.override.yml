@@ -1,0 +1,3 @@
+services:
+  mysql:
+    command: ["--mysql-native-password=ON", "--authentication-policy=mysql_native_password"]

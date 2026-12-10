@@ -6,11 +6,19 @@
       :class="{ 'is-collapsed': collapsed }"
       type="button"
       aria-haspopup="menu"
-      :aria-label="$t('sidebar.settings')"
-      :title="$t('sidebar.settings')"
+      :aria-label="triggerLabel"
+      :title="triggerLabel"
     >
-      <Settings :size="16" />
-      <span v-if="!collapsed" class="account-menu-trigger-label">{{ $t('sidebar.settings') }}</span>
+      <span class="account-menu-avatar" aria-hidden="true">
+        <img v-if="isAuthenticated && accountStore.avatarObjectUrl && !avatarImgError" :src="accountStore.avatarObjectUrl" alt="" class="account-menu-avatar-img" @error="avatarImgError = true" />
+        <template v-else-if="isAuthenticated">{{ avatarInitial }}</template>
+        <UserRound v-else :size="14" />
+      </span>
+      <span v-if="!collapsed" class="account-menu-trigger-text">
+        <span class="account-menu-trigger-label">{{ triggerLabel }}</span>
+        <span v-if="triggerSubLabel" class="account-menu-trigger-sublabel">{{ triggerSubLabel }}</span>
+      </span>
+      <ChevronRight v-if="!collapsed" :size="14" class="account-menu-chevron" />
     </DropdownMenuTrigger>
 
     <DropdownMenuContent :content-class="['account-menu-dropdown', { collapsed }]">
@@ -60,13 +68,13 @@
         </template>
 
         <template v-else>
-          <!-- <DropdownMenuItem>
-            <button class="menu-item-button upgrade-plus" type="button" @click="handleUpgradePlus">
-              <Sparkles :size="15" />
-              <span>{{ $t('account.upgradePlus') }}</span>
+          <DropdownMenuItem>
+            <button class="menu-item-button" type="button" @click="handleOpenLogin">
+              <LogIn :size="15" />
+              <span>{{ $t('account.login') }}</span>
             </button>
           </DropdownMenuItem>
-          <div class="menu-divider"></div> -->
+          <div class="menu-divider"></div>
           <DropdownMenuItem>
             <button class="menu-item-button" type="button" @click="handleOpenSettings">
               <Settings :size="15" />
@@ -86,9 +94,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useRouter } from 'vue-router'
-import { BarChart3, ChevronRight, Lock, LogOut, Settings, Sparkles, UserRound } from 'lucide-vue-next'
+import { computed, ref, watch } from 'vue'
+import { BarChart3, ChevronRight, Lock, LogIn, LogOut, Settings, UserRound } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { confirmDialogService } from '@/services/confirm-dialog-service'
@@ -109,26 +116,44 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const router = useRouter()
 const accountStore = useAccountStore()
 const accountUiStore = useAccountUiStore()
 
 const isAuthenticated = computed(() => accountStore.isAuthenticated)
-const userEmailLabel = computed(() => accountStore.user?.email || accountStore.user?.displayName || t('account.menuGuestTitle'))
+const userEmailLabel = computed(() => accountStore.user?.displayName || accountStore.user?.email || t('account.menuGuestTitle'))
+const avatarImgError = ref(false)
+watch(() => accountStore.user?.avatarUrl, () => {
+  avatarImgError.value = false
+})
+
+const avatarInitial = computed(() => {
+  const source = accountStore.user?.displayName || accountStore.user?.email || ''
+  return source.trim().charAt(0).toUpperCase() || 'N'
+})
+const triggerLabel = computed(() => {
+  if (!isAuthenticated.value) return t('account.login')
+  return accountStore.user?.displayName || accountStore.user?.email || t('account.menuGuestTitle')
+})
+const triggerSubLabel = computed(() => {
+  if (!isAuthenticated.value) return t('account.notSignedIn')
+  const currentUser = accountStore.user
+  if (currentUser?.displayName && currentUser.email) return currentUser.email
+  return ''
+})
 
 function handleOpenProfile() {
-  void router.push('/account')
+  window.dispatchEvent(new CustomEvent('nokuo-open-account-settings'))
 }
 
 function handleOpenUsage() {
-  void router.push('/account')
+  handleOpenProfile()
 }
 
 function handleOpenSettings() {
   emit('open-settings')
 }
 
-function handleUpgradePlus() {
+function handleOpenLogin() {
   accountUiStore.openAuthDialog('login')
 }
 
@@ -162,16 +187,16 @@ async function handleLogout() {
 .account-menu-trigger {
   width: 100%;
   min-width: 40px;
-  height: 40px;
+  min-height: 48px;
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
   flex: 0 0 auto;
   gap: var(--app-space-2);
-  padding: 0 var(--app-space-3);
-  border: 0;
-  border-radius: var(--app-radius-md);
-  background: transparent;
+  padding: 6px 10px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius-lg);
+  background: color-mix(in srgb, var(--app-surface) 82%, var(--app-surface-muted));
   color: var(--app-text-secondary);
   cursor: pointer;
   font: inherit;
@@ -194,9 +219,58 @@ async function handleLogout() {
   outline-offset: 2px;
 }
 
+.account-menu-trigger-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  text-align: left;
+}
+
 .account-menu-trigger-label {
   font-size: var(--app-font-base);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu-trigger-sublabel {
+  font-size: var(--app-font-xs);
+  color: var(--app-text-muted);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu-chevron {
+  margin-left: auto;
+  flex: 0 0 auto;
+  color: var(--app-text-muted);
+}
+
+.account-menu-avatar {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--app-accent-soft);
+  color: var(--app-text-primary);
+  font-size: var(--app-font-xs);
+  font-weight: 700;
   line-height: 1;
+}
+
+.account-menu-avatar-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
 }
 
 .account-menu-popover {

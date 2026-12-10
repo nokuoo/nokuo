@@ -652,6 +652,285 @@ describe('vault compatibility baseline', () => {
       .filter(([payload]) => payload?.name === 'manifest.enc')).toHaveLength(0)
   })
 
+  it('syncs through the account transport when the vault is account-bound', async () => {
+    const { useVaultStore } = await import('../vault')
+    const backend = createHostVaultMock()
+
+    // Seed an account session with a far-future expiry so token acquisition
+    // returns it directly without a refresh round-trip.
+    localStorage.setItem('nokuo_account_session', JSON.stringify({
+      user: {
+        id: 'user-1',
+        email: 'owner@example.com',
+        displayName: 'Owner',
+        planId: 'free',
+        subscriptionStatus: 'inactive',
+        currentPeriodEnd: null,
+        isPro: false,
+      },
+      accessToken: 'token-good',
+      refreshToken: 'refresh-1',
+      accessTokenExpiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      refreshTokenExpiresAt: new Date(Date.now() + 86400_000).toISOString(),
+    }))
+
+    const fetchCalls: Array<{ url: string; method: string }> = []
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any, init?: any) => {
+      fetchCalls.push({ url: String(input?.url || input || ''), method: init?.method || 'GET' })
+      return new Response(JSON.stringify({ success: true, size: 1 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    try {
+      const store = useVaultStore()
+      await store.setVaultRoot('/test-vault')
+      await store.createVault('Account-Sync-Password')
+
+      const vaultConfig = JSON.parse(backend.readFile('vault.json') as string)
+      backend.writeText('vault.json', JSON.stringify({
+        ...vaultConfig,
+        sharing: {
+          mode: 'team',
+          teamId: '11111111-1111-4111-8111-111111111111',
+          teamVaultId: 'tv-1',
+          storagePrefix: 'teams/11111111-1111-4111-8111-111111111111/vaults/vault-1',
+          role: 'owner',
+          keyVersion: 1,
+        },
+      }))
+      await store.refreshVaultConfig()
+
+      await store.writeDocumentContent('doc-account', 'Doc', 'account synced content')
+      await store.flushOutbox()
+
+      expect(fetchCalls.some((call) => call.method === 'PUT' && call.url.includes('/storage/objects'))).toBe(true)
+      expect(hostMock.s3.upload).not.toHaveBeenCalled()
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it('merges with cloud state instead of blind-uploading when binding an already-bound vault', async () => {
+    const { useVaultStore } = await import('../vault')
+    const backend = createHostVaultMock()
+
+    localStorage.setItem('nokuo_account_session', JSON.stringify({
+      user: {
+        id: 'user-1',
+        email: 'owner@example.com',
+        displayName: 'Owner',
+        planId: 'free',
+        subscriptionStatus: 'inactive',
+        currentPeriodEnd: null,
+        isPro: false,
+      },
+      accessToken: 'token-good',
+      refreshToken: 'refresh-1',
+      accessTokenExpiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      refreshTokenExpiresAt: new Date(Date.now() + 86400_000).toISOString(),
+    }))
+
+    const store = useVaultStore()
+    await store.setVaultRoot('/test-vault')
+    await store.createVault('Bind-Order-Password')
+    await store.writeDocumentContent('doc-local', 'Doc', 'local content')
+
+    const localConfig = JSON.parse(backend.readFile('vault.json') as string)
+    const vaultId = localConfig.vaultId as string
+    const teamId = '11111111-1111-4111-8111-111111111111'
+    const cloudConfig = {
+      ...localConfig,
+      keys: { ...localConfig.keys, masterKeyEnc: 'cloud-master-key-enc' },
+      sharing: {
+        mode: 'team',
+        teamId,
+        teamVaultId: 'tv-1',
+        storagePrefix: `teams/${teamId}/vaults/${vaultId}`,
+        role: 'owner',
+        keyVersion: 1,
+      },
+    }
+    const cloudConfigBase64 = Buffer.from(JSON.stringify(cloudConfig)).toString('base64')
+
+    const timeline: string[] = []
+    const putPaths: string[] = []
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any, init?: any) => {
+      const url = String(input?.url || input || '')
+      const method = init?.method || 'GET'
+      const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      })
+
+      if (url.includes('/api/teams/personal/ensure')) {
+        return json({
+          success: true,
+          team: { id: teamId, name: 'Personal', slug: 'personal-x', planId: 'free', role: 'owner', isPersonal: true, createdAt: '2026-12-10T00:00:00.000Z' },
+        })
+      }
+      if (url.includes(`/api/teams/${teamId}/vaults`) && !url.includes('/storage/') && method === 'GET') {
+        return json({
+          success: true,
+          vaults: [{
+            id: 'tv-1',
+            teamId,
+            vaultId,
+            name: 'Personal Vault',
+            storagePrefix: `teams/${teamId}/vaults/${vaultId}`,
+            keyVersion: 1,
+            status: 'active',
+            createdAt: '2026-12-10T00:00:00.000Z',
+          }],
+        })
+      }
+      if (url.includes('/storage/objects')) {
+        const parsed = new URL(url)
+        const relativePath = parsed.searchParams.get('relativePath') || ''
+        if (method === 'PUT') {
+          const body = JSON.parse(String(init?.body || '{}'))
+          putPaths.push(body.relativePath)
+          timeline.push(`PUT:${body.relativePath}`)
+          return json({ success: true, size: 1 })
+        }
+        if (relativePath === 'vault.json') {
+          timeline.push('GET:vault.json')
+          return json({ success: true, base64: cloudConfigBase64, size: cloudConfigBase64.length, lastModified: null })
+        }
+        if (relativePath) return json({ success: false, message: 'Blob not found' }, 404)
+        return json({
+          success: true,
+          objects: [
+            { relativePath: 'manifest.enc', size: 1, lastModified: null },
+            { relativePath: 'vault.json', size: 1, lastModified: null },
+          ],
+        })
+      }
+      return json({ success: false, message: 'not found' }, 404)
+    })
+
+    try {
+      await store.bindVaultToAccount()
+
+      expect(timeline.indexOf('GET:vault.json')).toBeGreaterThanOrEqual(0)
+      expect(timeline.indexOf('GET:vault.json')).toBeLessThan(timeline.indexOf('PUT:vault.json'))
+      expect(putPaths).not.toContain('docs/d_doc-local.enc')
+      expect(hostMock.s3.upload).not.toHaveBeenCalled()
+
+      const boundConfig = JSON.parse(backend.readFile('vault.json') as string)
+      expect(boundConfig.keys.masterKeyEnc).toBe('cloud-master-key-enc')
+      expect(boundConfig.sharing).toMatchObject({ mode: 'team', teamId })
+      expect(await store.readDocumentContent('doc-local')).toBe('local content')
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it('completes a hollow cloud shell from this device instead of merging against it', async () => {
+    const { useVaultStore } = await import('../vault')
+    const backend = createHostVaultMock()
+
+    localStorage.setItem('nokuo_account_session', JSON.stringify({
+      user: {
+        id: 'user-1',
+        email: 'owner@example.com',
+        displayName: 'Owner',
+        planId: 'free',
+        subscriptionStatus: 'inactive',
+        currentPeriodEnd: null,
+        isPro: false,
+      },
+      accessToken: 'token-good',
+      refreshToken: 'refresh-1',
+      accessTokenExpiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      refreshTokenExpiresAt: new Date(Date.now() + 86400_000).toISOString(),
+    }))
+
+    const store = useVaultStore()
+    await store.setVaultRoot('/test-vault')
+    await store.createVault('Bind-Order-Password')
+    await store.writeDocumentContent('doc-local', 'Doc', 'local content')
+
+    const localConfig = JSON.parse(backend.readFile('vault.json') as string)
+    const vaultId = localConfig.vaultId as string
+    const teamId = '11111111-1111-4111-8111-111111111111'
+    const cloudConfig = {
+      ...localConfig,
+      sharing: {
+        mode: 'team',
+        teamId,
+        teamVaultId: 'tv-1',
+        storagePrefix: `teams/${teamId}/vaults/${vaultId}`,
+        role: 'owner',
+        keyVersion: 1,
+      },
+    }
+    const cloudConfigBase64 = Buffer.from(JSON.stringify(cloudConfig)).toString('base64')
+
+    const putPaths: string[] = []
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any, init?: any) => {
+      const url = String(input?.url || input || '')
+      const method = init?.method || 'GET'
+      const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      })
+
+      if (url.includes('/api/teams/personal/ensure')) {
+        return json({
+          success: true,
+          team: { id: teamId, name: 'Personal', slug: 'personal-x', planId: 'free', role: 'owner', isPersonal: true, createdAt: '2026-12-10T00:00:00.000Z' },
+        })
+      }
+      if (url.includes(`/api/teams/${teamId}/vaults`) && !url.includes('/storage/') && method === 'GET') {
+        return json({
+          success: true,
+          vaults: [{
+            id: 'tv-1',
+            teamId,
+            vaultId,
+            name: 'Personal Vault',
+            storagePrefix: `teams/${teamId}/vaults/${vaultId}`,
+            keyVersion: 1,
+            status: 'active',
+            createdAt: '2026-12-10T00:00:00.000Z',
+          }],
+        })
+      }
+      if (url.includes('/storage/objects')) {
+        const parsed = new URL(url)
+        const relativePath = parsed.searchParams.get('relativePath') || ''
+        if (method === 'PUT') {
+          const body = JSON.parse(String(init?.body || '{}'))
+          putPaths.push(body.relativePath)
+          return json({ success: true, size: 1 })
+        }
+        if (relativePath === 'vault.json') {
+          return json({ success: true, base64: cloudConfigBase64, size: cloudConfigBase64.length, lastModified: null })
+        }
+        if (relativePath) return json({ success: false, message: 'Blob not found' }, 404)
+        return json({
+          success: true,
+          objects: [
+            { relativePath: 'manifest.enc', size: 1, lastModified: null },
+            { relativePath: 'vault.json', size: 1, lastModified: null },
+          ],
+        })
+      }
+      return json({ success: false, message: 'not found' }, 404)
+    })
+
+    try {
+      await store.bindVaultToAccount()
+
+      expect(putPaths).toContain('docs/d_doc-local.enc')
+      expect(await store.readDocumentContent('doc-local')).toBe('local content')
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
   it('publishes a tree-only remote manifest with a document index', async () => {
     const { useVaultStore } = await import('../vault')
     const { cryptoService } = await import('../../utils/crypto')
@@ -1391,5 +1670,196 @@ describe('vault compatibility baseline', () => {
     expect(computeRemoteSyncRetryDelayMs(5)).toBe(16000)
     expect(computeRemoteSyncRetryDelayMs(10)).toBe(30000)
     expect(computeRemoteSyncRetryDelayMs(0)).toBe(1000)
+  })
+
+  it('derives sync mode from legacy s3 flags without a stored mode map', async () => {
+    const { useVaultStore } = await import('../vault')
+    const { useSettingsStore } = await import('../settings')
+    createHostVaultMock()
+
+    const settingsStore = useSettingsStore()
+    settingsStore.setS3Config({ enabled: true, syncEnabled: true })
+
+    const store = useVaultStore()
+    await store.setVaultRoot('/test-vault')
+    await store.createVault('Mode-Derivation-1')
+
+    const vaultId = store.state.vaultConfig?.vaultId
+    expect(vaultId).toBeTruthy()
+    await store.refreshVaultConfig()
+    // 旧标志双开、无映射：存量用户行为不变（新建库派生 s3）。
+    expect(store.getSyncMode()).toBe('s3')
+    expect(store.isRemoteSyncActive()).toBe(true)
+    // 打开时已回填映射为 s3，之后关掉旧标志也不再走云端（标志仍是硬门槛）。
+    expect(JSON.parse(localStorage.getItem('nokuo-sync-modes') || '{}')[vaultId as string]).toBe('s3')
+  })
+
+  it('stored local mode overrides legacy s3 flags for this vault', async () => {
+    const { useVaultStore } = await import('../vault')
+    const { useSettingsStore } = await import('../settings')
+    const { saveSyncMode } = await import('@/services/sync-mode')
+    createHostVaultMock()
+
+    const settingsStore = useSettingsStore()
+    settingsStore.setS3Config({ enabled: true, syncEnabled: true })
+
+    const store = useVaultStore()
+    await store.setVaultRoot('/test-vault')
+    await store.createVault('Mode-Derivation-2')
+    const vaultId = store.state.vaultConfig?.vaultId as string
+
+    saveSyncMode(vaultId, 'local')
+
+    expect(store.getSyncMode()).toBe('local')
+    expect(store.isRemoteSyncActive()).toBe(false)
+  })
+
+  it('account binding wins over a stored local mode', async () => {
+    const { useVaultStore } = await import('../vault')
+    const { saveSyncMode } = await import('@/services/sync-mode')
+    createHostVaultMock()
+
+    const store = useVaultStore()
+    await store.setVaultRoot('/test-vault')
+    await store.createVault('Mode-Derivation-3')
+    const vaultId = store.state.vaultConfig?.vaultId as string
+
+    saveSyncMode(vaultId, 'local')
+    // 模拟绑定落盘后的 vaultConfig（bindVaultToAccount 内部已覆盖此路径）。
+    store.state.vaultConfig = {
+      ...(store.state.vaultConfig as NonNullable<typeof store.state.vaultConfig>),
+      sharing: { mode: 'team', teamId: 'team-1', role: 'owner' },
+    }
+
+    expect(store.getSyncMode()).toBe('account')
+    expect(store.isRemoteSyncActive()).toBe(true)
+  })
+
+  const setRestoreAccountSession = () => {
+    localStorage.setItem('nokuo_account_session', JSON.stringify({
+      user: {
+        id: 'user-1',
+        email: 'owner@example.com',
+        displayName: 'Owner',
+        planId: 'free',
+        subscriptionStatus: 'inactive',
+        currentPeriodEnd: null,
+        isPro: false,
+      },
+      accessToken: 'token-good',
+      refreshToken: 'refresh-1',
+      accessTokenExpiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      refreshTokenExpiresAt: new Date(Date.now() + 86400_000).toISOString(),
+    }))
+  }
+
+  const toBase64 = (value: string) => Buffer.from(value, 'utf-8').toString('base64')
+
+  const installCloudObjectsMock = (objects: Map<string, string>) => vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+    const url = new URL(String(input?.url || input || ''))
+    const relativePath = url.searchParams.get('relativePath')
+    if (relativePath) {
+      const hit = objects.get(relativePath)
+      return new Response(JSON.stringify(hit ? { success: true, base64: hit } : { success: false, message: 'Not found' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+    return new Response(JSON.stringify({
+      success: true,
+      objects: [...objects.keys()].map((path) => ({
+        key: `teams/team-1/vaults/x/${path}`,
+        relativePath: path,
+        size: 1,
+        lastModified: null,
+      })),
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  })
+
+  const cloudVaultConfig = (vaultId: string) => ({
+    version: 1,
+    vaultId,
+    sharing: {
+      mode: 'team',
+      teamId: '11111111-1111-4111-8111-111111111111',
+      teamVaultId: 'tv-1',
+      storagePrefix: `teams/11111111-1111-4111-8111-111111111111/vaults/${vaultId}`,
+      role: 'owner',
+      keyVersion: 1,
+    },
+    kdf: {
+      alg: 'argon2id',
+      salt: 'salt',
+      params: { memory: 65536, iterations: 3, parallelism: 2 },
+    },
+    crypto: { alg: 'XChaCha20-Poly1305' },
+    createdAt: Date.now(),
+  })
+
+  it('restores a vault from the account cloud into the local folder', async () => {
+    const { useVaultStore } = await import('../vault')
+    const backend = createHostVaultMock()
+    setRestoreAccountSession()
+    const fetchSpy = installCloudObjectsMock(new Map([
+      ['vault.json', toBase64(JSON.stringify(cloudVaultConfig('cloud-vault-1')))],
+      ['manifest.enc', toBase64('manifest-bytes')],
+      ['docs/d_doc-1.enc', toBase64('doc-bytes')],
+    ]))
+
+    try {
+      const store = useVaultStore()
+      await store.setVaultRoot('/test-vault')
+      await store.restoreVaultFromAccount('11111111-1111-4111-8111-111111111111', 'cloud-vault-1')
+
+      expect(store.state.vaultConfig?.vaultId).toBe('cloud-vault-1')
+      expect(backend.hasEntry('manifest.enc')).toBe(true)
+      expect(backend.hasEntry('docs/d_doc-1.enc')).toBe(true)
+      expect(store.getSyncMode()).toBe('account')
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it('rejects account restore when the cloud vault has no vault.json and leaves the target untouched', async () => {
+    const { useVaultStore } = await import('../vault')
+    const backend = createHostVaultMock()
+    setRestoreAccountSession()
+    const fetchSpy = installCloudObjectsMock(new Map([
+      ['manifest.enc', toBase64('manifest-bytes')],
+    ]))
+
+    try {
+      const store = useVaultStore()
+      await store.setVaultRoot('/test-vault')
+      backend.writeText('vault.json', 'sentinel-config')
+
+      await expect(store.restoreVaultFromAccount('11111111-1111-4111-8111-111111111111', 'cloud-vault-1'))
+        .rejects.toThrow('Remote vault config not found')
+      expect(backend.readFile('vault.json')).toBe('sentinel-config')
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it('rejects account restore when the cloud vault id does not match and leaves the target untouched', async () => {
+    const { useVaultStore } = await import('../vault')
+    const backend = createHostVaultMock()
+    setRestoreAccountSession()
+    const fetchSpy = installCloudObjectsMock(new Map([
+      ['vault.json', toBase64(JSON.stringify(cloudVaultConfig('other-vault')))],
+      ['manifest.enc', toBase64('manifest-bytes')],
+    ]))
+
+    try {
+      const store = useVaultStore()
+      await store.setVaultRoot('/test-vault')
+      backend.writeText('vault.json', 'sentinel-config')
+
+      await expect(store.restoreVaultFromAccount('11111111-1111-4111-8111-111111111111', 'cloud-vault-1'))
+        .rejects.toThrow('Remote vault ID does not match the requested vault')
+      expect(backend.readFile('vault.json')).toBe('sentinel-config')
+    } finally {
+      fetchSpy.mockRestore()
+    }
   })
 })

@@ -225,19 +225,7 @@ const workspaceSyncStatuses = computed(() => [
   vaultStore.getRemoteSyncStatusForPath('dev-workspace/meta.json'),
   vaultStore.getRemoteSyncStatusForPath('dev-workspace/workspace.enc'),
 ])
-const hasS3RequiredFields = computed(() => Boolean(
-  settingsStore.s3Config.endpoint?.trim()
-  && settingsStore.s3Config.region?.trim()
-  && settingsStore.s3Config.accessKeyId?.trim()
-  && settingsStore.s3Config.secretAccessKey?.trim()
-  && settingsStore.s3Config.bucket?.trim(),
-))
-const workspaceCloudSyncEnabled = computed(() => (
-  settingsStore.s3Config.enabled
-  && settingsStore.s3Config.syncEnabled
-  && hasS3RequiredFields.value
-  && !!vaultStore.state.vaultConfig
-))
+const workspaceCloudSyncEnabled = computed(() => vaultStore.isRemoteSyncActive())
 const workspaceSyncState = computed(() => {
   if (!workspaceCloudSyncEnabled.value) return 'disabled'
   if (workspaceSyncStatuses.value.some((status) => status.state === 'error')) return 'error'

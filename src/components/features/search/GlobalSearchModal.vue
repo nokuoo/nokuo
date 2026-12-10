@@ -5,7 +5,7 @@
         <div class="search-header">
           <Search class="search-icon" :size="20" />
           <input ref="searchInput" v-model="searchQuery" class="search-input" :placeholder="t('searchModal.placeholder')"
-            @input="handleInput" @keydown.esc="close" />
+            @keydown.esc="close" />
           <button class="btn-close" @click="close">
             <X :size="20" />
           </button>
@@ -52,7 +52,7 @@ import { ref, watch, computed, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Search, X, KeyRound, Loader2 } from 'lucide-vue-next'
 import { useDevWorkspaceStore, type ConfigItem } from '@/stores/devWorkspace'
-import { extractNotesText, matchesConfigSearch } from '@/components/features/dev-workspace/search'
+import { normalizeConfigSearchQuery } from '@/components/features/dev-workspace/search'
 import { getConfigTypeLabel } from '@/components/features/dev-workspace/labels'
 
 const props = defineProps<{
@@ -82,7 +82,7 @@ interface SearchResult {
 
 const allItems = computed<ConfigItem[]>(() => {
   const data = store.workspaceData
-  if (!data) return []
+  if (!props.visible || !data) return []
   return [
     ...data.personalItems,
     ...Object.values(data.projectItems).flat(),
@@ -90,57 +90,67 @@ const allItems = computed<ConfigItem[]>(() => {
 })
 
 watch(() => props.visible, (val) => {
+  searchQuery.value = ''
+  results.value = []
   if (val) {
-    searchQuery.value = ''
-    results.value = []
     nextTick(() => {
       searchInput.value?.focus()
     })
   }
 })
 
-function simpleDebounce(fn: Function, delay: number) {
-  let timeout: ReturnType<typeof setTimeout>
-  return (...args: any[]) => {
-    clearTimeout(timeout)
-    timeout = setTimeout(() => fn(...args), delay)
-  }
-}
-
-function buildSnippet(item: ConfigItem, query: string) {
-  const text = extractNotesText(item.notes)
+function buildSnippet(text: string, query: string) {
   if (!text) return ''
-  const index = text.toLowerCase().indexOf(query)
+  const index = text.toLocaleLowerCase().indexOf(query)
   if (index === -1) return ''
   const start = Math.max(0, index - 30)
   const end = Math.min(text.length, index + query.length + 60)
   return `${start > 0 ? '…' : ''}${text.slice(start, end).trim()}${end < text.length ? '…' : ''}`
 }
 
-const performSearch = () => {
-  const query = searchQuery.value.trim()
-  if (!query) {
+watch([() => props.visible, searchQuery, allItems], ([visible, input, items], _, onCleanup) => {
+  const query = normalizeConfigSearchQuery(input)
+  if (!visible || !query) {
     results.value = []
+    loading.value = false
     return
   }
 
   loading.value = true
-  const lowered = query.toLowerCase()
-  results.value = allItems.value
-    .filter((item) => matchesConfigSearch(item, query))
-    .slice(0, 50)
-    .map((item) => ({
-      id: item.id,
-      name: item.name,
-      type: item.type,
-      environment: item.environment,
-      snippet: buildSnippet(item, lowered),
-      item,
-    }))
-  loading.value = false
-}
+  results.value = []
+  const matches: SearchResult[] = []
+  let nextIndex = 0
 
-const handleInput = simpleDebounce(performSearch, 200)
+  function scan() {
+    // 首次搜索也要给渲染和输入事件留出时间。
+    const deadline = performance.now() + 8
+    while (nextIndex < items.length && matches.length < 50) {
+      const item = items[nextIndex++]
+      const document = store.getSearchDocument(item)
+      if (document.text.includes(query)) {
+        matches.push({
+          id: item.id,
+          name: item.name,
+          type: item.type,
+          environment: item.environment,
+          snippet: buildSnippet(document.notesText, query),
+          item,
+        })
+      }
+      if (performance.now() >= deadline) break
+    }
+
+    if (nextIndex < items.length && matches.length < 50) {
+      timer = setTimeout(scan, 0)
+    } else {
+      results.value = matches
+      loading.value = false
+    }
+  }
+
+  let timer = setTimeout(scan, 200)
+  onCleanup(() => clearTimeout(timer))
+})
 
 const close = () => {
   emit('close')

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { reactive } from 'vue'
 import {
   createTemplateSelection,
   getConfigCategories,
@@ -13,6 +14,7 @@ import { resolveConfigTemplateForDraft } from '../templates/resolution'
 import { migrateDevWorkspaceData } from '../migrations'
 import { buildConfigPayload, createDefaultConfig, hasSecretContent, matchesConfigSearch, normalizeConfigItem } from '../devWorkspaceSchema'
 import { validateTemplateDraft } from '../templates/validation'
+import { createConfigSearchCache } from '../search'
 
 describe('config template registry', () => {
   it('keeps template ids unique and category references valid', () => {
@@ -200,6 +202,27 @@ describe('config template registry', () => {
     expect(matchesConfigSearch(item, 'AccessKey')).toBe(true)
     expect(hasSecretContent(item)).toBe(true)
     expect(matchesConfigSearch(item, 'secret-test')).toBe(false)
+  })
+
+  it('reuses search documents until a searchable field changes or the cache is cleared', () => {
+    const item = reactive(normalizeConfigItem({
+      id: 'search-cache', type: 'website', templateId: 'website', name: 'Test site',
+      notes: 'Old note',
+    })!)
+    delete item.fields.url
+    const cache = createConfigSearchCache()
+    const first = cache.get(item)
+    expect(cache.get(item)).toBe(first)
+
+    item.fields.url = 'https://updated.example.test'
+    expect(cache.get(item).text).toContain('updated.example.test')
+    item.notes = 'New note'
+    const updated = cache.get(item)
+    expect(updated.text).toContain('new note')
+    expect(updated.text).not.toContain('old note')
+
+    cache.clear()
+    expect(cache.get(item)).not.toBe(updated)
   })
 
   it('does not index secret or unknown provider metadata values', () => {

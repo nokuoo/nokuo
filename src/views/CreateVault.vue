@@ -15,7 +15,8 @@
         <div class="step-indicator" aria-hidden="true">
           <span :class="{ active: step === 1, done: step > 1 }"></span>
           <span :class="{ active: step === 2, done: step > 2 }"></span>
-          <span :class="{ active: step === 3 }"></span>
+          <span :class="{ active: step === 3, done: step > 3 }"></span>
+          <span :class="{ active: step === 4 }"></span>
         </div>
 
         <!-- Step 1: Select Directory -->
@@ -124,7 +125,50 @@
           </div>
 
           <div class="actions">
-            <button class="btn-primary" @click="finishCreation" :disabled="!hasSavedKey">
+            <button class="btn-primary" @click="step = 4" :disabled="!hasSavedKey">
+              {{ $t('createVault.nextStep') }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Sync Mode -->
+        <div v-if="step === 4" class="step-content">
+          <h2><RefreshCw class="icon-title" /> {{ $t('createVault.syncModeTitle') }}</h2>
+          <p class="desc">{{ $t('createVault.syncModeDesc') }}</p>
+
+          <div class="sync-mode-options" role="radiogroup" :aria-label="$t('createVault.syncModeTitle')">
+            <button
+              v-for="opt in syncModeOptions"
+              :key="opt.value"
+              type="button"
+              role="radio"
+              class="sync-mode-option"
+              :class="{ active: selectedSyncMode === opt.value }"
+              :aria-checked="selectedSyncMode === opt.value"
+              @click="selectedSyncMode = opt.value"
+            >
+              <component :is="opt.icon" class="sync-mode-option-icon" />
+              <span class="sync-mode-option-copy">
+                <strong>{{ opt.label }}</strong>
+                <span>{{ opt.desc }}</span>
+                <small v-if="opt.value === 'account' && !accountStore.isAuthenticated">{{ $t('settings.syncMode.notLoggedIn') }}</small>
+              </span>
+            </button>
+          </div>
+
+          <template v-if="selectedSyncMode === 'account' && !accountStore.isAuthenticated">
+            <p class="desc">{{ $t('createVault.syncModeAccountHint') }}</p>
+            <div class="actions">
+              <button class="btn-secondary" type="button" @click="accountUiStore.openAuthDialog('login')">
+                {{ $t('createVault.syncModeAccountLogin') }}
+              </button>
+            </div>
+          </template>
+          <p v-if="selectedSyncMode === 's3'" class="desc">{{ $t('createVault.syncModeS3Hint') }}</p>
+
+          <div class="actions">
+            <button class="btn-secondary" @click="step = 3">{{ $t('createVault.prevStep') }}</button>
+            <button class="btn-primary" @click="finishCreation" :disabled="isApplyingSyncMode">
               {{ $t('createVault.enterVault') }}
             </button>
           </div>
@@ -159,7 +203,12 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useVaultStore } from '../stores/vault'
 import { useTelemetryStore } from '@/stores/telemetry'
-import { FolderOpen, KeyRound, ShieldCheck, Download, AlertTriangle } from 'lucide-vue-next'
+import { useSettingsStore } from '../stores/settings'
+import { useAccountStore } from '@/stores/account'
+import { useAccountUiStore } from '@/stores/account-ui'
+import { notificationService } from '@/services/notification-service'
+import type { VaultSyncMode } from '@/services/sync-mode'
+import { Cloud, Folder, FolderOpen, KeyRound, RefreshCw, ShieldCheck, Download, AlertTriangle, UserRound } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import brandLogo from '@/assets/logo.png'
 import HelpDialog from '@/components/common/HelpDialog.vue'
@@ -169,6 +218,9 @@ const router = useRouter()
 const { t } = useI18n()
 const vaultStore = useVaultStore()
 const telemetryStore = useTelemetryStore()
+const settingsStore = useSettingsStore()
+const accountStore = useAccountStore()
+const accountUiStore = useAccountUiStore()
 const step = ref(1)
 const selectedPath = ref<string | null>(null)
 const password = ref('')
@@ -179,6 +231,13 @@ const recoveryKey = ref('')
 const hasSavedKey = ref(false)
 const isCopied = ref(false)
 const hasAcceptedTerms = ref(true)
+const selectedSyncMode = ref<VaultSyncMode>('local')
+const isApplyingSyncMode = ref(false)
+const syncModeOptions = computed(() => [
+  { value: 'local' as VaultSyncMode, icon: Folder, label: t('settings.syncMode.local'), desc: t('settings.syncMode.localDesc') },
+  { value: 'account' as VaultSyncMode, icon: UserRound, label: t('settings.syncMode.account'), desc: t('settings.syncMode.accountDesc') },
+  { value: 's3' as VaultSyncMode, icon: Cloud, label: t('settings.syncMode.s3'), desc: t('settings.syncMode.s3Desc') },
+])
 const showPolicyDialog = ref(false)
 const policyDialogType = ref<'privacy' | 'terms'>('privacy')
 const isExistingVaultSelected = computed(() => !!selectedPath.value && !!vaultStore.state.vaultConfig)
@@ -292,7 +351,36 @@ function downloadRecoveryKey() {
   URL.revokeObjectURL(url)
 }
 
-function finishCreation() {
+async function finishCreation() {
+  if (isApplyingSyncMode.value) return
+
+  // 同步方式只是意向：应用失败时仅提示，绝不阻塞进入 Vault（之后可在设置里切换）。
+  if (selectedSyncMode.value === 'account' && accountStore.isAuthenticated) {
+    isApplyingSyncMode.value = true
+    try {
+      await vaultStore.setVaultSyncMode('account')
+    } catch (e: any) {
+      notificationService.warning(e?.message || t('createVault.syncModeApplyFailed'))
+    } finally {
+      isApplyingSyncMode.value = false
+    }
+  } else if (selectedSyncMode.value === 's3') {
+    const cfg = settingsStore.s3Config
+    const configured = cfg.endpoint?.trim() && cfg.accessKeyId?.trim() && cfg.secretAccessKey?.trim() && cfg.bucket?.trim()
+    if (configured) {
+      isApplyingSyncMode.value = true
+      try {
+        await vaultStore.setVaultSyncMode('s3')
+      } catch (e: any) {
+        notificationService.warning(e?.message || t('createVault.syncModeApplyFailed'))
+      } finally {
+        isApplyingSyncMode.value = false
+      }
+    } else {
+      notificationService.info(t('createVault.syncModeS3Pending'))
+    }
+  }
+
   router.push('/dashboard')
 }
 </script>
@@ -794,5 +882,52 @@ h2 {
   .btn-download {
     width: 100%;
   }
+}
+
+.sync-mode-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 16px 0;
+}
+
+.sync-mode-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  text-align: left;
+  padding: 14px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface);
+  color: var(--app-text-secondary);
+  cursor: pointer;
+  font: inherit;
+}
+
+.sync-mode-option.active {
+  border-color: var(--app-accent);
+  color: var(--app-text-primary);
+}
+
+.sync-mode-option-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+}
+
+.sync-mode-option-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sync-mode-option-copy strong {
+  color: var(--app-text-primary);
+}
+
+.sync-mode-option-copy small {
+  color: var(--app-text-muted);
 }
 </style>

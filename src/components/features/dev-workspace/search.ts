@@ -1,16 +1,17 @@
+import { computed, isReactive, type ComputedRef } from 'vue'
 import type { ConfigItem } from '@/stores/devWorkspace'
 import { getProviderOption } from './platformConfig'
 import { getConfigTypeLabel, type WorkspaceFilterMode, type WorkspaceSortMode } from './labels'
 import { getConfigTemplate, isSensitiveTemplateField } from './templates'
 
-function toText(value: unknown) {
-  return String(value ?? '').trim()
+export function normalizeConfigSearchQuery(query: string) {
+  return String(query ?? '').trim().toLocaleLowerCase()
 }
 
 /** 运行时配置项只读取迁移后的 canonical fields 字典。 */
 export function readItemValue(item: ConfigItem, key: string): unknown {
   const fields = item.fields as Record<string, unknown> | undefined
-  if (fields && Object.prototype.hasOwnProperty.call(fields, key)) {
+  if (fields && key in fields && Object.prototype.hasOwnProperty.call(fields, key)) {
     return fields[key]
   }
   return undefined
@@ -51,7 +52,7 @@ export function getNotesExcerpt(notes: string | undefined, maxLength = 80) {
   return text.length > maxLength ? `${text.slice(0, maxLength)}…` : text
 }
 
-export function getConfigSearchText(item: ConfigItem) {
+export function getConfigSearchText(item: ConfigItem, notesText = extractNotesText(item.notes)) {
   const template = getConfigTemplate(item.templateId)
   const parts = [
     item.name,
@@ -88,16 +89,39 @@ export function getConfigSearchText(item: ConfigItem) {
     }
   }
 
-  const notesText = extractNotesText(item.notes)
   if (notesText) parts.push(notesText)
 
   return parts.filter(Boolean).join(' ').toLocaleLowerCase()
 }
 
 export function matchesConfigSearch(item: ConfigItem, query: string) {
-  const normalizedQuery = toText(query).toLocaleLowerCase()
+  const normalizedQuery = normalizeConfigSearchQuery(query)
   if (!normalizedQuery) return true
   return getConfigSearchText(item).includes(normalizedQuery)
+}
+
+export function getConfigSearchDocument(item: ConfigItem) {
+  const notesText = extractNotesText(item.notes)
+  return { text: getConfigSearchText(item, notesText), notesText }
+}
+
+export function createConfigSearchCache() {
+  let entries = new WeakMap<ConfigItem, ComputedRef<ReturnType<typeof getConfigSearchDocument>>>()
+
+  return {
+    get(item: ConfigItem) {
+      if (!isReactive(item)) return getConfigSearchDocument(item)
+      let entry = entries.get(item)
+      if (!entry) {
+        entry = computed(() => getConfigSearchDocument(item))
+        entries.set(item, entry)
+      }
+      return entry.value
+    },
+    clear() {
+      entries = new WeakMap()
+    },
+  }
 }
 
 export function hasSecretContent(item: ConfigItem) {
@@ -185,11 +209,15 @@ export function filterWorkspaceItems(
   items: ConfigItem[],
   query: string,
   mode: WorkspaceFilterMode,
+  getSearchDocument = getConfigSearchDocument,
 ) {
-  const filtered = items.filter((item) => matchesConfigSearch(item, query))
+  const normalized = normalizeConfigSearchQuery(query)
+  const filtered = normalized
+    ? items.filter((item) => getSearchDocument(item).text.includes(normalized))
+    : [...items]
 
   if (mode === 'notes') {
-    return filtered.filter((item) => hasNotes(item))
+    return filtered.filter((item) => normalized ? getSearchDocument(item).notesText.trim() : hasNotes(item))
   }
 
   if (mode === 'secrets') {

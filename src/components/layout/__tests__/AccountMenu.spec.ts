@@ -24,6 +24,8 @@ const hoisted = vi.hoisted(() => {
     'account.subscriptionInactive': '未订阅',
     'account.menuPersonalProfile': '个人资料',
     'account.menuRemainingUsage': '剩余用量',
+    'account.login': '登录',
+    'account.logout': '退出登录',
   }
   const translate = (key: string) => messages[key] || key
 
@@ -78,7 +80,7 @@ describe('AccountMenu', () => {
     vi.clearAllMocks()
   })
 
-  it('shows only a settings trigger and reveals menu actions after opening', async () => {
+  it('shows a login trigger when signed out and reveals login plus menu actions after opening', async () => {
     const wrapper = mount(AccountMenu, {
       props: {
         collapsed: false,
@@ -91,10 +93,10 @@ describe('AccountMenu', () => {
       attachTo: document.body,
     })
 
-    const trigger = wrapper.find('button[aria-label="设置"]')
+    const trigger = wrapper.find('button[aria-label="登录"]')
 
     expect(trigger.exists()).toBe(true)
-    expect(trigger.text()).toBe('设置')
+    expect(trigger.text()).toContain('登录')
     expect(wrapper.text()).not.toContain('未登录账户')
     expect(wrapper.text()).not.toContain('登录后可查看订阅')
     expect(wrapper.text()).not.toContain('升级 Plus')
@@ -102,13 +104,22 @@ describe('AccountMenu', () => {
     await trigger.trigger('click')
     await nextTick()
 
+    expect(document.body.textContent).toContain('登录')
     expect(document.body.textContent).toContain('设置')
     expect(document.body.textContent).toContain('锁定 Vault')
+
+    // Dropdown content portals to document.body, outside the wrapper subtree.
+    const loginButtons = Array.from(document.body.querySelectorAll('button'))
+      .filter((button) => button.textContent.trim() === '登录')
+    expect(loginButtons.length).toBe(1)
+    loginButtons[0].click()
+    await nextTick()
+    expect(hoisted.openAuthDialog).toHaveBeenCalledWith('login')
 
     wrapper.unmount()
   })
 
-  it('hides the settings label when the sidebar is collapsed', () => {
+  it('hides the account label when the sidebar is collapsed', () => {
     const wrapper = mount(AccountMenu, {
       props: {
         collapsed: true,
@@ -120,7 +131,7 @@ describe('AccountMenu', () => {
       },
     })
 
-    const trigger = wrapper.find('button[aria-label="设置"]')
+    const trigger = wrapper.find('button[aria-label="登录"]')
 
     expect(trigger.exists()).toBe(true)
     expect(trigger.text()).toBe('')

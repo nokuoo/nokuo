@@ -8,6 +8,7 @@ export interface TeamSnapshot {
   slug: string
   planId: string
   role: TeamRole
+  isPersonal: boolean
   createdAt: string
 }
 
@@ -62,8 +63,11 @@ interface ApiErrorShape {
 }
 
 const httpRequest = async <T>(path: string, init: RequestInit = {}, accessToken?: string | null): Promise<T> => {
+  const method = (init.method || 'GET').toUpperCase()
   const response = await fetch(`${accountService.resolveBaseUrl()}${path}`, {
     ...init,
+    // Fastify rejects an empty body with a JSON content-type; bodyless writes send '{}'.
+    body: init.body ?? (method === 'POST' || method === 'PUT' || method === 'PATCH' ? '{}' : undefined),
     headers: {
       'Content-Type': 'application/json',
       ...(init.headers || {}),
@@ -80,6 +84,11 @@ const httpRequest = async <T>(path: string, init: RequestInit = {}, accessToken?
 export const teamService = {
   listTeams(accessToken: string) {
     return httpRequest<{ success: boolean; teams: TeamSnapshot[] }>('/api/teams', {}, accessToken)
+  },
+  ensurePersonalTeam(accessToken: string) {
+    return httpRequest<{ success: boolean; team: TeamSnapshot }>('/api/teams/personal/ensure', {
+      method: 'POST',
+    }, accessToken)
   },
   createTeam(accessToken: string, payload: { name: string }) {
     return httpRequest<{ success: boolean; team: TeamSnapshot }>('/api/teams', {

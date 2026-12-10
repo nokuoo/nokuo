@@ -192,4 +192,39 @@ describe('settings store', () => {
     expect(store.s3Config.endpoint).toBe('https://stored.example.com')
     expect(store.s3Config.bucket).toBe('stored-bucket')
   })
+
+  it('keeps credentials written while locked and persists them on unlock', async () => {
+    const { useSettingsStore } = await import('../settings')
+    const masterKey = new Uint8Array(32).fill(11)
+    const store = useSettingsStore()
+
+    // 恢复页场景：Vault 尚未解锁就写入凭据，此时没有加密密钥不能落盘，但不能丢。
+    store.setS3Config({
+      endpoint: 'https://oss-cn-beijing.aliyuncs.com',
+      region: 'cn-beijing',
+      accessKeyId: 'restore-ak',
+      secretAccessKey: 'restore-sk',
+      bucket: 'restore-bucket',
+      enabled: true,
+      syncEnabled: true,
+    })
+    await store.persistS3Config()
+
+    expect(localStorage.getItem('nokuo-s3-credentials')).toBeFalsy()
+
+    const restored = await store.unlockS3Credentials(masterKey)
+
+    expect(restored).toBe(true)
+    expect(store.s3Config.accessKeyId).toBe('restore-ak')
+    expect(store.s3Config.secretAccessKey).toBe('restore-sk')
+
+    const savedCredentialsRaw = localStorage.getItem('nokuo-s3-credentials') || ''
+    expect(savedCredentialsRaw).not.toContain('restore-ak')
+    expect(savedCredentialsRaw).not.toContain('restore-sk')
+    expect(JSON.parse(savedCredentialsRaw)).toEqual(expect.objectContaining({
+      version: 1,
+      ciphertext: expect.any(String),
+      nonce: expect.any(String),
+    }))
+  })
 })

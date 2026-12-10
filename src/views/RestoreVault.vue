@@ -46,7 +46,46 @@
           </h2>
           <p class="desc">{{ $t('restoreVault.step2Desc') }}</p>
 
-          <div class="step2-grid">
+          <div class="restore-source-tabs" role="tablist" :aria-label="$t('restoreVault.sourceLabel')">
+            <button type="button" role="tab" :aria-selected="source === 'account'" :class="{ active: source === 'account' }" @click="selectSource('account')">
+              {{ $t('restoreVault.sourceAccount') }}
+            </button>
+            <button type="button" role="tab" :aria-selected="source === 's3'" :class="{ active: source === 's3' }" @click="selectSource('s3')">
+              {{ $t('restoreVault.sourceS3') }}
+            </button>
+          </div>
+
+          <div v-if="source === 'account'" class="account-restore-panel">
+            <template v-if="!accountStore.isAuthenticated">
+              <p class="desc">{{ $t('restoreVault.accountLoginHint') }}</p>
+              <div class="actions">
+                <button class="btn-primary" type="button" @click="accountUiStore.openAuthDialog('login')">
+                  {{ $t('restoreVault.loginForRestore') }}
+                </button>
+              </div>
+            </template>
+            <template v-else>
+              <p v-if="isLoadingAccountVaults" class="desc">{{ $t('restoreVault.accountLoadingVaults') }}</p>
+              <p v-else-if="accountVaultsError" class="error-text">{{ accountVaultsError }}</p>
+              <div v-else-if="availableVaults.length" class="vault-picker">
+                <button v-for="item in availableVaults" :key="item.vaultId" type="button" class="vault-option"
+                  :class="{ selected: vaultId === item.vaultId }" @click="vaultId = item.vaultId">
+                  <span class="vault-option-id">{{ item.name || item.vaultId }}</span>
+                  <span class="vault-option-meta">
+                    <template v-if="item.name">{{ item.vaultId }} · </template>{{ item.lastModifiedLabel }}
+                  </span>
+                </button>
+              </div>
+              <p v-else class="desc">{{ $t('restoreVault.noAccountVaults') }}</p>
+              <div class="actions">
+                <button class="btn-secondary" type="button" :disabled="isLoadingAccountVaults" @click="loadAccountVaults">
+                  {{ $t('restoreVault.reloadAccountVaults') }}
+                </button>
+              </div>
+            </template>
+          </div>
+
+          <div v-else class="step2-grid">
             <div class="form-group">
               <label>{{ $t('restoreVault.providerLabel') }}</label>
               <div class="provider-select-row">
@@ -105,10 +144,10 @@
             <button class="btn-secondary" type="button" @click="step = 1">
               {{ $t('createVault.prevStep') }}
             </button>
-            <button class="btn-secondary" type="button" @click="testConnection" :disabled="isTesting || isLoadingVaults">
+            <button v-if="source === 's3'" class="btn-secondary" type="button" @click="testConnection" :disabled="isTesting || isLoadingVaults">
               {{ isTesting || isLoadingVaults ? $t('settings.s3.testing') : $t('restoreVault.testAndLoad') }}
             </button>
-            <button class="btn-primary" type="button" :disabled="!availableVaults.length || isLoadingVaults" @click="goToStep3">
+            <button class="btn-primary" type="button" :disabled="!availableVaults.length || isLoadingVaults || isLoadingAccountVaults" @click="goToStep3">
               {{ $t('createVault.nextStep') }}
             </button>
           </div>
@@ -125,9 +164,10 @@
             <div class="vault-picker">
               <button v-for="item in availableVaults" :key="item.vaultId" type="button" class="vault-option"
                 :class="{ selected: vaultId === item.vaultId }" @click="vaultId = item.vaultId">
-                <span class="vault-option-id">{{ item.vaultId }}</span>
+                <span class="vault-option-id">{{ item.name || item.vaultId }}</span>
                 <span class="vault-option-meta">
-                  {{ $t('restoreVault.fileCount', { count: item.fileCount }) }}
+                  <template v-if="source === 's3'">{{ $t('restoreVault.fileCount', { count: item.fileCount }) }}</template>
+                  <template v-if="source === 'account' && item.name">{{ item.vaultId }}</template>
                   <template v-if="item.lastModifiedLabel">
                     · {{ item.lastModifiedLabel }}
                   </template>
@@ -199,6 +239,9 @@ import brandLogo from '@/assets/logo.png'
 import { useSettingsStore } from '@/stores/settings'
 import { useTelemetryStore } from '@/stores/telemetry'
 import { useVaultStore } from '@/stores/vault'
+import { useAccountStore } from '@/stores/account'
+import { useAccountUiStore } from '@/stores/account-ui'
+import { teamService } from '@/services/team-service'
 import { notificationService } from '@/services/notification-service'
 import { confirmDialogService } from '@/services/confirm-dialog-service'
 import { criticalOperationService } from '@/services/critical-operation-service'
@@ -209,6 +252,7 @@ import { Input } from '@/components/ui/input'
 
 interface RemoteVaultOption {
   vaultId: string
+  name?: string
   fileCount: number
   lastModified: number | null
   lastModifiedLabel: string
@@ -219,6 +263,8 @@ const { t } = useI18n()
 const settingsStore = useSettingsStore()
 const telemetryStore = useTelemetryStore()
 const vaultStore = useVaultStore()
+const accountStore = useAccountStore()
+const accountUiStore = useAccountUiStore()
 
 // ── Shared S3 provider config (reset on provider switch for restore flow) ────
 const {
@@ -250,6 +296,10 @@ const vaultListSuccessMsg = ref('')
 const isTesting = ref(false)
 const isLoadingVaults = ref(false)
 const isRestoring = ref(false)
+const source = ref<'account' | 's3'>('s3')
+const accountTeamId = ref('')
+const isLoadingAccountVaults = ref(false)
+const accountVaultsError = ref('')
 const hasLoadedVaults = computed(() => availableVaults.value.length > 0)
 const restoreHelpItems = computed(() => [
   t('restoreVault.helpSelectDir'),
@@ -302,7 +352,72 @@ function goToStep2() {
   step.value = 2
 }
 
+function selectSource(next: 'account' | 's3') {
+  if (source.value === next) return
+  source.value = next
+  availableVaults.value = []
+  vaultId.value = ''
+  vaultListSuccessMsg.value = ''
+  if (next === 'account') {
+    void loadAccountVaults()
+  }
+}
+
+async function loadAccountVaults() {
+  if (!accountStore.isAuthenticated) return
+  isLoadingAccountVaults.value = true
+  accountVaultsError.value = ''
+  try {
+    const token = await accountStore.getFreshAccessToken()
+    if (!token) throw new Error(t('restoreVault.accountLoginHint'))
+    const { team } = await teamService.ensurePersonalTeam(token)
+    accountTeamId.value = team.id
+    const { vaults } = await teamService.listVaults(token, team.id)
+    availableVaults.value = vaults.map((vault) => {
+      const createdAt = Date.parse(vault.createdAt)
+      return {
+        vaultId: vault.vaultId,
+        name: vault.name,
+        fileCount: 0,
+        lastModified: Number.isNaN(createdAt) ? null : createdAt,
+        lastModifiedLabel: Number.isNaN(createdAt)
+          ? t('restoreVault.unknownTime')
+          : t('restoreVault.createdAtLabel', { time: new Date(createdAt).toLocaleString() }),
+      }
+    })
+    vaultId.value = availableVaults.value[0]?.vaultId || ''
+    vaultListSuccessMsg.value = availableVaults.value.length ? '' : t('restoreVault.noAccountVaults')
+  } catch (error: any) {
+    accountVaultsError.value = error?.message || t('restoreVault.accountLoadFailed')
+    availableVaults.value = []
+    vaultId.value = ''
+  } finally {
+    isLoadingAccountVaults.value = false
+  }
+}
+
+watch(
+  () => accountStore.isAuthenticated,
+  (authenticated) => {
+    if (authenticated && source.value === 'account') {
+      void loadAccountVaults()
+    }
+  },
+)
+
 function goToStep3() {
+  if (source.value === 'account') {
+    if (!hasLoadedVaults.value) {
+      notificationService.error(t('restoreVault.errorLoadVaultsFirst'))
+      return
+    }
+    if (!vaultId.value.trim()) {
+      notificationService.error(t('restoreVault.errorVaultId'))
+      return
+    }
+    step.value = 3
+    return
+  }
   if (!validateConfig({ requireBucket: true })) return
 
   if (!hasLoadedVaults.value) {
@@ -415,10 +530,14 @@ async function handleRestore() {
 
   try {
     await vaultStore.setVaultRoot(selectedPath.value)
-    await vaultStore.restoreVaultFromS3(vaultId.value, restoreS3Config)
-    settingsStore.setS3Config(restoreS3Config)
+    if (source.value === 'account') {
+      await vaultStore.restoreVaultFromAccount(accountTeamId.value, vaultId.value)
+    } else {
+      await vaultStore.restoreVaultFromS3(vaultId.value, restoreS3Config)
+      settingsStore.setS3Config(restoreS3Config)
+    }
     telemetryStore.capture('restore_success', 'diagnostic', {
-      provider: selectedProvider.value,
+      provider: source.value === 'account' ? 'account' : selectedProvider.value,
       result: 'success',
     })
     router.push('/unlock-vault')
@@ -998,5 +1117,36 @@ h2 {
   .vault-picker {
     max-height: 180px;
   }
+}
+
+.restore-source-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.restore-source-tabs button {
+  flex: 1;
+  min-height: 38px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface);
+  color: var(--app-text-secondary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.restore-source-tabs button.active {
+  border-color: var(--app-accent);
+  color: var(--app-text-primary);
+}
+
+.account-restore-panel .actions {
+  justify-content: flex-start;
+}
+
+.error-text {
+  color: var(--app-danger, #c0392b);
 }
 </style>
