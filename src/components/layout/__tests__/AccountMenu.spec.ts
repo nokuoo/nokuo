@@ -80,7 +80,7 @@ describe('AccountMenu', () => {
     vi.clearAllMocks()
   })
 
-  it('shows a login trigger when signed out and reveals login plus menu actions after opening', async () => {
+  it('shows a single-line login trigger when signed out and opens login directly without a nested menu', async () => {
     const wrapper = mount(AccountMenu, {
       props: {
         collapsed: false,
@@ -97,6 +97,7 @@ describe('AccountMenu', () => {
 
     expect(trigger.exists()).toBe(true)
     expect(trigger.text()).toContain('登录')
+    expect(trigger.text()).not.toContain('未登录')
     expect(wrapper.text()).not.toContain('未登录账户')
     expect(wrapper.text()).not.toContain('登录后可查看订阅')
     expect(wrapper.text()).not.toContain('升级 Plus')
@@ -104,17 +105,10 @@ describe('AccountMenu', () => {
     await trigger.trigger('click')
     await nextTick()
 
-    expect(document.body.textContent).toContain('登录')
-    expect(document.body.textContent).toContain('设置')
-    expect(document.body.textContent).toContain('锁定 Vault')
-
-    // Dropdown content portals to document.body, outside the wrapper subtree.
-    const loginButtons = Array.from(document.body.querySelectorAll('button'))
-      .filter((button) => button.textContent.trim() === '登录')
-    expect(loginButtons.length).toBe(1)
-    loginButtons[0].click()
-    await nextTick()
+    // 未登录点击直达登录框，不展开嵌套菜单（弹层内容会 portal 到 body）
     expect(hoisted.openAuthDialog).toHaveBeenCalledWith('login')
+    expect(document.body.textContent).not.toContain('设置')
+    expect(document.body.textContent).not.toContain('锁定 Vault')
 
     wrapper.unmount()
   })

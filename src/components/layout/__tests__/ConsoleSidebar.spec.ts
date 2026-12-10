@@ -323,7 +323,7 @@ describe('ConsoleSidebar', () => {
     expect(wrapper.find('button[title="账号与凭据"] .sidebar-count-badge').exists()).toBe(false)
   })
 
-  it('emits lock-vault from the exposed footer lock button', async () => {
+  it('emits lock-vault from the exposed header lock button', async () => {
     const wrapper = mount(ConsoleSidebar, {
       global: {
         plugins: [i18n],
@@ -339,6 +339,25 @@ describe('ConsoleSidebar', () => {
     await lockButton.trigger('click')
 
     expect(wrapper.emitted('lock-vault')).toHaveLength(1)
+  })
+
+  it('exposes settings in the footer regardless of account menu state', async () => {
+    const wrapper = mount(ConsoleSidebar, {
+      global: {
+        plugins: [i18n],
+        stubs: {
+          // AccountMenu 被 stub，footer 设置按钮仍是真实渲染：未登录（无账号弹层）也应能进设置
+          AccountMenu: true,
+        },
+      },
+    })
+
+    const settingsButton = wrapper.get('button.sidebar-settings-button')
+    expect(settingsButton.attributes('title')).toBe('设置')
+
+    await settingsButton.trigger('click')
+
+    expect(wrapper.emitted('open-settings')).toHaveLength(1)
   })
 
   it('updates visible labels when locale switches without remounting', async () => {

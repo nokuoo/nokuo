@@ -30,18 +30,22 @@
           type="button"
           role="radio"
           class="sync-mode-option"
-          :class="{ active: currentMode === opt.value, disabled: opt.disabled }"
-          :aria-checked="currentMode === opt.value"
+          :class="{ active: currentMode === opt.value, pending: pendingMode === opt.value, disabled: opt.disabled }"
+          :aria-checked="displayMode === opt.value"
           :disabled="opt.disabled"
-          @click="selectMode(opt.value)"
+          @click="handleModeOptionClick(opt.value)"
         >
-          <component :is="opt.icon" class="sync-mode-option-icon" />
+          <span class="sync-mode-option-icon-tile">
+            <component :is="opt.icon" class="sync-mode-option-icon" />
+          </span>
           <span class="sync-mode-option-copy">
             <strong>{{ opt.label }}</strong>
-            <small v-if="currentMode !== opt.value && opt.disabledReason">{{ opt.disabledReason }}</small>
+            <small v-if="currentMode !== opt.value && opt.disabledReason" class="is-reason">{{ opt.disabledReason }}</small>
+            <small v-else-if="opt.desc">{{ opt.desc }}</small>
           </span>
-          <span v-if="currentMode === opt.value" class="status-token success">{{ $t('settings.syncMode.current') }}</span>
+          <span v-if="currentMode === opt.value" class="status-token" :class="opt.value === 'account' && accountSessionExpired ? 'warning' : 'success'">{{ opt.value === 'account' && accountSessionExpired ? $t('settings.syncMode.sessionExpired') : $t('settings.syncMode.current') }}</span>
           <span v-else-if="opt.badge" class="status-token warning">{{ opt.badge }}</span>
+          <span v-else class="sync-mode-radio" aria-hidden="true" />
         </button>
       </div>
 
@@ -62,7 +66,7 @@
     </div>
 
     <div class="settings-card sync-panel-card">
-      <div v-if="currentMode !== 'local'" class="settings-row">
+      <div v-if="currentMode !== 'local' && !pendingMode" class="settings-row">
         <div class="settings-row-copy">
           <strong>{{ $t('settings.syncMode.manualSyncLabel') }}</strong>
         </div>
@@ -75,7 +79,7 @@
         </div>
       </div>
 
-      <div v-if="currentMode === 'local'">
+      <div v-if="displayMode === 'local'">
       <div class="sync-path-row">
         <span>{{ $t('settings.syncSummary.vaultPathLabel') }}</span>
         <strong :title="vaultStore.state.vaultRoot || ''">{{ vaultStore.state.vaultRoot || $t('settings.security.notConnected') }}</strong>
@@ -117,8 +121,8 @@
       </div>
       </div>
 
-      <div v-if="currentMode === 's3' || showS3ConfigPreview">
-        <p v-if="showS3ConfigPreview && currentMode !== 's3'" class="sync-panel-hint">{{ $t('settings.syncMode.previewHint') }}</p>
+      <div v-if="displayMode === 's3'">
+        <p v-if="currentMode !== 's3'" class="sync-panel-hint">{{ $t('settings.syncMode.previewHint') }}</p>
         <p v-if="!vaultStore.state.isUnlocked" class="sync-panel-hint">{{ $t('settings.syncMode.lockedCredentialsHint') }}</p>
 
         <S3ConnectionForm
@@ -149,14 +153,6 @@
               <CheckCircle2 v-else :size="15" />
               {{ isTesting ? $t('settings.s3.testing') : $t('settings.s3.testConn') }}
             </AppButton>
-            <AppButton
-              v-if="showS3ConfigPreview && currentMode !== 's3'"
-              variant="primary"
-              :disabled="isModeSwitchBusy || !hasS3RequiredFields || !vaultStore.state.isUnlocked"
-              @click="selectMode('s3')"
-            >
-              {{ $t('settings.syncMode.enableS3') }}
-            </AppButton>
             <span v-if="testResult" class="feedback-pill" :class="testResult.success ? 'success' : 'error'">
               {{ testResult.message }}
             </span>
@@ -164,28 +160,67 @@
         </div>
       </div>
 
-      <div v-else-if="currentMode === 'account'">
-      <div class="settings-row">
+      <div v-else-if="displayMode === 'account'">
+      <div v-if="currentMode === 'account'" class="settings-row">
         <div class="settings-row-copy">
           <strong>{{ $t('settings.accountSync.statusEnabled') }}</strong>
           <span>{{ $t('settings.accountSync.enabledDesc') }}</span>
         </div>
         <div class="action-bar">
-          <AppButton variant="danger" :disabled="isModeSwitchBusy || !vaultStore.state.isUnlocked" @click="selectMode('local')">
+          <AppButton variant="danger" :disabled="isModeSwitchBusy || !vaultStore.state.isUnlocked" @click="handleModeOptionClick('local')">
             {{ $t('settings.accountSync.unbind') }}
           </AppButton>
         </div>
       </div>
+
+      <div v-else class="settings-row">
+        <div class="settings-row-copy">
+          <strong>{{ $t('settings.syncMode.account') }}</strong>
+          <span>{{ $t('settings.syncMode.accountDesc') }}</span>
+        </div>
+        <div class="action-bar">
+          <AppButton v-if="accountSessionExpired" variant="primary" @click="accountUiStore.openAuthDialog('login')">
+            {{ $t('settings.accountSync.loginFirst') }}
+          </AppButton>
+        </div>
+      </div>
+      </div>
+
+      <div v-if="pendingMode && pendingMode !== currentMode" class="sync-apply-bar">
+        <span class="sync-apply-copy">
+          {{ $t('settings.syncMode.applyHint', { mode: pendingModeLabel }) }}
+        </span>
+        <div class="sync-apply-actions">
+          <AppButton variant="secondary" :disabled="isModeSwitchBusy" @click="cancelPendingMode">
+            {{ $t('common.cancel') }}
+          </AppButton>
+          <AppButton
+            variant="primary"
+            :disabled="isModeSwitchBusy || (pendingMode === 's3' && !hasS3RequiredFields)"
+            @click="applyPendingMode"
+          >
+            {{ pendingApplyLabel }}
+          </AppButton>
+        </div>
       </div>
     </div>
 
-    <div v-if="currentMode !== 'local' && (syncStatus || remoteSyncingFiles.length > 0 || remoteErrorFiles.length > 0 || remoteConflictEntries.length > 0)" class="settings-card settings-flat-section sync-mode-section">
+    <div v-if="currentMode !== 'local' && !pendingMode && (accountSessionExpired || syncStatus || remoteSyncingFiles.length > 0 || remoteErrorFiles.length > 0 || remoteConflictEntries.length > 0)" class="settings-card settings-flat-section sync-mode-section">
       <div class="section-head inline compact">
         <div>
           <h3>{{ $t('settings.syncSummary.remoteSyncStatusTitle') }}</h3>
         </div>
       </div>
 
+      <div v-if="accountSessionExpired" class="file-status warning">
+        <AlertTriangle :size="13" />
+        <span>{{ $t('settings.syncMode.sessionExpiredDesc') }}</span>
+        <AppButton variant="secondary" size="sm" @click="accountUiStore.openAuthDialog('login')">
+          {{ $t('settings.accountSync.loginFirst') }}
+        </AppButton>
+      </div>
+
+      <template v-else>
       <span v-if="syncStatus" class="feedback-pill" :class="syncStatus.success ? 'success' : 'error'">
         {{ syncStatus.message }}
       </span>
@@ -228,10 +263,11 @@
           </AppButton>
         </div>
       </div>
+      </template>
 
     </div>
 
-    <div class="sync-advanced">
+    <div class="sync-advanced settings-card">
       <div class="section-head inline compact">
         <div>
           <h3>{{ $t('settings.syncMode.advancedTitle') }}</h3>
@@ -370,7 +406,7 @@ const isAccountSyncBusy = ref(false)
 const bindProgress = ref<{ current: number; total: number; path: string } | null>(null)
 const isModeSwitchBusy = ref(false)
 const modeSwitchStatus = ref<{ success: boolean; message: string } | null>(null)
-const showS3ConfigPreview = ref(false)
+const pendingMode = ref<VaultSyncMode | null>(null)
 const showAdvancedOps = ref(false)
 const resolvingDocId = ref<string | null>(null)
 const modeVersion = ref(0)
@@ -392,6 +428,19 @@ const currentMode = computed<VaultSyncMode>(() => {
   void modeVersion.value
   return vaultStore.getSyncMode()
 })
+const displayMode = computed<VaultSyncMode>(() => pendingMode.value ?? currentMode.value)
+const pendingModeLabel = computed(() => {
+  if (pendingMode.value === 'account') return t('settings.syncMode.account')
+  if (pendingMode.value === 's3') return t('settings.syncMode.s3')
+  if (pendingMode.value === 'local') return t('settings.syncMode.local')
+  return ''
+})
+const pendingApplyLabel = computed(() => {
+  if (pendingMode.value === 'account') return t('settings.accountSync.enable')
+  if (pendingMode.value === 's3') return t('settings.syncMode.enableS3')
+  return t('settings.syncMode.switchToLocalConfirm')
+})
+const accountSessionExpired = computed(() => !accountStore.isAuthenticated || accountStore.accessTokenExpired)
 const modeIcon = computed(() => {
   if (currentMode.value === 'account') return UserRound
   if (currentMode.value === 's3') return Cloud
@@ -400,6 +449,7 @@ const modeIcon = computed(() => {
 const modeStatusLabel = computed(() => {
   const mode = currentMode.value
   if (mode === 'account') {
+    if (accountSessionExpired.value) return t('settings.syncMode.sessionExpired')
     return vaultStore.isAccountBound()
       ? t('settings.accountSync.statusEnabled')
       : t('settings.syncMode.local')
@@ -416,7 +466,7 @@ const modeStatusLabel = computed(() => {
 const modeStatusClass = computed(() => {
   if (!vaultStore.state.isUnlocked) return 'warning'
   if (currentMode.value === 'local') return syncStore.config.enabled ? 'success' : 'warning'
-  if (currentMode.value === 'account') return accountStore.isAuthenticated ? 'success' : 'warning'
+  if (currentMode.value === 'account') return accountSessionExpired.value ? 'warning' : 'success'
   return cloudSyncAvailable.value ? 'success' : 'warning'
 })
 
@@ -478,6 +528,7 @@ const modeOptions = computed(() => {
       value: 'local' as VaultSyncMode,
       icon: Folder,
       label: t('settings.syncMode.local'),
+      desc: t('settings.syncMode.localDesc'),
       badge: '',
       disabledReason: commonReason,
       disabled: commonDisabled,
@@ -486,6 +537,7 @@ const modeOptions = computed(() => {
       value: 'account' as VaultSyncMode,
       icon: UserRound,
       label: t('settings.syncMode.account'),
+      desc: t('settings.syncMode.accountDesc'),
       badge: accountStore.isAuthenticated ? '' : t('settings.syncMode.notLoggedIn'),
       disabledReason: !native ? t('settings.syncMode.browserOnly') : commonReason,
       disabled: commonDisabled || !native,
@@ -494,6 +546,7 @@ const modeOptions = computed(() => {
       value: 's3' as VaultSyncMode,
       icon: Cloud,
       label: t('settings.syncMode.s3'),
+      desc: t('settings.syncMode.s3Desc'),
       badge: hasS3RequiredFields.value ? '' : t('settings.syncMode.configPending'),
       disabledReason: !native ? t('settings.syncMode.browserOnly') : commonReason,
       disabled: commonDisabled || !native,
@@ -580,19 +633,27 @@ function switchConfirmCopy(mode: VaultSyncMode): { title: string; message: strin
   }
 }
 
-async function selectMode(mode: VaultSyncMode) {
+function handleModeOptionClick(mode: VaultSyncMode) {
   if (isModeSwitchBusy.value || isAnySyncOperationActive.value) return
-  if (mode === currentMode.value) {
-    showS3ConfigPreview.value = false
-    return
-  }
   if (!vaultStore.state.isUnlocked || !vaultStore.canWriteCurrentVault()) return
-  if (mode === 'account' && !accountStore.isAuthenticated) {
+  pendingMode.value = mode === currentMode.value ? null : mode
+}
+
+function cancelPendingMode() {
+  pendingMode.value = null
+  modeSwitchStatus.value = null
+}
+
+async function applyPendingMode() {
+  const mode = pendingMode.value
+  if (!mode || mode === currentMode.value) return
+  if (isModeSwitchBusy.value || isAnySyncOperationActive.value) return
+  if (!vaultStore.state.isUnlocked || !vaultStore.canWriteCurrentVault()) return
+  if (mode === 'account' && accountSessionExpired.value) {
     accountUiStore.openAuthDialog('login')
     return
   }
   if (mode === 's3') {
-    showS3ConfigPreview.value = true
     if (!hasS3RequiredFields.value) return
     const tested = await runS3Test()
     if (!tested) return
@@ -671,7 +732,7 @@ async function runModeSwitch(mode: VaultSyncMode) {
       await vaultStore.setVaultSyncMode('local')
     }
     modeVersion.value += 1
-    showS3ConfigPreview.value = false
+    pendingMode.value = null
     modeSwitchStatus.value = { success: true, message: t('settings.syncMode.switchDone') }
     await refreshSummary()
   } catch (e: any) {
@@ -878,164 +939,283 @@ async function handleLocalRefresh() {
 </script>
 
 <style scoped>
+.sync-setting {
+  display: grid;
+  align-content: start;
+  gap: var(--app-space-5);
+  max-width: 800px;
+}
+
 .settings-card {
+  padding: var(--app-space-3) var(--app-space-4);
   border: 1px solid var(--app-border-soft);
-  border-radius: var(--app-radius-md);
+  border-radius: var(--app-radius-lg);
   background: var(--app-surface);
   box-shadow: none;
 }
-.settings-card {
-  padding: var(--app-space-3) 14px;
-}
+
+/* 状态行：状态项是胶囊，上次同步时间是纯文本 */
 .sync-status-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 18px;
-  font-size: var(--app-font-sm);
-  color: var(--app-text-secondary);
+  gap: var(--app-space-2);
 }
+
 .sync-status-item {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-}
-.sync-status-item.success {
-  color: var(--app-success);
-}
-.sync-status-item.warning {
-  color: var(--app-warning);
-}
-.sync-status-item.muted {
-  color: var(--app-text-muted);
-}
-.sync-picker-label {
+  gap: var(--app-space-15);
+  min-height: var(--app-control-xs);
+  padding: var(--app-space-1) var(--app-space-2);
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius-pill);
+  background: var(--app-surface-subtle);
+  color: var(--app-text-secondary);
   font-size: var(--app-font-sm);
   font-weight: 600;
-  color: var(--app-text-muted);
-  margin-bottom: var(--app-space-2);
-}
-.sync-panel-card {
-  padding: var(--app-space-2) var(--app-space-4);
-}
-.sync-panel-card > .settings-row:first-child,
-.sync-panel-card > div:first-child > .sync-path-row:first-child {
-  border-top: 0;
-}
-.sync-panel-hint {
-  margin: 0 0 var(--app-space-3);
-  color: var(--app-text-muted);
-  font-size: var(--app-font-sm);
   line-height: 1.4;
-}
-.sync-advanced .section-head h3 {
-  color: var(--app-text-muted);
-  font-size: var(--app-font-sm);
-  font-weight: 600;
-}
-.settings-flat-section {
-  display: grid;
-  gap: 0;
-}
-.sync-mode-section {
-  gap: 0;
-}
-.sync-path-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 12px;
-  align-items: center;
-  padding: 10px 0;
-  border-top: 1px solid var(--app-border-soft);
-}
-.sync-path-row span {
-  color: var(--app-text-muted);
-  font-size: var(--app-font-sm);
-}
-.sync-path-row strong {
-  min-width: 0;
-  color: var(--app-text-primary);
-  font-size: var(--app-font-sm);
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sync-progress-head span,
-.sync-progress-head strong {
-  color: var(--app-text-primary);
-  font-size: var(--app-font-base);
-  line-height: 1.35;
+
+.sync-status-item.success {
+  border-color: color-mix(in srgb, var(--app-success) 18%, var(--app-border-soft));
+  background: color-mix(in srgb, var(--app-success-soft) 62%, var(--app-surface));
+  color: var(--app-success);
 }
+
+.sync-status-item.warning {
+  border-color: color-mix(in srgb, var(--app-warning) 18%, var(--app-border-soft));
+  background: color-mix(in srgb, var(--app-warning-soft) 62%, var(--app-surface));
+  color: var(--app-warning);
+}
+
+.sync-status-item.muted {
+  padding-inline: var(--app-space-1);
+  border-color: transparent;
+  background: transparent;
+  color: var(--app-text-muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
 .summary-icon {
-  width: 15px;
-  height: 15px;
+  width: 13px;
+  height: 13px;
   flex-shrink: 0;
 }
+
 .success {
   color: var(--app-success);
 }
+
 .warning {
   color: var(--app-warning);
 }
+
 .error {
   color: var(--app-danger);
 }
+
 .info {
   color: var(--app-info);
 }
-.section-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-1);
-  margin-bottom: 10px;
-}
-.section-head.compact {
-  margin-bottom: 10px;
-}
-.section-head.inline {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-}
-.section-head h3 {
-  margin: 0;
-  font-size: var(--app-font-base);
-  line-height: 1.35;
-  font-weight: 650;
-}
-.section-head p {
-  margin: 0;
-  color: var(--app-text-muted);
-  font-size: var(--app-font-sm);
-  line-height: 1.4;
-}
-.advanced-toggle {
-  width: fit-content;
-  min-height: var(--app-control-sm);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--app-space-15);
-  border: 1px solid var(--app-border-soft);
-  border-radius: var(--app-radius-md);
-  background: var(--app-surface);
-  color: var(--app-text-secondary);
-  padding: 0 var(--app-space-3);
+
+.sync-picker-label {
+  margin-bottom: var(--app-space-2);
   font-size: var(--app-font-sm);
   font-weight: 600;
-  cursor: pointer;
+  color: var(--app-text-muted);
 }
-.advanced-toggle:hover {
+
+/* 同步方式：纵向选项卡片 */
+.sync-mode-options {
+  display: grid;
+  gap: var(--app-space-2);
+}
+
+.sync-mode-option {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-3);
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-surface);
+  color: var(--app-text-secondary);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--app-motion-fast, 0.16s ease), border-color var(--app-motion-fast, 0.16s ease), box-shadow var(--app-motion-fast, 0.16s ease);
+}
+
+.sync-mode-option:hover:not(:disabled) {
   border-color: var(--app-border-strong);
   background: var(--app-surface-hover);
 }
-.advanced-toggle svg {
-  transition: transform var(--app-motion-base);
+
+.sync-mode-option:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--app-focus-ring);
 }
-.advanced-toggle svg.open {
-  transform: rotate(180deg);
+
+.sync-mode-option.active {
+  border-color: color-mix(in srgb, var(--app-accent) 42%, var(--app-border-soft));
+  background: color-mix(in srgb, var(--app-accent-soft) 55%, var(--app-surface));
+  color: var(--app-text-primary);
 }
+
+.sync-mode-option.disabled,
+.sync-mode-option:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.sync-mode-option > .status-token,
+.sync-mode-option > .sync-mode-radio {
+  margin-left: auto;
+  flex: none;
+}
+
+.sync-mode-option-icon-tile {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface-muted);
+  color: var(--app-text-secondary);
+}
+
+.sync-mode-option.active .sync-mode-option-icon-tile {
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+}
+
+.sync-mode-option-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.sync-mode-option-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+}
+
+.sync-mode-option-copy strong {
+  color: var(--app-text-primary);
+  font-size: var(--app-font-base);
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.sync-mode-option-copy small {
+  color: var(--app-text-muted);
+  font-size: var(--app-font-sm);
+  line-height: 1.45;
+}
+
+.sync-mode-option-copy small.is-reason {
+  color: var(--app-warning);
+}
+
+.sync-mode-radio {
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--app-border-strong);
+  border-radius: 50%;
+  background: transparent;
+}
+
+/* 待选（预览）态：与「使用中」的淡底卡片区分，选中待切换的用描边强调 */
+.sync-mode-option.pending {
+  border-color: var(--app-accent);
+  background: var(--app-surface);
+  box-shadow: 0 0 0 1px var(--app-accent);
+}
+
+.sync-mode-options:has(.pending) .sync-mode-option.active {
+  border-color: var(--app-border-soft);
+  background: var(--app-surface);
+  box-shadow: none;
+}
+
+.sync-mode-option.pending .sync-mode-radio {
+  border-color: var(--app-accent);
+  background: var(--app-accent);
+  box-shadow: inset 0 0 0 3px var(--app-surface);
+}
+
+/* 应用栏：选好目标模式、看完配置后在这里确认切换 */
+.sync-apply-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-4);
+  margin-top: var(--app-space-3);
+  padding-top: var(--app-space-4);
+  border-top: 1px solid var(--app-border-soft);
+}
+
+.sync-apply-copy {
+  color: var(--app-text-secondary);
+  font-size: var(--app-font-sm);
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.sync-apply-actions {
+  display: flex;
+  flex: none;
+  gap: var(--app-space-2);
+}
+
+@media (max-width: 900px) {
+  .sync-apply-bar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .sync-apply-actions {
+    justify-content: flex-end;
+  }
+}
+
+.status-token {
+  margin-left: auto;
+  flex: none;
+}
+
+.sync-mode-option-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.sync-mode-option-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+}
+
+.sync-mode-option-copy strong {
+  color: var(--app-text-primary);
+  font-size: var(--app-font-sm);
+  line-height: 1.35;
+}
+
+.sync-mode-option-copy small {
+  color: var(--app-text-muted);
+  font-size: var(--app-font-xs);
+  line-height: 1.45;
+}
+
 .status-token {
   display: inline-flex;
   align-items: center;
@@ -1051,23 +1231,88 @@ async function handleLocalRefresh() {
   font-weight: 600;
   white-space: nowrap;
 }
+
 .status-token.success {
   color: var(--app-success);
   border-color: color-mix(in srgb, var(--app-success) 16%, var(--app-border-soft));
 }
+
 .status-token.warning {
   color: var(--app-warning);
   border-color: color-mix(in srgb, var(--app-warning) 16%, var(--app-border-soft));
 }
-.sync-restore-row {
-  margin-top: 4px;
-  border-top: 1px solid var(--app-border-soft);
+
+/* 切换进度 */
+.sync-progress-panel {
+  display: grid;
+  gap: var(--app-space-2);
+  margin-top: var(--app-space-3);
+  padding: 14px 16px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius-lg);
+  background: color-mix(in srgb, var(--app-surface) 76%, var(--app-surface-muted));
 }
-.sync-restore-button {
-  min-width: 132px;
-  justify-content: center;
-  padding-inline: var(--app-space-4);
+
+.sync-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-3);
 }
+
+.sync-progress-head span,
+.sync-progress-head strong {
+  color: var(--app-text-primary);
+  font-size: var(--app-font-base);
+  line-height: 1.35;
+}
+
+.sync-progress-head strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-progress-track {
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--app-radius-pill);
+  background: var(--app-accent-muted);
+}
+
+.sync-progress-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--app-accent);
+  transition: width var(--app-motion-base);
+}
+
+.sync-progress-panel p {
+  margin: 0;
+  overflow: hidden;
+  color: var(--app-text-muted);
+  font-family: var(--app-font-mono);
+  font-size: var(--app-font-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 主卡片行节奏 */
+.sync-panel-card {
+  padding: var(--app-space-2) var(--app-space-4);
+}
+
+.sync-panel-card > .settings-row:first-child,
+.sync-panel-card > div:first-child > .sync-path-row:first-child {
+  border-top: 0;
+}
+
+.sync-panel-hint {
+  margin: 0 0 var(--app-space-3);
+  color: var(--app-text-muted);
+  font-size: var(--app-font-sm);
+  line-height: 1.4;
+}
+
 .settings-row,
 .settings-action-row {
   display: flex;
@@ -1075,54 +1320,78 @@ async function handleLocalRefresh() {
   justify-content: space-between;
   gap: var(--app-space-4);
   min-width: 0;
-  padding: 11px 0;
+  padding: 13px 0;
   border-top: 1px solid var(--app-border-soft);
 }
+
 .settings-row.is-block {
   display: grid;
   align-items: start;
   justify-content: stretch;
   gap: 10px;
 }
+
 .settings-row-copy {
   min-width: 0;
   display: grid;
   gap: var(--app-space-1);
 }
+
 .settings-row-copy strong {
   color: var(--app-text-primary);
   font-size: var(--app-font-base);
   font-weight: 650;
   line-height: 1.35;
 }
+
 .settings-row-copy span {
   color: var(--app-text-muted);
   font-size: var(--app-font-sm);
   line-height: 1.45;
 }
-.settings-action-list {
+
+.sync-path-row {
   display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 13px 0;
   border-top: 1px solid var(--app-border-soft);
 }
-.settings-action-row {
-  border-top: 0;
+
+.sync-path-row span {
+  color: var(--app-text-muted);
+  font-size: var(--app-font-sm);
 }
-.settings-action-row + .settings-action-row {
-  border-top: 1px solid var(--app-border-soft);
+
+.sync-path-row strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--app-text-primary);
+  font-size: var(--app-font-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.settings-action-row.danger {
-  color: var(--app-danger);
+
+.action-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
 }
+
 .switch {
   width: 42px;
   height: 24px;
+  padding: 3px;
   border: 0;
   border-radius: var(--app-radius-pill);
   background: rgba(136, 147, 162, 0.45);
   cursor: pointer;
-  padding: 3px;
   flex: 0 0 auto;
 }
+
 .switch span {
   display: block;
   width: 18px;
@@ -1132,23 +1401,20 @@ async function handleLocalRefresh() {
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
   transition: transform var(--app-motion-base);
 }
+
 .switch.checked {
   background: var(--app-accent);
 }
+
 .switch.checked span {
   transform: translateX(18px);
 }
+
 .switch:disabled {
   opacity: 0.48;
   cursor: not-allowed;
 }
-.action-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding-top: 2px;
-}
+
 .feedback-pill {
   display: inline-flex;
   align-items: center;
@@ -1161,54 +1427,59 @@ async function handleLocalRefresh() {
   font-size: var(--app-font-sm);
   font-weight: 600;
 }
+
 .feedback-pill.success {
   background: color-mix(in srgb, var(--app-success-soft) 58%, var(--app-surface));
   color: var(--app-success);
 }
+
 .feedback-pill.error {
   background: var(--app-danger-soft);
   color: var(--app-danger);
 }
-.sync-progress-panel {
+
+/* 远程同步状态 */
+.settings-flat-section {
   display: grid;
-  gap: var(--app-space-2);
-  padding: 14px;
-  border: 1px solid var(--app-border-soft);
-  border-radius: var(--app-radius-md);
-  background: color-mix(in srgb, var(--app-surface) 76%, var(--app-surface-muted));
 }
-.sync-progress-head {
+
+.section-head {
   display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+  margin-bottom: 10px;
+}
+
+.section-head.compact {
+  margin-bottom: 10px;
+}
+
+.section-head.inline {
+  flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: var(--app-space-3);
+  gap: 14px;
 }
-.sync-progress-track {
-  height: 8px;
-  overflow: hidden;
-  border-radius: var(--app-radius-pill);
-  background: rgba(136, 147, 162, 0.18);
+
+.section-head h3 {
+  margin: 0;
+  font-size: var(--app-font-base);
+  font-weight: 650;
+  line-height: 1.35;
 }
-.sync-progress-track span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--app-accent);
-  transition: width var(--app-motion-base);
-}
-.sync-progress-panel p {
+
+.section-head p {
   margin: 0;
   color: var(--app-text-muted);
-  font-family: var(--app-font-mono);
   font-size: var(--app-font-sm);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.4;
 }
+
 .file-status-list {
   display: grid;
   gap: var(--app-space-2);
 }
+
 .file-status {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1220,22 +1491,101 @@ async function handleLocalRefresh() {
   color: var(--app-text-secondary);
   font-size: var(--app-font-sm);
 }
+
 .file-status span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
 .file-status small {
   color: var(--app-text-muted);
 }
+
 .file-status.error {
   background: color-mix(in srgb, var(--app-danger-soft) 58%, var(--app-surface));
   color: var(--app-danger);
 }
+
 .file-status.warning {
   background: color-mix(in srgb, var(--app-warning-soft) 58%, var(--app-surface));
   color: var(--app-warning);
 }
+
+/* 高级操作 */
+.sync-advanced .section-head h3 {
+  color: var(--app-text-muted);
+  font-size: var(--app-font-sm);
+  font-weight: 600;
+}
+
+.sync-advanced .section-head {
+  margin-bottom: var(--app-space-2);
+}
+
+.advanced-toggle {
+  width: fit-content;
+  min-height: var(--app-control-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-15);
+  padding: 0 var(--app-space-3);
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius-pill);
+  background: var(--app-surface);
+  color: var(--app-text-secondary);
+  font-size: var(--app-font-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--app-motion-fast, 0.16s ease), border-color var(--app-motion-fast, 0.16s ease);
+}
+
+.advanced-toggle:hover {
+  border-color: var(--app-border-strong);
+  background: var(--app-surface-hover);
+}
+
+.advanced-toggle:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--app-focus-ring);
+}
+
+.advanced-toggle svg {
+  transition: transform var(--app-motion-base);
+}
+
+.advanced-toggle svg.open {
+  transform: rotate(180deg);
+}
+
+.settings-action-list {
+  display: grid;
+  border-top: 1px solid var(--app-border-soft);
+}
+
+.settings-action-row {
+  border-top: 0;
+}
+
+.settings-action-row + .settings-action-row {
+  border-top: 1px solid var(--app-border-soft);
+}
+
+.settings-action-row.danger {
+  color: var(--app-danger);
+}
+
+.sync-restore-row {
+  margin-top: 4px;
+  border-top: 1px solid var(--app-border-soft);
+}
+
+.sync-restore-button {
+  min-width: 132px;
+  justify-content: center;
+  padding-inline: var(--app-space-4);
+}
+
 .spin {
   animation: rotate 0.9s linear infinite;
 }
@@ -1250,31 +1600,27 @@ async function handleLocalRefresh() {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+
+  .sync-mode-option,
+  .sync-progress-track span,
+  .switch span,
+  .advanced-toggle,
+  .advanced-toggle svg {
+    transition: none;
+  }
+}
+
 @media (max-width: 900px) {
-  .settings-view {
-    flex-direction: column;
+  .sync-mode-options {
+    grid-template-columns: 1fr;
   }
 
-  .settings-sidebar {
-    width: 100%;
-    flex-direction: row;
-    overflow-x: auto;
-    border-right: 0;
-    border-bottom: 1px solid var(--app-border-soft);
-  }
-
-  .settings-nav-item {
-    min-width: 150px;
-  }
-
-  .settings-main {
-    padding: 18px;
-  }
-
-  .summary-strip,
   .section-head.inline,
   .action-bar,
-  .empty-action,
   .settings-row,
   .settings-action-row {
     align-items: stretch;
@@ -1286,102 +1632,8 @@ async function handleLocalRefresh() {
     gap: 6px;
   }
 
-  .sync-help-action {
-    margin-left: 0;
-  }
-
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .bucket-discovery-row {
-    flex-direction: column;
-  }
-
-  .security-layout,
-  .bulk-action-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .section-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
   .file-status {
     grid-template-columns: auto minmax(0, 1fr);
-  }
-
-}
-.sync-mode-options {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border: 1px solid var(--app-border-soft);
-  border-radius: var(--app-radius-md);
-  overflow: hidden;
-  background: var(--app-surface);
-}
-.sync-mode-option {
-  display: flex;
-  align-items: center;
-  gap: var(--app-space-2);
-  text-align: left;
-  padding: 9px 12px;
-  border: 0;
-  border-right: 1px solid var(--app-border-soft);
-  background: transparent;
-  color: var(--app-text-secondary);
-  cursor: pointer;
-}
-.sync-mode-option:last-child {
-  border-right: 0;
-}
-.sync-mode-option > .status-token {
-  margin-left: auto;
-  flex: none;
-}
-.sync-mode-option:hover:not(:disabled) {
-  border-color: var(--app-border-strong);
-  background: var(--app-surface-hover);
-}
-.sync-mode-option.active {
-  border-color: var(--app-accent);
-  background: var(--app-surface-hover);
-  color: var(--app-text-primary);
-}
-.sync-mode-option.disabled,
-.sync-mode-option:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-.sync-mode-option-icon {
-  flex: none;
-  width: 16px;
-  height: 16px;
-}
-.sync-mode-option-copy {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.sync-mode-option-copy strong {
-  color: var(--app-text-primary);
-  font-size: var(--app-font-sm);
-}
-.sync-mode-option-copy span {
-  font-size: var(--app-font-sm);
-  line-height: 1.5;
-}
-.sync-mode-option-copy small {
-  color: var(--app-text-muted);
-  font-size: var(--app-font-xs, var(--app-font-sm));
-}
-
-@media (max-width: 900px) {
-  .sync-mode-options {
-    grid-template-columns: 1fr;
   }
 }
 </style>

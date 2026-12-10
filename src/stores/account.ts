@@ -75,7 +75,8 @@ export const useAccountStore = defineStore('account', () => {
     if (!session.value.accessTokenExpiresAt) return 0
     return new Date(session.value.accessTokenExpiresAt).getTime() - Date.now()
   })
-  const accessTokenExpiringSoon = computed(() => accessTokenExpiresInMs.value > 0 && accessTokenExpiresInMs.value < refreshExpiryWarningMs)
+  const accessTokenExpiringSoon = computed(() => Boolean(session.value.accessTokenExpiresAt) && accessTokenExpiresInMs.value < refreshExpiryWarningMs)
+  const accessTokenExpired = computed(() => Boolean(session.value.accessTokenExpiresAt) && accessTokenExpiresInMs.value <= 0)
 
   const avatarObjectUrl = ref<string | null>(null)
   let loadedAvatarUrl = ''
@@ -464,6 +465,7 @@ export const useAccountStore = defineStore('account', () => {
     subscriptionStatus,
     accessTokenExpiresInMs,
     accessTokenExpiringSoon,
+    accessTokenExpired,
     init,
     refreshAccount,
     getFreshAccessToken,

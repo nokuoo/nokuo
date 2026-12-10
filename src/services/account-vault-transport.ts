@@ -53,12 +53,23 @@ export const createAccountVaultTransport = ({ getAccessToken }: AccountVaultTran
     return { response, data }
   }
 
+  const SESSION_EXPIRED_MESSAGE = 'Session expired. Please sign in again.'
+
   // HTTP-level failures resolve with status+data; only network errors throw.
   // On 401 the token is force-refreshed once and the request retried once.
+  // Without a usable token the request is not sent at all: an unauthenticated
+  // retry only surfaces the server's "Missing authorization header" per file,
+  // which hides that the real problem is an expired sign-in.
   const requestWithStatus = async (path: string, init: RequestInit = {}) => {
-    let result = await rawRequest(path, init, await getAccessToken(false))
+    const token = await getAccessToken(false)
+    if (!token) throw new Error(SESSION_EXPIRED_MESSAGE)
+    let result = await rawRequest(path, init, token)
     if (result.response.status === 401) {
-      result = await rawRequest(path, init, await getAccessToken(true))
+      const refreshed = await getAccessToken(true)
+      if (!refreshed || refreshed === token) {
+        throw new Error(SESSION_EXPIRED_MESSAGE)
+      }
+      result = await rawRequest(path, init, refreshed)
     }
     return result
   }

@@ -13,33 +13,7 @@
         <router-view />
       </div>
     </div>
-    <div v-if="criticalOperationActive" class="critical-operation-overlay" role="alert" aria-live="assertive">
-      <div class="critical-operation-card">
-        <div class="critical-operation-status" aria-hidden="true">
-          <div class="critical-operation-spinner"></div>
-        </div>
-        <div class="critical-operation-content">
-          <strong class="critical-operation-title">
-            {{ activeCriticalOperation?.reason || criticalOperationTitle }}
-          </strong>
-          <p class="critical-operation-description">{{ criticalOperationDescription }}</p>
-          <div class="critical-operation-progress">
-            <div class="critical-operation-progress-head">
-              <span class="critical-operation-detail">
-                {{ activeCriticalOperation?.progress?.detail || $t('syncProtection.preparing') }}
-              </span>
-              <strong>{{ criticalOperationPercent }}%</strong>
-            </div>
-            <div class="critical-operation-progress-track">
-              <span :style="{ width: `${criticalOperationPercent}%` }"></span>
-            </div>
-            <small v-if="criticalOperationCountText" class="critical-operation-count">
-              {{ criticalOperationCountText }}
-            </small>
-          </div>
-        </div>
-      </div>
-    </div>
+    <CriticalOperationOverlay />
     <AppNotifications />
     <AppConfirmDialog />
     <AccountAuthDialog
@@ -58,6 +32,7 @@ import { useI18n } from 'vue-i18n'
 import AppTitlebar from '@/components/layout/window-titlebar/AppTitlebar.vue'
 import AppNotifications from '@/components/ui/AppNotifications.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
+import CriticalOperationOverlay from '@/components/ui/CriticalOperationOverlay.vue'
 import AccountAuthDialog from '@/components/features/account/AccountAuthDialog.vue'
 import { useVaultStore } from './stores/vault'
 import { useDevWorkspaceStore } from './stores/devWorkspace'
@@ -84,39 +59,9 @@ const accountUiStore = useAccountUiStore()
 const logger = createLogger('App')
 const windowFrameController = createWindowFrameController()
 const criticalOperationActive = criticalOperationService.isActive
-const activeCriticalOperation = criticalOperationService.activeOperation
 const showDesktopWindowFrame = windowFrameController.isFrameVisible
 const desktopPlatform = useDesktopPlatform()
 const showDesktopWindowMenuBar = computed(() => host.runtime.hasNativeHost)
-const criticalOperationPercent = computed(() => {
-  const progress = activeCriticalOperation.value?.progress
-  if (!progress) return 5
-  if (progress.total && progress.total > 0 && typeof progress.current === 'number') {
-    return Math.min(100, Math.max(5, Math.round((progress.current / progress.total) * 100)))
-  }
-  if (typeof progress.percent === 'number' && Number.isFinite(progress.percent)) {
-    return Math.min(100, Math.max(5, Math.round(progress.percent)))
-  }
-  return 5
-})
-const criticalOperationTitle = computed(() => (
-  activeCriticalOperation.value?.kind === 'update'
-    ? t('updateProtection.title')
-    : t('syncProtection.title')
-))
-const criticalOperationDescription = computed(() => (
-  activeCriticalOperation.value?.kind === 'update'
-    ? t('updateProtection.description')
-    : t('syncProtection.description')
-))
-const criticalOperationCountText = computed(() => {
-  const progress = activeCriticalOperation.value?.progress
-  if (!progress?.total || typeof progress.current !== 'number') return ''
-  return t('syncProtection.progressCount', {
-    current: Math.min(progress.current, progress.total),
-    total: progress.total,
-  })
-})
 
 // Init theme
 useThemeStore()
@@ -154,9 +99,6 @@ function handleBeforeUnload(event: BeforeUnloadEvent) {
 
 function blockCriticalInteraction(event: Event) {
   if (!criticalOperationActive.value) return
-
-  const target = event.target as HTMLElement | null
-  if (target?.closest?.('.critical-operation-overlay')) return
 
   event.preventDefault()
   event.stopPropagation()
@@ -304,178 +246,4 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-.critical-operation-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  display: grid;
-  place-items: center;
-  padding: var(--app-space-6, 32px);
-  background: var(--app-overlay, rgba(13, 24, 33, 0.46));
-  backdrop-filter: blur(6px);
-  pointer-events: auto;
-}
-
-.critical-operation-card {
-  width: min(620px, 100%);
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  gap: var(--app-space-5, 24px);
-  align-items: start;
-  padding: 28px 30px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-xl);
-  background: var(--app-surface-elevated, rgba(251, 252, 250, 0.96));
-  color: var(--app-text-primary, #16222e);
-  box-shadow: var(--app-shadow-modal, 0 24px 60px rgba(13, 24, 33, 0.28));
-}
-
-.critical-operation-status {
-  width: 48px;
-  height: 48px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--app-radius-lg);
-  background: var(--app-accent-soft, #deefe9);
-}
-
-.critical-operation-content {
-  min-width: 0;
-}
-
-.critical-operation-title {
-  display: block;
-  margin-bottom: var(--app-space-2, 8px);
-  font-size: var(--app-font-2xl);
-  line-height: 1.35;
-  font-weight: 700;
-  letter-spacing: 0;
-}
-
-.critical-operation-description {
-  margin: 0;
-  max-width: 520px;
-  font-size: var(--app-font-md);
-  line-height: 1.7;
-  color: var(--app-text-secondary, #4f5f6d);
-}
-
-.critical-operation-progress {
-  display: grid;
-  gap: 9px;
-  margin-top: var(--app-space-5, 24px);
-}
-
-.critical-operation-progress-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--app-space-4, 16px);
-  align-items: baseline;
-  font-size: var(--app-font-base);
-  line-height: 1.35;
-  color: var(--app-text-secondary, #4f5f6d);
-}
-
-.critical-operation-detail {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.critical-operation-progress-head strong {
-  min-width: 42px;
-  margin: 0;
-  text-align: right;
-  font-size: var(--app-font-xl);
-  line-height: 1;
-  font-weight: 700;
-  color: var(--app-text-primary, #16222e);
-  font-variant-numeric: tabular-nums;
-}
-
-.critical-operation-progress-track {
-  height: 7px;
-  overflow: hidden;
-  border-radius: var(--app-radius-pill);
-  background: var(--app-accent-muted, rgba(31, 111, 97, 0.15));
-}
-
-.critical-operation-progress-track span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--app-accent, #1f6f61);
-  transition: width var(--app-motion-base, 0.2s ease);
-}
-
-.critical-operation-count {
-  font-size: var(--app-font-sm);
-  line-height: 1.4;
-  color: var(--app-text-muted, #7e8c99);
-  font-variant-numeric: tabular-nums;
-}
-
-.critical-operation-spinner {
-  width: 28px;
-  height: 28px;
-  flex: 0 0 auto;
-  border: 3px solid rgba(31, 111, 97, 0.16);
-  border-top-color: var(--app-accent, #1f6f61);
-  border-radius: var(--app-radius-pill);
-  animation: critical-operation-spin 0.8s linear infinite;
-}
-
-@media (max-width: 640px) {
-  .critical-operation-overlay {
-    padding: 18px;
-    align-items: end;
-  }
-
-  .critical-operation-card {
-    grid-template-columns: 40px minmax(0, 1fr);
-    gap: var(--app-space-3, 12px);
-    padding: 22px;
-  }
-
-  .critical-operation-status {
-    width: 40px;
-    height: 40px;
-  }
-
-  .critical-operation-spinner {
-    width: 24px;
-    height: 24px;
-  }
-
-  .critical-operation-title {
-    font-size: var(--app-font-xl);
-  }
-
-  .critical-operation-description {
-    font-size: var(--app-font-base);
-    line-height: 1.55;
-  }
-
-  .critical-operation-progress {
-    margin-top: 20px;
-  }
-
-  .critical-operation-progress-head {
-    gap: var(--app-space-3, 12px);
-    font-size: var(--app-font-sm);
-  }
-
-  .critical-operation-progress-head strong {
-    min-width: 36px;
-    font-size: var(--app-font-lg);
-  }
-}
-
-@keyframes critical-operation-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 </style>

@@ -1,13 +1,15 @@
 <template>
-  <DropdownMenu>
+  <DropdownMenu :open="menuOpen" @update:open="handleMenuOpenUpdate">
     <DropdownMenuTrigger
       as="button"
       class="account-menu-trigger"
       :class="{ 'is-collapsed': collapsed }"
       type="button"
-      aria-haspopup="menu"
+      :aria-haspopup="isAuthenticated ? 'menu' : undefined"
+      :aria-expanded="isAuthenticated ? menuOpen : undefined"
       :aria-label="triggerLabel"
       :title="triggerLabel"
+      @click="handleTriggerClick"
     >
       <span class="account-menu-avatar" aria-hidden="true">
         <img v-if="isAuthenticated && accountStore.avatarObjectUrl && !avatarImgError" :src="accountStore.avatarObjectUrl" alt="" class="account-menu-avatar-img" @error="avatarImgError = true" />
@@ -16,9 +18,8 @@
       </span>
       <span v-if="!collapsed" class="account-menu-trigger-text">
         <span class="account-menu-trigger-label">{{ triggerLabel }}</span>
-        <span v-if="triggerSubLabel" class="account-menu-trigger-sublabel">{{ triggerSubLabel }}</span>
       </span>
-      <ChevronRight v-if="!collapsed" :size="14" class="account-menu-chevron" />
+      <ChevronDown v-if="!collapsed && isAuthenticated" :size="14" class="account-menu-chevron" />
     </DropdownMenuTrigger>
 
     <DropdownMenuContent :content-class="['account-menu-dropdown', { collapsed }]">
@@ -26,6 +27,9 @@
         <div v-if="isAuthenticated" class="account-menu-head">
           <div class="account-menu-head-title">
             {{ userEmailLabel }}
+          </div>
+          <div v-if="headSubLabel" class="account-menu-head-sublabel">
+            {{ headSubLabel }}
           </div>
         </div>
 
@@ -36,13 +40,6 @@
             <button class="menu-item-button" type="button" @click="handleOpenProfile">
               <UserRound :size="15" />
               <span>{{ $t('account.menuPersonalProfile') }}</span>
-            </button>
-          </DropdownMenuItem>
-          <DropdownMenuItem>
-            <button class="menu-item-button" type="button" @click="handleOpenSettings">
-              <Settings :size="15" />
-              <span>{{ $t('sidebar.settings') }}</span>
-              <small class="menu-item-shortcut">Ctrl+,</small>
             </button>
           </DropdownMenuItem>
           <DropdownMenuItem>
@@ -59,32 +56,11 @@
               <span>{{ $t('sidebar.lockVault') }}</span>
             </button>
           </DropdownMenuItem>
+          <div v-if="!props.showLockAction" class="menu-divider"></div>
           <DropdownMenuItem>
-            <button class="menu-item-button danger" type="button" @click="handleLogout">
+            <button class="menu-item-button" type="button" @click="handleLogout">
               <LogOut :size="15" />
               <span>{{ $t('account.logout') }}</span>
-            </button>
-          </DropdownMenuItem>
-        </template>
-
-        <template v-else>
-          <DropdownMenuItem>
-            <button class="menu-item-button" type="button" @click="handleOpenLogin">
-              <LogIn :size="15" />
-              <span>{{ $t('account.login') }}</span>
-            </button>
-          </DropdownMenuItem>
-          <div class="menu-divider"></div>
-          <DropdownMenuItem>
-            <button class="menu-item-button" type="button" @click="handleOpenSettings">
-              <Settings :size="15" />
-              <span>{{ $t('sidebar.settings') }}</span>
-            </button>
-          </DropdownMenuItem>
-          <DropdownMenuItem v-if="props.showLockAction">
-            <button class="menu-item-button danger" type="button" @click="handleLockVault">
-              <Lock :size="15" />
-              <span>{{ $t('sidebar.lockVault') }}</span>
             </button>
           </DropdownMenuItem>
         </template>
@@ -95,7 +71,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { BarChart3, ChevronRight, Lock, LogIn, LogOut, Settings, UserRound } from 'lucide-vue-next'
+import { BarChart3, ChevronRight, ChevronDown, Lock, LogOut, UserRound } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { confirmDialogService } from '@/services/confirm-dialog-service'
@@ -134,12 +110,28 @@ const triggerLabel = computed(() => {
   if (!isAuthenticated.value) return t('account.login')
   return accountStore.user?.displayName || accountStore.user?.email || t('account.menuGuestTitle')
 })
-const triggerSubLabel = computed(() => {
-  if (!isAuthenticated.value) return t('account.notSignedIn')
+const headSubLabel = computed(() => {
   const currentUser = accountStore.user
   if (currentUser?.displayName && currentUser.email) return currentUser.email
   return ''
 })
+
+// 未登录时触发器直接打开登录框，不再套一层重复的登录菜单；
+// 已登录时才展开账号菜单（受控 open，登录态切换时自动收起）
+const menuOpen = ref(false)
+watch(isAuthenticated, () => {
+  menuOpen.value = false
+})
+
+function handleMenuOpenUpdate(open: boolean) {
+  menuOpen.value = isAuthenticated.value ? open : false
+}
+
+function handleTriggerClick() {
+  if (!isAuthenticated.value) {
+    handleOpenLogin()
+  }
+}
 
 function handleOpenProfile() {
   window.dispatchEvent(new CustomEvent('nokuo-open-account-settings'))
@@ -147,10 +139,6 @@ function handleOpenProfile() {
 
 function handleOpenUsage() {
   handleOpenProfile()
-}
-
-function handleOpenSettings() {
-  emit('open-settings')
 }
 
 function handleOpenLogin() {
@@ -184,19 +172,21 @@ async function handleLogout() {
 </script>
 
 <style scoped>
+/* 单行触发器：无边框浅色填充（参考常见账号菜单样式），
+   已登录显示名字、未登录显示「登录」，副信息只出现在弹层头部 */
 .account-menu-trigger {
   width: 100%;
   min-width: 40px;
-  min-height: 48px;
+  min-height: 40px;
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
   flex: 0 0 auto;
   gap: var(--app-space-2);
-  padding: 6px 10px;
-  border: 1px solid var(--app-border-soft);
+  padding: 6px 10px 6px 6px;
+  border: 0;
   border-radius: var(--app-radius-lg);
-  background: color-mix(in srgb, var(--app-surface) 82%, var(--app-surface-muted));
+  background: color-mix(in srgb, var(--app-surface) 62%, transparent);
   color: var(--app-text-secondary);
   cursor: pointer;
   font: inherit;
@@ -210,7 +200,7 @@ async function handleLogout() {
 }
 
 .account-menu-trigger:hover {
-  background: color-mix(in srgb, var(--app-accent-soft) 42%, transparent);
+  background: var(--app-surface-selected);
   color: var(--app-text-primary);
 }
 
@@ -220,24 +210,15 @@ async function handleLogout() {
 }
 
 .account-menu-trigger-text {
-  display: grid;
-  gap: 1px;
+  flex: 1 1 auto;
   min-width: 0;
   text-align: left;
 }
 
 .account-menu-trigger-label {
+  display: block;
   font-size: var(--app-font-base);
-  font-weight: 600;
-  line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.account-menu-trigger-sublabel {
-  font-size: var(--app-font-xs);
-  color: var(--app-text-muted);
+  font-weight: 500;
   line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -278,13 +259,14 @@ async function handleLogout() {
   gap: var(--app-space-05);
 }
 
+/* 弹层左缘对齐触发器、宽度与侧边栏同量级，不再宽出触发器一大截悬空 */
 .account-menu-dropdown {
-  width: 260px;
-  padding: var(--app-space-2);
+  width: 228px;
+  padding: 10px;
 }
 
 .account-menu-dropdown.collapsed {
-  width: 244px;
+  width: 228px;
 }
 
 .account-menu-head {
@@ -296,9 +278,16 @@ async function handleLogout() {
 .account-menu-head-title {
   color: var(--app-text-primary);
   font-size: var(--app-font-base);
-  font-weight: 600;
-  line-height: 1.2;
+  font-weight: 500;
+  line-height: 1.3;
   word-break: break-word;
+}
+
+.account-menu-head-sublabel {
+  color: var(--app-text-muted);
+  font-size: var(--app-font-sm);
+  line-height: 1.3;
+  word-break: break-all;
 }
 
 .menu-divider {
