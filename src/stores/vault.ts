@@ -157,11 +157,12 @@ const assertSupportedVaultConfigVersion = (config: VaultConfigV1) => {
 }
 
 const generateRecoveryKey = () => {
-  const bytes = new Uint8Array(10) // 20 hex chars
+  // 16 字节 = 128 位熵，全部写进密钥串（旧格式只用了前 8 字节）。旧库的密钥仍按原串派生，不受影响。
+  const bytes = new Uint8Array(16)
   crypto.getRandomValues(bytes)
   const hex = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase()
-  // Format: VAULT-XXXX-XXXX-XXXX-XXXX
-  return `VAULT-${hex.slice(0, 4)}-${hex.slice(4, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}`
+  // Format: VAULT-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX
+  return `VAULT-${hex.match(/.{4}/g)?.join('-')}`
 }
 
 const defaultVaultConfig = async (password: string): Promise<{ config: VaultConfigV1; masterKey: Uint8Array; recoveryKey: string }> => {

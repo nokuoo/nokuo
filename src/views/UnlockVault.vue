@@ -61,7 +61,7 @@
           </label>
           <div class="field">
             <input id="unlock-recovery-key" ref="recoveryInputRef" v-model="recoveryKeyInput"
-              placeholder="VAULT-XXXX-XXXX-XXXX" class="input-field code-input" autocomplete="off"
+              placeholder="VAULT-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" class="input-field code-input" autocomplete="off"
               :aria-invalid="errorMsg ? 'true' : undefined" spellcheck="false" autocapitalize="characters"
               @input="clearError" />
           </div>

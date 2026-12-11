@@ -502,15 +502,56 @@ export const createVaultRemoteSyncService = ({
     localNodes: ManifestNodeShape[] = [],
     remoteNodes: ManifestNodeShape[] = [],
     dirtyDocIds: Set<string>,
-    preferLocalTree = false,
+    baseNodes?: ManifestNodeShape[],
   ) => {
-    if (dirtyDocIds.size === 0 && !preferLocalTree) return remoteNodes
+    const cloneNodes = (nodes: ManifestNodeShape[]) => JSON.parse(JSON.stringify(nodes || [])) as ManifestNodeShape[]
 
-    const merged = JSON.parse(JSON.stringify(localNodes || [])) as ManifestNodeShape[]
-    const localIds = new Set(merged.map((node) => node?.id).filter(Boolean))
+    // 无基线（旧同步状态）：保持原行为——本地树优先，只追加远端新增节点。
+    if (!baseNodes) {
+      const merged = cloneNodes(localNodes)
+      const localIds = new Set(merged.map((node) => node?.id).filter(Boolean))
+      for (const remoteNode of remoteNodes || []) {
+        const nodeId = remoteNode?.id
+        if (!nodeId || localIds.has(nodeId) || dirtyDocIds.has(nodeId)) continue
+        merged.push(remoteNode)
+      }
+      return merged
+    }
+
+    // 三方合并：本地未改的节点采用远端版本（含删除与改名/移动）；
+    // 本地新增、本地删除过的节点不因远端残留而复活；双方都改时本地优先。
+    const baseById = new Map(baseNodes.map((node) => [node?.id, node] as const))
+    const remoteById = new Map((remoteNodes || []).map((node) => [node?.id, node] as const))
+    const merged: ManifestNodeShape[] = []
+
+    for (const localNode of cloneNodes(localNodes)) {
+      const nodeId = localNode?.id
+      if (!nodeId || dirtyDocIds.has(nodeId)) {
+        merged.push(localNode)
+        continue
+      }
+      const baseNode = baseById.get(nodeId)
+      const remoteNode = remoteById.get(nodeId)
+      if (!remoteNode) {
+        const locallyChanged = !baseNode || JSON.stringify(baseNode) !== JSON.stringify(localNode)
+        if (locallyChanged) merged.push(localNode)
+        continue
+      }
+      // 基线里有且本地未改 → 采用远端版本（远端改名/移动/删除生效）；
+      // 基线里没有（本地新建或刚同步的）或本地改过 → 本地优先。
+      if (baseNode && JSON.stringify(baseNode) === JSON.stringify(localNode)) {
+        merged.push(remoteNode)
+      } else {
+        merged.push(localNode)
+      }
+    }
+
+    const localIds = new Set((localNodes || []).map((node) => node?.id).filter(Boolean))
     for (const remoteNode of remoteNodes || []) {
       const nodeId = remoteNode?.id
       if (!nodeId || localIds.has(nodeId) || dirtyDocIds.has(nodeId)) continue
+      // 基线里有、本地没有 = 本地删过，不能被远端残留节点复活。
+      if (baseById.has(nodeId)) continue
       merged.push(remoteNode)
     }
     return merged
@@ -639,16 +680,31 @@ export const createVaultRemoteSyncService = ({
 
     isFlushingOutbox = true
     let stoppedByError = false
+    let hasDeferredConflicts = false
 
     try {
       await waitForPendingOutboxWrites()
       const localState = await loadLocalSyncState()
+      // 冲突操作本轮先隔离：同文档后续操作与清单发布顺延，其余文档继续上传（见 catch）。
+      const deferredConflictOps: typeof localState.outbox = []
+      const deferredDocIds = new Set<string>()
+      const deferredPaths = new Set<string>()
 
       while (localState.outbox.length > 0) {
         if (!isRemoteSyncActive()) break
 
         const operation = localState.outbox.shift()
         if (!operation) continue
+
+        if (hasDeferredConflicts && (
+          operation.kind === 'sync-manifest'
+          || operation.kind === 'sync-doc-index'
+          || (operation.docId && deferredDocIds.has(operation.docId))
+          || deferredPaths.has(operation.relativePath)
+        )) {
+          deferredConflictOps.push(operation)
+          continue
+        }
 
         updateRemoteSyncStatus(operation.relativePath, {
           state: 'syncing',
@@ -766,12 +822,28 @@ export const createVaultRemoteSyncService = ({
             state: 'error',
             lastError: error instanceof Error ? error.message : String(error),
           })
+          const isRemoteConflict = error instanceof Error
+            && error.message.startsWith('Remote conflict detected for')
+          if (isRemoteConflict) {
+            // 只隔离这一篇（等用户解决冲突），不堵死后面所有文档的上传；
+            // 循环结束后统一放回队头并落盘，本轮不再重试它。
+            deferredConflictOps.push(operation)
+            if (operation.docId) deferredDocIds.add(operation.docId)
+            deferredPaths.add(operation.relativePath)
+            hasDeferredConflicts = true
+            continue
+          }
           localState.outbox.unshift(operation)
           await persistLocalSyncState(localState)
           scheduleRemoteSyncRetry('error')
           stoppedByError = true
           break
         }
+      }
+
+      if (deferredConflictOps.length > 0) {
+        localState.outbox.unshift(...deferredConflictOps)
+        await persistLocalSyncState(localState)
       }
 
       await waitForPendingOutboxWrites()
@@ -782,13 +854,15 @@ export const createVaultRemoteSyncService = ({
         await uploadDocIndexIfChanged()
         await uploadManifestIfChanged()
         localState.lastPushedAt = Date.now()
+        // 发布成功后把当前树记为三方合并基线。
+        localState.lastSyncedNodes = JSON.parse(JSON.stringify(state.manifest.nodes || []))
         await persistLocalSyncState(localState)
       }
     } finally {
       isFlushingOutbox = false
 
       const localState = await loadLocalSyncState()
-      if (!stoppedByError && localState.outbox.length > 0 && isRemoteSyncActive()) {
+      if (!stoppedByError && !hasDeferredConflicts && localState.outbox.length > 0 && isRemoteSyncActive()) {
         resetRemoteSyncRetryBackoff()
         void flushOutbox().catch((error) => console.warn('[S3 Sync] Follow-up flush failed', error))
       } else if (localState.outbox.length === 0) {
@@ -1006,8 +1080,6 @@ export const createVaultRemoteSyncService = ({
     for (const item of localState.outbox) {
       if (item.docId) dirtyDocIds.add(item.docId)
     }
-    const hasPendingManifestChange = Boolean(localState.files['manifest.enc']?.dirty)
-      || localState.outbox.some((item) => item.kind === 'sync-manifest' || item.relativePath === 'manifest.enc')
     const hasPendingLocalChange = hasAnyPendingLocalChange(localState)
     const stagedWrites: Array<{ docId: string; relativePath: string; base64: string; content: string; entry: ManifestV2['docs'][string] }> = []
     const mergeWrites: Array<{ docId: string; title: string; content: string; remoteEntry: ManifestV2['docs'][string]; remoteContent: string }> = []
@@ -1015,7 +1087,7 @@ export const createVaultRemoteSyncService = ({
     const api = requireNativeHost()
 
     nextManifest.nodes = hasPendingLocalChange
-      ? applyNodesMerge(currentManifest.nodes, remoteManifest.nodes || [], dirtyDocIds, hasPendingManifestChange)
+      ? applyNodesMerge(currentManifest.nodes, remoteManifest.nodes || [], dirtyDocIds, localState.lastSyncedNodes)
       : remoteManifest.nodes || []
     nextManifest.expandedFolders = hasPendingLocalChange
       ? currentManifest.expandedFolders || []
@@ -1115,12 +1187,20 @@ export const createVaultRemoteSyncService = ({
       delete remoteSyncConflicts[docId]
     }
 
+    const preservedLocalOnlyDocIds: string[] = []
     for (const docId of Object.keys(currentManifest.docs)) {
-      if (!remoteManifest.docs[docId] && !hasQueuedDocChange(localState, docId)) {
+      if (remoteManifest.docs[docId] || hasQueuedDocChange(localState, docId)) continue
+      const docState = localState.docs[docId]
+      // 从未同步成功（无基线）或本地有未推改动的文档是本机新建的内容，不能按
+      // 「远端没有」当删除处理，否则离线新建会第一次同步时消失。
+      if (!docState?.dirty && docState?.baseRevisionId) {
         delete nextManifest.docs[docId]
         deleteCachedKey(docKeyCache, docId)
         delete localState.docs[docId]
         removedDocIds.push(docId)
+      } else {
+        preservedLocalOnlyDocIds.push(docId)
+        localState.docs[docId] = { ...docState, dirty: true }
       }
     }
 
@@ -1162,6 +1242,34 @@ export const createVaultRemoteSyncService = ({
 
     if (removedDocIds.length > 0) {
       state.manifest.nodes = (state.manifest.nodes || []).filter((node) => !removedDocIds.includes(node?.id))
+    }
+
+    // 保留下来的本地独有文档补排队上传，否则远端清单（即将发布的索引）会指向不存在的内容文件。
+    for (const docId of preservedLocalOnlyDocIds) {
+      const entry = state.manifest.docs[docId]
+      if (!entry) continue
+      const content = await readDocumentContent(docId).catch(() => null)
+      if (content === null) {
+        console.warn(`[S3 Sync] Preserved local-only document could not be read for upload: ${docId}`)
+        continue
+      }
+      const docState = localState.docs[docId]
+      await syncOutbox.enqueueUpload({
+        relativePath: entry.file,
+        docId,
+        revision: entry.revision,
+        revisionId: entry.revisionId,
+        content,
+        contentHash: entry.contentHash,
+        baseRevisionId: docState?.baseRevisionId,
+        baseContent: docState?.baseContent,
+        baseContentHash: docState?.baseContentHash,
+      })
+    }
+
+    // 本地无待传改动时合并结果即远端树，记为新的合并基线；有待传改动时基线保持不动。
+    if (!hasPendingLocalChange) {
+      localState.lastSyncedNodes = JSON.parse(JSON.stringify(nextManifest.nodes || []))
     }
 
     localState.lastPulledAt = Date.now()
@@ -1354,6 +1462,10 @@ export const createVaultRemoteSyncService = ({
     if (failedCount > 0) {
       throw new Error(`Failed to upload ${failedCount} file(s); remote vault is incomplete`)
     }
+
+    const localState = await loadLocalSyncState()
+    localState.lastSyncedNodes = JSON.parse(JSON.stringify(state.manifest.nodes || []))
+    await persistLocalSyncState(localState)
   }
 
   const downloadAllFromS3 = async (onProgress?: FullRemoteSyncProgressHandler) => {
