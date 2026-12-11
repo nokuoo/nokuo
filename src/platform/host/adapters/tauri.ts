@@ -117,6 +117,17 @@ export const tauriHost: Host = {
       return invoke('store_set_blob_value', { key, value })
     },
   },
+  credentials: {
+    get(key) {
+      return invoke('credential_get', { key })
+    },
+    set(key, value) {
+      return invoke('credential_set', { key, value })
+    },
+    delete(key) {
+      return invoke('credential_delete', { key })
+    },
+  },
   content: {
     saveFileContent(id, content) {
       return invoke('save_file_content', { id, content })

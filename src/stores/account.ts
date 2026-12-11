@@ -162,7 +162,7 @@ export const useAccountStore = defineStore('account', () => {
   }
 
   const syncSession = async () => {
-    const storedSession = accountService.loadSession() || emptySession()
+    const storedSession = await accountService.loadSessionWithSecrets() || emptySession()
     session.value = storedSession
 
     if (!storedSession.accessToken) {
@@ -416,39 +416,6 @@ export const useAccountStore = defineStore('account', () => {
     return result
   }
 
-  const cancelSubscription = async () => {
-    if (!session.value.accessToken) {
-      throw new Error('Please login first')
-    }
-
-    const result = await accountService.cancelSubscription(session.value.accessToken)
-    mergeUserSnapshot(result.account)
-    await loadPlans()
-    return result.account
-  }
-
-  const activatePlus = async () => {
-    if (!session.value.accessToken) {
-      throw new Error('Please login first')
-    }
-
-    const result = await accountService.activatePlus(session.value.accessToken)
-    mergeUserSnapshot(result.account)
-    await loadPlans()
-    return result.account
-  }
-
-  const markPastDue = async () => {
-    if (!session.value.accessToken) {
-      throw new Error('Please login first')
-    }
-
-    const result = await accountService.markPastDue(session.value.accessToken)
-    mergeUserSnapshot(result.account)
-    await loadPlans()
-    return result.account
-  }
-
   return {
     session,
     plans,
@@ -489,8 +456,5 @@ export const useAccountStore = defineStore('account', () => {
     logout,
     checkout,
     openBillingPortal,
-    cancelSubscription,
-    activatePlus,
-    markPastDue,
   }
 })

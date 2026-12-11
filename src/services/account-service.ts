@@ -152,14 +152,54 @@ const loadStoredSession = (): AccountSession => {
   }
 }
 
+// refresh token（180 天）只进系统钥匙串；localStorage 只留会话其余字段。
+const REFRESH_TOKEN_CREDENTIAL_KEY = 'account-refresh-token'
+
+const keychainAvailable = () => host.runtime.kind === 'tauri' && typeof host.credentials?.get === 'function'
+
 const saveStoredSession = (session: AccountSession) => {
   if (!isStorageAvailable()) return
-  browserStorage.setJson(ACCOUNT_SESSION_KEY, session)
+  if (!keychainAvailable()) {
+    browserStorage.setJson(ACCOUNT_SESSION_KEY, session)
+    return
+  }
+
+  const { refreshToken, ...withoutRefresh } = session
+  browserStorage.setJson(ACCOUNT_SESSION_KEY, withoutRefresh)
+  if (refreshToken) {
+    void host.credentials.set(REFRESH_TOKEN_CREDENTIAL_KEY, refreshToken).catch(() => {
+      // 钥匙串不可用时降级回 localStorage，保证登录不被卡死。
+      browserStorage.setJson(ACCOUNT_SESSION_KEY, session)
+    })
+  } else {
+    void host.credentials.delete(REFRESH_TOKEN_CREDENTIAL_KEY).catch(() => undefined)
+  }
+}
+
+const loadStoredSessionWithSecrets = async (): Promise<AccountSession> => {
+  const session = loadStoredSession()
+  if (!keychainAvailable()) return session
+
+  try {
+    const stored = await host.credentials.get(REFRESH_TOKEN_CREDENTIAL_KEY)
+    if (stored) return { ...session, refreshToken: stored }
+    if (session.refreshToken) {
+      // 旧版明文：迁移进钥匙串并从 localStorage 抹掉（迁移失败则保持原样）。
+      await host.credentials.set(REFRESH_TOKEN_CREDENTIAL_KEY, session.refreshToken)
+      const { refreshToken: _migrated, ...withoutRefresh } = session
+      if (isStorageAvailable()) browserStorage.setJson(ACCOUNT_SESSION_KEY, withoutRefresh)
+    }
+  } catch {
+    // 钥匙串读不到就用 localStorage 里的那份（旧版或降级时写入的）。
+  }
+  return session
 }
 
 const clearStoredSession = () => {
-  if (!isStorageAvailable()) return
-  browserStorage.remove(ACCOUNT_SESSION_KEY)
+  if (isStorageAvailable()) browserStorage.remove(ACCOUNT_SESSION_KEY)
+  if (keychainAvailable()) {
+    void host.credentials.delete(REFRESH_TOKEN_CREDENTIAL_KEY).catch(() => undefined)
+  }
 }
 
 export const accountService = {
@@ -290,12 +330,6 @@ export const accountService = {
     }, accessToken)
   },
 
-  async cancelSubscription(accessToken: string) {
-    return httpRequest<{ success: boolean; account: AccountSnapshot }>('/api/billing/subscription/cancel', {
-      method: 'POST',
-    }, accessToken)
-  },
-
   async customerPortal(accessToken: string, payload?: { returnUrl?: string }) {
     return httpRequest<PortalResult>('/api/billing/customer-portal', {
       method: 'POST',
@@ -314,19 +348,8 @@ export const accountService = {
     return httpRequest<{ success: boolean; plans: AccountPlan[]; account?: AccountSnapshot }>('/api/billing/plans', {}, accessToken)
   },
 
-  async activatePlus(accessToken: string) {
-    return httpRequest<{ success: boolean; account: AccountSnapshot }>('/api/billing/subscription/plus', {
-      method: 'POST',
-    }, accessToken)
-  },
-
-  async markPastDue(accessToken: string) {
-    return httpRequest<{ success: boolean; account: AccountSnapshot }>('/api/billing/mark-past-due', {
-      method: 'POST',
-    }, accessToken)
-  },
-
   loadSession: loadStoredSession,
+  loadSessionWithSecrets: loadStoredSessionWithSecrets,
 
   saveSession(session: AccountSession) {
     saveStoredSession(session)

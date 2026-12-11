@@ -38,9 +38,9 @@ describe('json content-type empty body guard', () => {
     expect(calls[0].init?.body).toBeUndefined()
   })
 
-  it('sends {} for bodyless POST in accountService (cancel subscription)', async () => {
+  it('sends {} for bodyless POST in accountService (customer portal)', async () => {
     const calls = installFetch()
-    await accountService.cancelSubscription('token')
+    await accountService.customerPortal('token')
     expect(calls[0].init?.method).toBe('POST')
     expect(calls[0].init?.body).toBe('{}')
   })

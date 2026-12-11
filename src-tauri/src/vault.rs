@@ -11,10 +11,14 @@ use crate::storage::{
 };
 
 fn validate_relative_path(relative_path: &str) -> Result<(), String> {
+    // 空路径与 "." 会解析到库根目录本身：vault_delete("") 等于删掉整库，必须在这拦住。
+    if relative_path.is_empty() {
+        return Err("Invalid path".into());
+    }
     let path = Path::new(relative_path);
     for component in path.components() {
         match component {
-            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) | Component::CurDir => {
                 return Err("Invalid path".into())
             }
             _ => {}
@@ -137,4 +141,30 @@ pub fn vault_delete(app: AppHandle, relative_path: String) -> Result<(), String>
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_relative_path;
+
+    #[test]
+    fn rejects_paths_that_resolve_to_the_vault_root_itself() {
+        assert!(validate_relative_path("").is_err());
+        assert!(validate_relative_path(".").is_err());
+    }
+
+    #[test]
+    fn rejects_traversal_and_absolute_paths() {
+        assert!(validate_relative_path("../evil").is_err());
+        assert!(validate_relative_path("a/../../evil").is_err());
+        assert!(validate_relative_path("/etc/passwd").is_err());
+        assert!(validate_relative_path("./a").is_err());
+    }
+
+    #[test]
+    fn accepts_plain_relative_paths() {
+        assert!(validate_relative_path("vault.json").is_ok());
+        assert!(validate_relative_path("docs/d_abc.enc").is_ok());
+        assert!(validate_relative_path("meta/d_doc.enc").is_ok());
+    }
 }

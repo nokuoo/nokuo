@@ -234,3 +234,33 @@ pub fn copy_file_content(
     }
     Ok(())
 }
+
+// 操作系统钥匙串：账号 refresh token 只存这里，不落 WebView localStorage。
+const CREDENTIAL_SERVICE: &str = "com.nokuo.app";
+
+fn credential_entry(key: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new(CREDENTIAL_SERVICE, key).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn credential_set(key: String, value: String) -> Result<(), String> {
+    credential_entry(&key)?.set_password(&value).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn credential_get(key: String) -> Result<Option<String>, String> {
+    match credential_entry(&key)?.get_password() {
+        Ok(value) => Ok(Some(value)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+#[tauri::command]
+pub fn credential_delete(key: String) -> Result<(), String> {
+    match credential_entry(&key)?.delete_credential() {
+        Ok(()) => Ok(()),
+        Err(keyring::Error::NoEntry) => Ok(()),
+        Err(error) => Err(error.to_string()),
+    }
+}

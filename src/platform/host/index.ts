@@ -90,6 +90,17 @@ export const host: Host = {
       return resolveHost().storage.setBlobValue(key, value)
     },
   },
+  credentials: {
+    get(key) {
+      return resolveHost().credentials.get(key)
+    },
+    set(key, value) {
+      return resolveHost().credentials.set(key, value)
+    },
+    delete(key) {
+      return resolveHost().credentials.delete(key)
+    },
+  },
   content: {
     saveFileContent(id, content) {
       return resolveHost().content.saveFileContent(id, content)

@@ -62,6 +62,17 @@ export const browserHost: Host = {
       return unsupported('storage.setBlobValue')
     },
   },
+  credentials: {
+    async get() {
+      return unsupported('credentials.get')
+    },
+    async set() {
+      return unsupported('credentials.set')
+    },
+    async delete() {
+      return unsupported('credentials.delete')
+    },
+  },
   content: {
     async saveFileContent() {
       return unsupported('content.saveFileContent')
