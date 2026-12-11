@@ -130,7 +130,7 @@ describe('update service', () => {
     expect(hoisted.relaunch).toHaveBeenCalledTimes(1)
   })
 
-  it('shows a friendly message when updater signature verification fails because the key is missing', async () => {
+  it('shows a friendly message when updater signature verification fails', async () => {
     hoisted.check.mockResolvedValue({
       version: '1.0.5',
       downloadAndInstall: async () => {
@@ -143,7 +143,7 @@ describe('update service', () => {
     await updateService.checkForUpdate()
     await updateService.downloadAndRestartUpdate()
 
-    expect(updateService.state.statusMessage).toBe('当前构建的 updater 公钥无效或未配置，无法验证更新包。')
+    expect(updateService.state.statusMessage).toBe('当前构建使用的 updater 公钥与更新包签名不匹配，请重新用同一把密钥重建客户端和更新包。')
     expect(updateService.state.statusTone).toBe('error')
     expect(hoisted.relaunch).not.toHaveBeenCalled()
   })
