@@ -1,5 +1,19 @@
 import _sodium from 'libsodium-wrappers-sumo';
 
+// KDF 参数来自 vault.json（可能来自共享同步目录），恶意值可让解锁耗尽内存/长时间挂起。
+// 钳制到带宽：正常默认是 ops=3、mem=64MiB（见 defaultVaultConfig）。
+export const MAX_KDF_OPSLIMIT = 10
+export const MIN_KDF_MEMLIMIT_BYTES = 8 * 1024 * 1024
+export const MAX_KDF_MEMLIMIT_BYTES = 256 * 1024 * 1024
+
+export const clampKdfParams = (opslimit: number, memlimit: number) => ({
+  opslimit: Math.min(Math.max(Math.floor(Number.isFinite(opslimit) ? opslimit : 1), 1), MAX_KDF_OPSLIMIT),
+  memlimit: Math.min(
+    Math.max(Math.floor(Number.isFinite(memlimit) ? memlimit : MIN_KDF_MEMLIMIT_BYTES), MIN_KDF_MEMLIMIT_BYTES),
+    MAX_KDF_MEMLIMIT_BYTES,
+  ),
+})
+
 export interface EncryptedData {
   ciphertext: string;
   nonce: string;
@@ -44,12 +58,16 @@ export class CryptoService {
       : sodium.randombytes_buf(sodium.crypto_pwhash_SALTBYTES);
 
     // Using Argon2id (default in libsodium for pwhash)
+    const clamped = clampKdfParams(
+      typeof params?.opslimit === 'number' ? params.opslimit : sodium.crypto_pwhash_OPSLIMIT_INTERACTIVE,
+      typeof params?.memlimit === 'number' ? params.memlimit : sodium.crypto_pwhash_MEMLIMIT_INTERACTIVE,
+    );
     const key = sodium.crypto_pwhash(
       sodium.crypto_aead_xchacha20poly1305_ietf_KEYBYTES,
       password,
       saltBytes,
-      typeof params?.opslimit === 'number' ? params.opslimit : sodium.crypto_pwhash_OPSLIMIT_INTERACTIVE,
-      typeof params?.memlimit === 'number' ? params.memlimit : sodium.crypto_pwhash_MEMLIMIT_INTERACTIVE,
+      clamped.opslimit,
+      clamped.memlimit,
       sodium.crypto_pwhash_ALG_ARGON2ID13
     );
 
