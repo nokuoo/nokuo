@@ -1,0 +1,83 @@
+.app-input-shell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.app-input-shell.has-password-toggle .app-input {
+  padding-right: 42px;
+}
+
+.app-input {
+  display: block;
+  width: 100%;
+  min-height: var(--app-control-md);
+  padding: 0 var(--app-space-3);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-surface);
+  color: var(--app-text-primary);
+  font-size: var(--app-font-base);
+  line-height: 1.5;
+  outline: none;
+  transition: border-color var(--app-motion-base), box-shadow var(--app-motion-base), background-color var(--app-motion-base);
+
+  &::placeholder {
+    color: var(--app-text-placeholder);
+  }
+
+  &:focus {
+    border-color: var(--app-accent);
+    box-shadow: 0 0 0 2px var(--app-focus-ring);
+  }
+}
+
+.app-input--textarea {
+  min-height: 112px;
+  padding: 10px var(--app-space-3);
+  resize: vertical;
+}
+
+.app-input--masked-multiline {
+  cursor: text;
+}
+
+.app-input-shell.is-textarea .app-input-toggle {
+  top: 8px;
+  transform: none;
+}
+
+.app-input-toggle {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--app-radius-pill);
+  background: transparent;
+  color: var(--app-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.app-input-toggle:hover {
+  background: rgba(15, 23, 42, 0.05);
+  color: var(--app-text-primary);
+}
+
+.app-input-toggle:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--app-focus-ring);
+}
+
+.tiptap-input-group {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+}

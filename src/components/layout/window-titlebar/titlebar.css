@@ -1,0 +1,204 @@
+.app-titlebar {
+  height: var(--app-window-titlebar-height, 36px);
+  flex: 0 0 var(--app-window-titlebar-height, 36px);
+  display: flex;
+  align-items: center;
+  background: color-mix(in srgb, var(--app-surface-muted) 94%, var(--app-bg));
+  border-bottom: 1px solid var(--app-border-soft);
+  color: var(--app-text-secondary);
+  user-select: none;
+}
+
+.app-titlebar.platform-macos {
+  padding-left: var(--app-space-2);
+}
+
+.app-titlebar-tools,
+.app-titlebar-menus,
+.app-titlebar-controls {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.app-titlebar-tools {
+  gap: var(--app-space-1);
+  padding: 0 var(--app-space-2);
+}
+
+.app-titlebar.platform-macos .app-titlebar-tools {
+  padding-left: var(--app-space-2);
+}
+
+.macos-controls {
+  justify-content: flex-start;
+}
+
+.app-window-controls {
+  height: 100%;
+  display: flex;
+  align-items: center;
+}
+
+.titlebar-tool-button,
+.titlebar-menu-trigger,
+.titlebar-menu-command {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+
+.titlebar-tool-button {
+  width: var(--app-control-xs);
+  height: var(--app-control-xs);
+  border-radius: var(--app-radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.titlebar-tool-button:hover,
+.titlebar-menu-trigger:hover,
+.titlebar-menu-command:hover {
+  background: var(--app-surface-hover);
+  color: var(--app-text-primary);
+}
+
+.titlebar-tool-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.update-button {
+  color: #1d9bf0;
+}
+
+.titlebar-tool-icon.spin {
+  animation: titlebar-spin 1s linear infinite;
+}
+
+.app-titlebar-menus {
+  gap: var(--app-space-05);
+}
+
+.titlebar-menu {
+  position: relative;
+  height: 100%;
+  display: flex;
+  align-items: center;
+}
+
+.titlebar-menu-trigger {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--app-radius-sm);
+  font-size: var(--app-font-base);
+}
+
+.titlebar-menu-popover {
+  position: absolute;
+  top: 32px;
+  left: 0;
+  z-index: 1000;
+  min-width: 180px;
+  padding: var(--app-space-15);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface);
+  box-shadow: var(--app-shadow-popover);
+}
+
+.titlebar-menu-command {
+  width: 100%;
+  min-height: 28px;
+  padding: 0 var(--app-space-2);
+  border-radius: var(--app-radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-4);
+  font-size: var(--app-font-base);
+  white-space: nowrap;
+}
+
+.titlebar-menu-command kbd {
+  color: var(--app-text-muted);
+  font: inherit;
+}
+
+.windows-window-control {
+  width: 46px;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--app-text-primary);
+  cursor: default;
+}
+
+.windows-window-control:hover {
+  background: color-mix(in srgb, var(--app-text-primary) 8%, transparent);
+}
+
+.windows-window-control.close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+.windows-control-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.windows-control-icon.square-icon {
+  width: 11px;
+  height: 11px;
+}
+
+.macos-window-control {
+  width: 12px;
+  height: 12px;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  border-radius: 50%;
+  padding: 0;
+  background: var(--app-surface-muted);
+  cursor: default;
+}
+
+.macos-window-control + .macos-window-control {
+  margin-left: var(--app-space-2);
+}
+
+.macos-window-control.close {
+  background: #ff5f57;
+}
+
+.macos-window-control.minimize {
+  background: #ffbd2e;
+}
+
+.macos-window-control.maximize {
+  background: #28c840;
+}
+
+.app-titlebar-drag-region {
+  align-self: stretch;
+  flex: 1;
+  min-width: 32px;
+}
+
+@keyframes titlebar-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}

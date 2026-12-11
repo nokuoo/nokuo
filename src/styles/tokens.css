@@ -1,0 +1,135 @@
+:root {
+  color-scheme: light;
+
+  --app-bg: #f7f8fa;
+  --app-surface: #ffffff;
+  --app-surface-muted: #f2f4f7;
+  --app-surface-subtle: #e8ebef;
+  --app-surface-hover: #f1f3f5;
+  --app-surface-selected: #e5e8ec;
+  --app-surface-elevated: rgba(255, 255, 255, 0.96);
+  --app-overlay: rgba(15, 23, 42, 0.42);
+
+  --app-text-primary: #111827;
+  --app-text-secondary: #475569;
+  --app-text-muted: #64748b;
+  --app-text-placeholder: #94a3b8;
+  --app-text-inverse: #f8fafc;
+
+  --app-border: rgba(15, 23, 42, 0.13);
+  --app-border-strong: rgba(15, 23, 42, 0.22);
+  --app-border-soft: rgba(15, 23, 42, 0.08);
+
+  --app-accent: #334155;
+  --app-accent-strong: #1f2937;
+  --app-accent-soft: #eef2f6;
+  --app-accent-muted: rgba(51, 65, 85, 0.14);
+  --app-focus-ring: rgba(51, 65, 85, 0.14);
+
+  --app-danger: #b4433d;
+  --app-danger-soft: #fff0ef;
+  --app-warning: #94630c;
+  --app-warning-soft: #fff7df;
+  --app-success: #25744f;
+  --app-success-soft: #e7f5ed;
+  --app-info: #3d5f92;
+  --app-info-soft: #eef3fb;
+
+  /* Typography — 9-step scale covering 10–24px */
+  --app-font-2xs: 10px;
+  --app-font-xs: 11px;
+  --app-font-sm: 12px;
+  --app-font-base: 13px;
+  --app-font-md: 14px;
+  --app-font-lg: 16px;
+  --app-font-xl: 18px;
+  --app-font-2xl: 20px;
+  --app-font-display: 24px;
+
+  --app-radius-xs: 4px;
+  --app-radius-sm: 6px;
+  --app-radius-md: 8px;
+  --app-radius-lg: 12px;
+  --app-radius-xl: 16px;
+  --app-radius-pill: 999px;
+
+  --app-space-05: 2px;
+  --app-space-1: 4px;
+  --app-space-15: 6px;
+  --app-space-2: 8px;
+  --app-space-3: 12px;
+  --app-space-4: 16px;
+  --app-space-5: 24px;
+  --app-space-6: 32px;
+
+  --app-control-xs: 24px;
+  --app-control-sm: 30px;
+  --app-control-md: 34px;
+  --app-control-lg: 38px;
+
+  --app-shadow-popover: 0 12px 28px rgba(15, 23, 42, 0.12);
+  --app-shadow-modal: 0 24px 64px rgba(15, 23, 42, 0.22);
+  --app-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05);
+
+  --app-motion-fast: 0.14s ease;
+  --app-motion-base: 0.2s ease;
+  --app-motion-slow: 0.3s ease;
+
+  --app-font-mono: 'SFMono-Regular', 'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, monospace;
+
+  --tree-row-height: 32px;
+  --tree-row-padding-x: 8px;
+  --tree-row-gap: 2px;
+  --tree-row-radius: var(--app-radius-sm);
+  --tree-row-icon-size: 15px;
+  --tree-row-action-size: 20px;
+  --tree-row-action-icon-size: var(--app-font-base);
+  --tree-row-menu-min-width: 150px;
+  --tree-row-menu-item-padding: 6px 8px;
+  --tree-row-menu-icon-size: var(--app-font-base);
+  --tree-search-height: 30px;
+  --tree-search-padding-x: 8px;
+  --tree-search-radius: var(--app-radius-sm);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --app-bg: #0f1115;
+  --app-surface: #171a20;
+  --app-surface-muted: #11141a;
+  --app-surface-subtle: #20242c;
+  --app-surface-hover: #242933;
+  --app-surface-selected: #2d333d;
+  --app-surface-elevated: rgba(23, 26, 32, 0.96);
+  --app-overlay: rgba(0, 0, 0, 0.58);
+
+  --app-text-primary: #f4f6f8;
+  --app-text-secondary: #cbd5e1;
+  --app-text-muted: #94a3b8;
+  --app-text-placeholder: #64748b;
+  --app-text-inverse: #10151b;
+
+  --app-border: rgba(226, 232, 240, 0.13);
+  --app-border-strong: rgba(226, 232, 240, 0.24);
+  --app-border-soft: rgba(226, 232, 240, 0.08);
+
+  --app-accent: #d7dee8;
+  --app-accent-strong: #ffffff;
+  --app-accent-soft: rgba(215, 222, 232, 0.14);
+  --app-accent-muted: rgba(215, 222, 232, 0.14);
+  --app-focus-ring: rgba(215, 222, 232, 0.14);
+
+  --app-danger: #ff8a82;
+  --app-danger-soft: rgba(255, 138, 130, 0.12);
+  --app-warning: #e3b963;
+  --app-warning-soft: rgba(227, 185, 99, 0.13);
+  --app-success: #78d6a1;
+  --app-success-soft: rgba(120, 214, 161, 0.12);
+  --app-info: #9bb7ed;
+  --app-info-soft: rgba(155, 183, 237, 0.13);
+
+  --app-shadow-popover: 0 16px 36px rgba(0, 0, 0, 0.34);
+  --app-shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.42);
+  --app-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.32);
+}

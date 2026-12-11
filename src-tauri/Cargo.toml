@@ -1,0 +1,42 @@
+[package]
+name = "nokuo-tauri"
+version = "1.0.12"
+description = "Tauri host shell for Nokuo"
+authors = ["Nokuo Team"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64 = "0.22"
+chrono = "0.4"
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = ["macos-private-api", "devtools", "tray-icon"] }
+tokio = { version = "1", features = ["full"] }
+walkdir = "2"
+
+aws-config = "1"
+aws-sdk-s3 = "1"
+notify = "7"
+tauri-plugin-process = "2"
+tauri-plugin-os = "2.3.2"
+tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
+russh = "0.65.2"
+zeroize = "1.9.2"
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+window-vibrancy = "0.7.1"
+
+[target."cfg(windows)".dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+windows = { version = "0.61.3", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust", "vendored"] }

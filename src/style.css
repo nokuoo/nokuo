@@ -1,0 +1,618 @@
+@font-face {
+  font-family: 'Noto Sans SC';
+  src:
+    local('Noto Sans CJK SC'),
+    local('Noto Sans CJK SC Regular'),
+    local('Source Han Sans SC'),
+    local('Source Han Sans CN'),
+    local('WenQuanYi Micro Hei');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Sans SC';
+  src:
+    local('Noto Sans CJK SC Bold'),
+    local('Noto Sans CJK SC'),
+    local('Source Han Sans SC Bold'),
+    local('Source Han Sans CN Bold'),
+    local('WenQuanYi Micro Hei');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* 全局样式重置 */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  height: 100%;
+  background: var(--app-bg);
+  color: var(--app-text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei',
+    'Hiragino Sans GB', 'Noto Sans CJK SC', 'Noto Sans SC', 'Source Han Sans SC',
+    'Source Han Sans CN', 'WenQuanYi Micro Hei', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#app {
+  height: 100vh;
+  overflow: hidden;
+  background: var(--app-bg);
+  color: var(--app-text-primary);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+}
+
+::selection {
+  background: var(--app-accent-muted);
+}
+
+/* 滚动条样式 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--app-text-muted) 42%, transparent);
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: var(--app-radius-pill);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--app-text-muted) 64%, transparent);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+/* 按钮基础样式 */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--app-control-md);
+  padding: 0 14px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-md);
+  cursor: pointer;
+  font-size: var(--app-font-md);
+  font-weight: 600;
+  transition:
+    transform var(--app-motion-fast),
+    background-color var(--app-motion-base),
+    border-color var(--app-motion-base),
+    color var(--app-motion-base),
+    box-shadow var(--app-motion-base);
+}
+
+.btn-primary {
+  background-color: var(--app-accent);
+  border-color: var(--app-accent);
+  color: var(--app-text-inverse);
+  box-shadow: none;
+}
+
+.btn-primary:hover {
+  background-color: var(--app-accent-strong);
+  border-color: var(--app-accent-strong);
+  transform: translateY(-1px);
+}
+
+.btn:focus-visible,
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--app-focus-ring);
+}
+
+.btn-secondary {
+  background-color: var(--app-surface);
+  color: var(--app-text-primary);
+}
+
+.btn-secondary:hover {
+  background-color: var(--app-surface-hover);
+}
+
+/* 输入框样式 */
+.form-input {
+  min-height: var(--app-control-md);
+  padding: 0 12px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-lg);
+  font-size: var(--app-font-md);
+  background: var(--app-surface);
+  color: var(--app-text-primary);
+  transition:
+    border-color var(--app-motion-base),
+    box-shadow var(--app-motion-base),
+    background-color var(--app-motion-base);
+}
+
+.form-input::placeholder {
+  color: var(--app-text-placeholder);
+}
+
+.form-input:focus {
+  outline: none;
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 2px var(--app-focus-ring);
+}
+
+[data-theme="dark"] img {
+  filter: none;
+}
+
+[data-theme="dark"] .btn-primary {
+  background-color: var(--app-accent);
+  border-color: var(--app-accent);
+  color: var(--app-text-inverse);
+}
+
+[data-theme="dark"] .btn-primary:hover {
+  background-color: var(--app-accent-strong);
+  border-color: var(--app-accent-strong);
+}
+
+/* 工具提示 */
+.tooltip {
+  position: relative;
+  display: inline-block;
+}
+
+.tooltip .tooltiptext {
+  visibility: hidden;
+  width: 120px;
+  background-color: rgba(23, 33, 43, 0.94);
+  color: var(--app-text-inverse);
+  text-align: center;
+  border-radius: var(--app-radius-sm);
+  padding: 5px 0;
+  position: absolute;
+  z-index: 1;
+  bottom: 125%;
+  left: 50%;
+  margin-left: -60px;
+  opacity: 0;
+  box-shadow: var(--app-shadow-popover);
+  transition: opacity var(--app-motion-base);
+}
+
+.tooltip:hover .tooltiptext {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* Table styles — moved to table-v3.scss as single source of truth */
+
+/* Codex desktop visual baseline for legacy local styles. Component-scoped
+   rules still own layout; these variables keep old surfaces coherent. */
+.editor-page,
+.welcome-page,
+.create-vault-page,
+.unlock-page,
+.restore-container {
+  background: var(--app-bg) !important;
+  color: var(--app-text-primary) !important;
+}
+
+.welcome-card,
+.create-card,
+.unlock-card,
+.restore-card,
+.settings-card,
+.summary-strip,
+.security-status-card,
+.clarity-card,
+.app-dialog-shell,
+.search-modal {
+  background: var(--app-surface) !important;
+  border-color: var(--app-border-soft) !important;
+  color: var(--app-text-primary) !important;
+}
+
+.brand-meta,
+.desc,
+.settings-nav-hint,
+.section-head p,
+.field-hint,
+.file-path,
+.empty-state,
+.open-dialog-hint {
+  color: var(--app-text-muted) !important;
+}
+
+.btn-primary,
+.app-button--primary {
+  background: var(--app-accent) !important;
+  border-color: var(--app-accent) !important;
+  color: var(--app-text-inverse) !important;
+}
+
+.success,
+.sync-success,
+.status-synced,
+.status-dot.active {
+  color: var(--app-success) !important;
+}
+
+.status-dot.active {
+  background: var(--app-success) !important;
+}
+
+.tiptap,
+.ProseMirror {
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    "PingFang SC",
+    "Microsoft YaHei",
+    "Hiragino Sans GB",
+    "Noto Sans CJK SC",
+    "Noto Sans SC",
+    "Source Han Sans SC",
+    Helvetica,
+    Arial,
+    sans-serif;
+  color: var(--app-text-primary);
+}
+
+.ProseMirror {
+  background: transparent;
+  line-height: 1.75;
+  font-size: var(--app-font-lg);
+  letter-spacing: -0.01em;
+}
+
+.ProseMirror p,
+.ProseMirror li {
+  color: var(--app-text-primary);
+  line-height: 1.75;
+}
+
+.ProseMirror blockquote,
+.ProseMirror pre,
+.ProseMirror code {
+  border-color: var(--app-border-soft);
+  background: var(--app-surface-subtle);
+  color: var(--app-text-primary);
+}
+
+.ProseMirror pre {
+  padding: 16px 18px;
+  border-radius: var(--app-radius-lg);
+  box-shadow: none;
+  font-family: var(--app-font-mono);
+  line-height: 1.68;
+  font-size: 0.92em;
+}
+
+.ProseMirror code {
+  font-family: var(--app-font-mono);
+  border-radius: var(--app-radius-sm);
+  padding: 0.15rem 0.35rem;
+  background: color-mix(in srgb, var(--app-surface-subtle) 82%, var(--app-surface));
+}
+
+.toolbar-ai-button {
+  color: var(--app-text-secondary) !important;
+}
+
+.toolbar-ai-button:hover,
+.toolbar-ai-button.is-active {
+  color: var(--app-text-primary) !important;
+}
+
+.text-purple-500 {
+  color: var(--app-text-secondary) !important;
+}
+
+.ProseMirror-selectednode {
+  outline-color: color-mix(in srgb, var(--app-accent) 68%, transparent) !important;
+}
+
+/* Legacy editor/plugin surfaces are distributed across scoped node views and
+   third-party-style components. Keep them coherent in both app themes. */
+:where(
+  .ai-menu,
+  .ai-menu-container,
+  .tiptap-ai-menu,
+  .color-picker,
+  .emoji-picker,
+  .emoji-list,
+  .mention-list,
+  .commands-list,
+  .link-popover,
+  .bubble-menu,
+  .editor-bubble-menu,
+  .conflict-modal,
+  .conflict-resolution-overlay,
+  .modal-card,
+  .vault-modal,
+  .folder-select-modal,
+  .modal-container,
+  .table-v3-menu,
+  .table-v3-toolbar,
+  .table-v3-overlay-menu,
+  .tiptap-table-menu,
+  .credential-block,
+  .service-block,
+  .link-block,
+  .ai-provider-block,
+  .image-node-menu,
+  .image-cropper-modal
+) {
+  background: var(--app-surface-elevated) !important;
+  border-color: var(--app-border) !important;
+  color: var(--app-text-primary) !important;
+  box-shadow: var(--app-shadow-popover) !important;
+}
+
+:where(
+  .service-block-wrapper .service-card,
+  .ai-provider-block-wrapper .ai-card,
+  .credential-block-wrapper .credential-card,
+  .link-block-wrapper .link-card
+) {
+  background: var(--app-surface) !important;
+  border: 1px solid var(--app-border-soft) !important;
+  box-shadow: none !important;
+  color: var(--app-text-primary) !important;
+}
+
+:where(
+  .service-block-wrapper .locked-state,
+  .service-block-wrapper .unlocked-state,
+  .ai-provider-block-wrapper .locked-state,
+  .ai-provider-block-wrapper .unlocked-state,
+  .credential-block-wrapper .locked-state,
+  .credential-block-wrapper .unlocked-state
+) {
+  background: color-mix(in srgb, var(--app-surface) 90%, var(--app-surface-muted)) !important;
+}
+
+:where(
+  .service-block-wrapper.is-selected .service-card,
+  .ai-provider-block-wrapper.is-selected .ai-card,
+  .credential-block-wrapper.is-selected .credential-card,
+  .link-block-wrapper.is-selected .link-card
+) {
+  border-color: var(--app-border-strong) !important;
+  box-shadow: 0 0 0 1px var(--app-focus-ring) !important;
+}
+
+:where(
+  .service-block-wrapper .card-icon-wrapper,
+  .ai-provider-block-wrapper .card-icon-wrapper,
+  .credential-block-wrapper .card-icon-wrapper,
+  .link-block-wrapper .link-icon
+) {
+  background: var(--app-surface-subtle) !important;
+  color: var(--app-text-secondary) !important;
+  border-color: transparent !important;
+}
+
+:where(
+  .service-block-wrapper .card-icon-wrapper.unlocked,
+  .ai-provider-block-wrapper .card-icon-wrapper.unlocked,
+  .credential-block-wrapper .card-icon-wrapper.unlocked
+) {
+  background: var(--app-accent) !important;
+  color: var(--app-text-inverse) !important;
+}
+
+:where(
+  .service-block-wrapper .card-title,
+  .service-block-wrapper .card-title-input,
+  .service-block-wrapper .card-subtitle,
+  .service-block-wrapper .config-label,
+  .service-block-wrapper .field-label,
+  .service-block-wrapper .config-input,
+  .service-block-wrapper .field-input,
+  .service-block-wrapper .row-btn,
+  .service-block-wrapper .action-btn,
+  .service-block-wrapper .category-badge,
+  .service-block-wrapper .value-masked,
+  .ai-provider-block-wrapper .card-title,
+  .ai-provider-block-wrapper .card-title-input,
+  .ai-provider-block-wrapper .card-subtitle,
+  .ai-provider-block-wrapper .config-label,
+  .ai-provider-block-wrapper .config-input,
+  .ai-provider-block-wrapper .row-btn,
+  .ai-provider-block-wrapper .action-btn,
+  .ai-provider-block-wrapper .model-input,
+  .ai-provider-block-wrapper .model-checkbox,
+  .ai-provider-block-wrapper .add-model-btn,
+  .credential-block-wrapper .card-title,
+  .credential-block-wrapper .card-title-input,
+  .credential-block-wrapper .card-subtitle,
+  .credential-block-wrapper .secret-input,
+  .credential-block-wrapper .secret-input-plain,
+  .credential-block-wrapper .value-display,
+  .credential-block-wrapper .action-btn,
+  .credential-block-wrapper .row-btn,
+  .link-block-wrapper .link-title,
+  .link-block-wrapper .link-url,
+  .link-block-wrapper .link-desc,
+  .link-block-wrapper .edit-input,
+  .link-block-wrapper .action-btn,
+  .link-block-wrapper .btn-save,
+  .link-block-wrapper .btn-cancel
+) {
+  color: var(--app-text-primary) !important;
+}
+
+:where(
+  .service-block-wrapper .card-subtitle,
+  .service-block-wrapper .config-label,
+  .service-block-wrapper .field-label,
+  .service-block-wrapper .category-badge,
+  .ai-provider-block-wrapper .card-subtitle,
+  .ai-provider-block-wrapper .config-label,
+  .ai-provider-block-wrapper .models-title,
+  .ai-provider-block-wrapper .empty-models,
+  .credential-block-wrapper .card-subtitle,
+  .link-block-wrapper .link-url,
+  .link-block-wrapper .link-desc
+) {
+  color: var(--app-text-muted) !important;
+}
+
+:where(
+  .service-block-wrapper .config-input,
+  .service-block-wrapper .field-input,
+  .ai-provider-block-wrapper .config-input,
+  .ai-provider-block-wrapper .model-input,
+  .credential-block-wrapper .secret-input,
+  .credential-block-wrapper .secret-input-plain,
+  .link-block-wrapper .edit-input
+) {
+  background: var(--app-surface) !important;
+  border-color: var(--app-border-soft) !important;
+  box-shadow: none !important;
+}
+
+:where(
+  .service-block-wrapper .row-btn,
+  .service-block-wrapper .action-btn,
+  .ai-provider-block-wrapper .row-btn,
+  .ai-provider-block-wrapper .action-btn,
+  .credential-block-wrapper .row-btn,
+  .credential-block-wrapper .action-btn,
+  .link-block-wrapper .action-btn,
+  .link-block-wrapper .btn-cancel
+) {
+  background: color-mix(in srgb, var(--app-surface-subtle) 72%, var(--app-surface)) !important;
+  border-color: var(--app-border-soft) !important;
+}
+
+:where(
+  .ai-provider-block-wrapper .add-model-btn,
+  .credential-block-wrapper .action-btn.primary,
+  .link-block-wrapper .btn-save
+) {
+  background: var(--app-accent) !important;
+  color: var(--app-text-inverse) !important;
+  border-color: var(--app-accent) !important;
+}
+
+:where(
+  .menu-item,
+  .dropdown-item,
+  .toolbar-btn,
+  .action-btn,
+  .tiptap-button,
+  .table-action-item,
+  .table-v3-menu-item,
+  .command-item,
+  .emoji-item
+):hover {
+  background: var(--app-surface-hover) !important;
+  color: var(--app-text-primary) !important;
+}
+
+:where(
+  .selected,
+  .active,
+  .is-active,
+  .is-selected,
+  [data-active-item="true"]
+) {
+  border-color: var(--app-border-strong);
+}
+
+:where(
+  .conflict-banner,
+  .warning,
+  .remote-sync-badge.pending
+) {
+  background: var(--app-warning-soft) !important;
+  color: var(--app-warning) !important;
+  border-color: color-mix(in srgb, var(--app-warning) 24%, transparent) !important;
+}
+
+:where(
+  .error-text,
+  .delete-item:hover,
+  .remote-conflict-badge,
+  .remote-sync-badge.error
+) {
+  background: var(--app-danger-soft) !important;
+  color: var(--app-danger) !important;
+  border-color: color-mix(in srgb, var(--app-danger) 24%, transparent) !important;
+}
+
+:where(
+  .sync-success,
+  .success-text,
+  .remote-sync-badge.syncing.status-synced
+) {
+  color: var(--app-success) !important;
+}
+
+[data-theme="dark"] :where(
+  input,
+  textarea,
+  select,
+  .input-field,
+  .form-input,
+  .app-input,
+  .search-input-wrapper,
+  .rename-input
+) {
+  background: var(--app-surface) !important;
+  color: var(--app-text-primary) !important;
+  border-color: var(--app-border) !important;
+}
+
+[data-theme="dark"] :where(
+  .editor-preview,
+  .preview-container,
+  .preview-content,
+  .paper,
+  .notion-like-editor-wrapper,
+  .tiptap-editor
+) {
+  background: var(--app-surface) !important;
+  color: var(--app-text-primary) !important;
+}
+
+[data-theme="dark"] .ProseMirror,
+[data-theme="dark"] .ProseMirror p,
+[data-theme="dark"] .ProseMirror li,
+[data-theme="dark"] .ProseMirror h1,
+[data-theme="dark"] .ProseMirror h2,
+[data-theme="dark"] .ProseMirror h3,
+[data-theme="dark"] .ProseMirror blockquote,
+[data-theme="dark"] .notion-like-title {
+  color: var(--app-text-primary) !important;
+}
+
+.resize-cursor {
+  cursor: col-resize;
+}

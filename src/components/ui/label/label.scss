@@ -1,0 +1,19 @@
+.tiptap-label {
+  --tt-label-color: var(--tt-gray-light-a-800);
+
+  .dark & {
+    --tt-label-color: var(--tt-gray-dark-a-800);
+  }
+}
+
+.tiptap-label {
+  margin-top: var(--app-space-3);
+  margin-left: var(--app-space-2);
+  margin-right: var(--app-space-2);
+  margin-bottom: var(--app-space-1);
+  font-size: var(--app-font-sm);
+  font-weight: 600;
+  line-height: normal;
+  text-transform: capitalize;
+  color: var(--tt-label-color);
+}

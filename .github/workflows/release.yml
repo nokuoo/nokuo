@@ -1,0 +1,265 @@
+name: Release Desktop
+
+on:
+  # Manual release trigger from the GitHub Actions UI.
+  # 手动发版入口：可以在 Actions 页面点按钮触发。
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version without the leading v
+        required: true
+        type: string
+  # Auto-run when a version tag like v1.2.3 is pushed.
+  # 推送 v1.2.3 这种 tag 时自动执行。
+  push:
+    tags:
+      - "v*"
+
+# This workflow needs write access because it creates releases and uploads assets.
+# 这个工作流需要写权限，因为它要创建 Release 并上传附件。
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.os }}
+    # Build the release artifacts on every supported platform.
+    # 在所有支持的平台上分别构建发布包。
+    strategy:
+      # Keep other platforms running even if one fails.
+      # 某个平台失败时，不要立刻停掉其他平台。
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+          - os: windows-latest
+          - os: macos-15-intel
+          - os: macos-14
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      # Fetch the repository source for this runner.
+      # 拉取当前仓库代码到 runner。
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Tauri Linux builds need a few system packages that are not preinstalled.
+      # Linux 下打包 Tauri 需要额外安装系统依赖。
+      - name: Install Linux build deps
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libgtk-3-dev \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libwebkit2gtk-4.1-dev \
+            xdg-utils \
+            patchelf
+
+      # Install pnpm using the repo's pinned package manager version.
+      # 按仓库锁定的版本安装 pnpm。
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      # Use the Node version declared by the repo.
+      # 使用仓库里声明的 Node 版本。
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      # Install Rust stable for the Tauri backend build.
+      # 安装 Rust stable，用于 Tauri 后端编译。
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      # Cache Cargo registry, git dependencies and target build output.
+      # 缓存 Rust 依赖和 target 编译产物，减少重复发版的编译时间。
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri -> target
+
+      # Install JS dependencies exactly as locked in the lockfile.
+      # 严格按 lockfile 安装前端依赖。
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Build the signed updater bundle for release distribution.
+      # 构建带签名的升级包，作为正式发布产物。
+      - name: Build updater bundle
+        env:
+          VITE_ANALYTICS_BASE_URL: https://api.nokuo.xyz
+          NOKUO_UPDATER_PUBKEY: ${{ secrets.NOKUO_UPDATER_PUBKEY }}
+          NOKUO_UPDATER_ENDPOINTS: ${{ secrets.NOKUO_UPDATER_ENDPOINTS }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm tauri:build:updater
+
+      # Upload the platform-specific bundles so the publish job can collect them.
+      # 上传各平台产物，供后面的 publish job 汇总。
+      - name: Upload bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: nokuo-${{ matrix.os }}-${{ github.run_id }}
+          path: |
+            src-tauri/target/release/bundle/**/*.AppImage
+            src-tauri/target/release/bundle/**/*.AppImage.sig
+            src-tauri/target/release/bundle/**/*.dmg
+            src-tauri/target/release/bundle/**/*.dmg.sig
+            src-tauri/target/release/bundle/**/*.deb
+            src-tauri/target/release/bundle/**/*.deb.sig
+            src-tauri/target/release/bundle/**/*.rpm
+            src-tauri/target/release/bundle/**/*.rpm.sig
+            src-tauri/target/release/bundle/**/*.exe
+            src-tauri/target/release/bundle/**/*.exe.sig
+            src-tauri/target/release/bundle/**/*.msi
+            src-tauri/target/release/bundle/**/*.msi.sig
+            src-tauri/target/release/bundle/**/*.app.tar.gz
+            src-tauri/target/release/bundle/**/*.app.tar.gz.sig
+          if-no-files-found: error
+
+  publish:
+    name: Publish release assets
+    runs-on: ubuntu-22.04
+    # Wait until all platform builds finish before publishing.
+    # 等所有平台构建完成后再进入发布步骤。
+    needs: build
+
+    steps:
+      # The publish job runs in a fresh runner, so fetch the repo again.
+      # publish job 是新 runner，代码需要重新拉一遍。
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Needed for the local publish script and consistent package manager usage.
+      # 这里也要装 pnpm，给本地发布脚本使用。
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      # Match the repo's declared Node version.
+      # 和仓库声明的 Node 版本保持一致。
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      # Install dependencies for the release-side scripts.
+      # 安装发布阶段脚本所需的依赖。
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Derive a plain version number from either manual input or a tag name.
+      # 从手动输入或 tag 名里整理出纯版本号。
+      - name: Resolve release version
+        id: version
+        shell: bash
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            VERSION="${{ inputs.version }}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+
+          if [ -z "$VERSION" ]; then
+            echo "Missing release version" >&2
+            exit 1
+          fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      # Collect all artifacts uploaded by the matrix build jobs.
+      # 下载 build 阶段上传的所有平台产物。
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: nokuo-*
+          path: release-artifacts
+
+      # Sync binaries and checksums to the external release bucket.
+      # 把二进制包和校验文件同步到外部存储 R2。
+      - name: Sync artifacts to R2
+        env:
+          NOKUO_RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          NOKUO_R2_ACCOUNT_ID: ${{ secrets.NOKUO_R2_ACCOUNT_ID }}
+          NOKUO_R2_BUCKET: ${{ secrets.NOKUO_R2_BUCKET }}
+          NOKUO_R2_ACCESS_KEY_ID: ${{ secrets.NOKUO_R2_ACCESS_KEY_ID }}
+          NOKUO_R2_SECRET_ACCESS_KEY: ${{ secrets.NOKUO_R2_SECRET_ACCESS_KEY }}
+        run: node scripts/publish-release-assets.mjs --source release-artifacts --version "${NOKUO_RELEASE_VERSION}"
+
+      # Publish updater metadata to the analytics Worker so desktop clients can discover it.
+      # 把更新包 metadata 写入 Worker 的 releases 表，桌面端检查更新时就能收到。
+      - name: Publish updater metadata to Worker
+        env:
+          NOKUO_RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          NOKUO_ANALYTICS_API_BASE_URL: https://api.nokuo.xyz
+          NOKUO_ANALYTICS_ADMIN_TOKEN: ${{ secrets.NOKUO_ANALYTICS_ADMIN_TOKEN }}
+          NOKUO_DOWNLOAD_BASE_URL: https://api.nokuo.xyz/download
+        run: node scripts/publish-worker-release-metadata.mjs --source release-artifacts --version "${NOKUO_RELEASE_VERSION}"
+
+      # Create or update the GitHub Release and attach the same artifacts.
+      # 创建或更新 GitHub Release，并把同样的产物挂上去。
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: Nokuo v${{ steps.version.outputs.version }}
+          generate_release_notes: true
+          files: |
+            release-artifacts/**/*.AppImage
+            release-artifacts/**/*.AppImage.sig
+            release-artifacts/**/*.dmg
+            release-artifacts/**/*.dmg.sig
+            release-artifacts/**/*.deb
+            release-artifacts/**/*.deb.sig
+            release-artifacts/**/*.rpm
+            release-artifacts/**/*.rpm.sig
+            release-artifacts/**/*.exe
+            release-artifacts/**/*.exe.sig
+            release-artifacts/**/*.msi
+            release-artifacts/**/*.msi.sig
+            release-artifacts/**/*.app.tar.gz
+            release-artifacts/**/*.app.tar.gz.sig
+            release-artifacts/SHA256SUMS.txt
+
+      # Mirror the same release assets into the public GitHub repo.
+      # 把同一份发布产物同步到公开仓库，供外部下载和展示。
+      - name: Publish Public GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: nokuoo/nokuo
+          # This PAT must have write access to nokuoo/nokuo.
+          # 这个 token 需要对 nokuoo/nokuo 有写权限。
+          token: ${{ secrets.NOKUO_PUBLIC_REPO_TOKEN }}
+          target_commitish: main
+          tag_name: v${{ steps.version.outputs.version }}
+          name: Nokuo v${{ steps.version.outputs.version }}
+          generate_release_notes: true
+          files: |
+            release-artifacts/**/*.AppImage
+            release-artifacts/**/*.AppImage.sig
+            release-artifacts/**/*.dmg
+            release-artifacts/**/*.dmg.sig
+            release-artifacts/**/*.deb
+            release-artifacts/**/*.deb.sig
+            release-artifacts/**/*.rpm
+            release-artifacts/**/*.rpm.sig
+            release-artifacts/**/*.exe
+            release-artifacts/**/*.exe.sig
+            release-artifacts/**/*.msi
+            release-artifacts/**/*.msi.sig
+            release-artifacts/**/*.app.tar.gz
+            release-artifacts/**/*.app.tar.gz.sig
+            release-artifacts/SHA256SUMS.txt

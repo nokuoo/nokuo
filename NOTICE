@@ -1,0 +1,9 @@
+Nokuo
+
+This product includes source code licensed under GPL-3.0-only. See LICENSE.
+
+Nokuo is a local-first, end-to-end encrypted developer workspace. It stores Vault content locally and can sync encrypted Vault objects through user-configured local sync folders or S3-compatible object storage.
+
+Third-party components are governed by their own licenses as declared in package manifests and dependency metadata.
+
+The source code license does not grant rights to use Nokuo names, logos, icons, domain names, official download channels, official update channels, signing credentials, or official hosted services. See TRADEMARK.md.
