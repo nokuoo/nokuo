@@ -1,3 +1,10 @@
+export class UnsupportedVaultKdfError extends Error {
+  constructor() {
+    super('Vault key-derivation parameters are invalid or unsupported')
+    this.name = 'UnsupportedVaultKdfError'
+  }
+}
+
 export interface VaultConfigV1 {
   version: 1
   vaultId: string

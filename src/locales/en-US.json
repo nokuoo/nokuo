@@ -735,6 +735,7 @@
     "hidePassword": "Hide password",
     "errorPassword": "Wrong Password",
     "errorUnlockFailed": "Unlock Failed",
+    "errorKdf": "This vault uses unsupported key derivation settings. Verify that you opened the right vault or try a known-good backup.",
     "errorInvalidKey": "Invalid Key",
     "errorEnterNew": "Enter new password",
     "errorMismatch": "Passwords mismatch",

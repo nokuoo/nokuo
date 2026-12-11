@@ -242,25 +242,39 @@ fn credential_entry(key: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(CREDENTIAL_SERVICE, key).map_err(|error| error.to_string())
 }
 
-#[tauri::command]
-pub fn credential_set(key: String, value: String) -> Result<(), String> {
-    credential_entry(&key)?.set_password(&value).map_err(|error| error.to_string())
+async fn with_credential<T: Send + 'static>(
+    key: String,
+    operation: impl FnOnce(keyring::Entry) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || operation(credential_entry(&key)?))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
-pub fn credential_get(key: String) -> Result<Option<String>, String> {
-    match credential_entry(&key)?.get_password() {
+pub async fn credential_set(key: String, value: String) -> Result<(), String> {
+    with_credential(key, move |entry| {
+        entry.set_password(&value).map_err(|error| error.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn credential_get(key: String) -> Result<Option<String>, String> {
+    with_credential(key, |entry| match entry.get_password() {
         Ok(value) => Ok(Some(value)),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(error) => Err(error.to_string()),
-    }
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn credential_delete(key: String) -> Result<(), String> {
-    match credential_entry(&key)?.delete_credential() {
+pub async fn credential_delete(key: String) -> Result<(), String> {
+    with_credential(key, |entry| match entry.delete_credential() {
         Ok(()) => Ok(()),
         Err(keyring::Error::NoEntry) => Ok(()),
         Err(error) => Err(error.to_string()),
-    }
+    })
+    .await
 }

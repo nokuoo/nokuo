@@ -1,18 +1,11 @@
 import _sodium from 'libsodium-wrappers-sumo';
 
-// KDF 参数来自 vault.json（可能来自共享同步目录），恶意值可让解锁耗尽内存/长时间挂起。
-// 钳制到带宽：正常默认是 ops=3、mem=64MiB（见 defaultVaultConfig）。
-export const MAX_KDF_OPSLIMIT = 10
-export const MIN_KDF_MEMLIMIT_BYTES = 8 * 1024 * 1024
-export const MAX_KDF_MEMLIMIT_BYTES = 256 * 1024 * 1024
+import { UnsupportedVaultKdfError } from '@/services/vault-types';
 
-export const clampKdfParams = (opslimit: number, memlimit: number) => ({
-  opslimit: Math.min(Math.max(Math.floor(Number.isFinite(opslimit) ? opslimit : 1), 1), MAX_KDF_OPSLIMIT),
-  memlimit: Math.min(
-    Math.max(Math.floor(Number.isFinite(memlimit) ? memlimit : MIN_KDF_MEMLIMIT_BYTES), MIN_KDF_MEMLIMIT_BYTES),
-    MAX_KDF_MEMLIMIT_BYTES,
-  ),
-})
+// vault.json can come from remote storage. Reject excessive parameters before derivation
+// so older vaults within the supported range still use the exact values they were created with.
+const MAX_KDF_OPSLIMIT = 10;
+const MAX_KDF_MEMLIMIT_BYTES = 256 * 1024 * 1024;
 
 export interface EncryptedData {
   ciphertext: string;
@@ -48,7 +41,7 @@ export class CryptoService {
   async deriveKey(
     password: string,
     salt?: string,
-    params?: { opslimit?: number; memlimit?: number }
+    params?: { opslimit: number; memlimit: number }
   ): Promise<{ key: Uint8Array; salt: string }> {
     await this.init();
     const sodium = this.sodium!;
@@ -57,17 +50,21 @@ export class CryptoService {
       ? sodium.from_hex(salt) 
       : sodium.randombytes_buf(sodium.crypto_pwhash_SALTBYTES);
 
-    // Using Argon2id (default in libsodium for pwhash)
-    const clamped = clampKdfParams(
-      typeof params?.opslimit === 'number' ? params.opslimit : sodium.crypto_pwhash_OPSLIMIT_INTERACTIVE,
-      typeof params?.memlimit === 'number' ? params.memlimit : sodium.crypto_pwhash_MEMLIMIT_INTERACTIVE,
-    );
+    const { opslimit, memlimit } = params ?? {
+      opslimit: sodium.crypto_pwhash_OPSLIMIT_INTERACTIVE,
+      memlimit: sodium.crypto_pwhash_MEMLIMIT_INTERACTIVE,
+    };
+    if (!Number.isSafeInteger(opslimit) || opslimit < sodium.crypto_pwhash_OPSLIMIT_MIN || opslimit > MAX_KDF_OPSLIMIT
+      || !Number.isSafeInteger(memlimit) || memlimit < sodium.crypto_pwhash_MEMLIMIT_MIN || memlimit > MAX_KDF_MEMLIMIT_BYTES) {
+      throw new UnsupportedVaultKdfError();
+    }
+
     const key = sodium.crypto_pwhash(
       sodium.crypto_aead_xchacha20poly1305_ietf_KEYBYTES,
       password,
       saltBytes,
-      clamped.opslimit,
-      clamped.memlimit,
+      opslimit,
+      memlimit,
       sodium.crypto_pwhash_ALG_ARGON2ID13
     );
 

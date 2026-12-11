@@ -102,35 +102,35 @@ export const useAccountStore = defineStore('account', () => {
     }
   }
 
-  const persistSession = (nextSession: AccountSession) => {
+  const setSession = (nextSession: AccountSession) => {
     session.value = {
       ...nextSession,
       user: nextSession.user ? { ...nextSession.user } : null,
     }
-    accountService.saveSession(session.value)
     void refreshAvatarObjectUrl()
   }
 
-  const clearSession = () => {
+  const resetSession = () => {
     session.value = emptySession()
     boundIdentities.value = []
     hasPassword.value = false
-    accountService.clearSession()
     void refreshAvatarObjectUrl()
   }
 
   const applyPayload = async (payload: SessionPayload) => {
     const nextSession = await accountService.persistSession(payload)
-    persistSession(nextSession)
+    setSession(nextSession)
     return nextSession
   }
 
   const mergeUserSnapshot = (snapshot: AccountSnapshot) => {
-    if (!session.value.accessToken) return
-    persistSession({
+    const accessToken = session.value.accessToken
+    if (!accessToken) return
+    setSession({
       ...session.value,
       user: snapshot,
     })
+    void accountService.saveUserSnapshot(accessToken, snapshot)
   }
 
   const loadServiceMeta = async () => {
@@ -175,16 +175,18 @@ export const useAccountStore = defineStore('account', () => {
       return
     } catch (error) {
       if (!storedSession.refreshToken) {
-        clearSession()
+        resetSession()
+        await accountService.clearSession()
         throw error
       }
     }
 
     try {
       const refreshed = await accountService.refresh(storedSession.refreshToken as string)
-      persistSession(await accountService.persistSession(refreshed))
+      await applyPayload(refreshed)
     } catch (refreshError) {
-      clearSession()
+      resetSession()
+      await accountService.clearSession()
       logger.warn('Failed to refresh account session', refreshError)
       throw refreshError
     }
@@ -382,7 +384,7 @@ export const useAccountStore = defineStore('account', () => {
 
   const logout = async () => {
     await accountService.logout(session.value.accessToken)
-    clearSession()
+    resetSession()
   }
 
   const checkout = async (planId: Extract<AccountPlanId, 'plus'>, options?: { successUrl?: string; cancelUrl?: string }) => {
@@ -414,6 +416,39 @@ export const useAccountStore = defineStore('account', () => {
     }
 
     return result
+  }
+
+  const cancelSubscription = async () => {
+    if (!session.value.accessToken) {
+      throw new Error('Please login first')
+    }
+
+    const result = await accountService.cancelSubscription(session.value.accessToken)
+    mergeUserSnapshot(result.account)
+    await loadPlans()
+    return result.account
+  }
+
+  const activatePlus = async () => {
+    if (!session.value.accessToken) {
+      throw new Error('Please login first')
+    }
+
+    const result = await accountService.activatePlus(session.value.accessToken)
+    mergeUserSnapshot(result.account)
+    await loadPlans()
+    return result.account
+  }
+
+  const markPastDue = async () => {
+    if (!session.value.accessToken) {
+      throw new Error('Please login first')
+    }
+
+    const result = await accountService.markPastDue(session.value.accessToken)
+    mergeUserSnapshot(result.account)
+    await loadPlans()
+    return result.account
   }
 
   return {
@@ -456,5 +491,8 @@ export const useAccountStore = defineStore('account', () => {
     logout,
     checkout,
     openBillingPortal,
+    cancelSubscription,
+    activatePlus,
+    markPastDue,
   }
 })

@@ -737,6 +737,7 @@
     "hidePassword": "隐藏密码",
     "errorPassword": "密码错误",
     "errorUnlockFailed": "解锁失败",
+    "errorKdf": "此保险库的密钥派生参数超出支持范围。请确认打开了正确的保险库，或使用确认可用的备份。",
     "errorInvalidKey": "密钥无效",
     "errorEnterNew": "请输入新密码",
     "errorMismatch": "两次密码不一致",

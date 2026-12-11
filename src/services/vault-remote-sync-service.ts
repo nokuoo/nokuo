@@ -134,6 +134,7 @@ export const createVaultRemoteSyncService = ({
   let lastUploadedDocIndexBase64: string | null = null
   let debounceFlushTimer: ReturnType<typeof setTimeout> | null = null
   let outboxWritePromise: Promise<void> = Promise.resolve()
+  let syncStateWritePromise: Promise<void> = Promise.resolve()
   const textEncoder = new TextEncoder()
   const textDecoder = new TextDecoder()
   const auxiliarySyncFiles = [
@@ -239,24 +240,35 @@ export const createVaultRemoteSyncService = ({
   const persistLocalSyncState = async (nextState?: LocalSyncState) => {
     const localState = nextState || await loadLocalSyncState()
     compactLocalSyncState(localState)
-    if (state.masterKey) {
-      const encrypted = await cryptoService.encryptBytes(textEncoder.encode(JSON.stringify(localState)), state.masterKey)
-      await host.storage.setBlobValue(getLocalSyncStateKey(), {
-        version: 1,
-        vaultId: localState.vaultId,
-        encrypted: true,
-        payload: bytesToBase64(encrypted),
-      })
-      // 旧版本把同步状态放在通用 store 里，迁移后清空以免 nokuo-state.json 继续膨胀。
-      if (pendingLegacyLocalSyncStateCleanup) {
-        pendingLegacyLocalSyncStateCleanup = false
-        await host.storage.setValue(getLocalSyncStateKey(), null).catch(() => undefined)
-        await host.storage.setValue(getLegacyLocalSyncStateKey(), null).catch(() => undefined)
+    const snapshot = JSON.stringify(localState)
+    const storageKey = getLocalSyncStateKey()
+    const legacyKey = getLegacyLocalSyncStateKey()
+    const masterKey = state.masterKey ? new Uint8Array(state.masterKey) : null
+    const cleanLegacy = pendingLegacyLocalSyncStateCleanup
+    const write = syncStateWritePromise.catch(() => undefined).then(async () => {
+      try {
+        if (!masterKey) {
+          await host.storage.setBlobValue(storageKey, JSON.parse(snapshot))
+          return
+        }
+        const encrypted = await cryptoService.encryptBytes(textEncoder.encode(snapshot), masterKey)
+        await host.storage.setBlobValue(storageKey, {
+          version: 1,
+          vaultId: localState.vaultId,
+          encrypted: true,
+          payload: bytesToBase64(encrypted),
+        })
+        if (cleanLegacy) {
+          await host.storage.setValue(storageKey, null).catch(() => undefined)
+          await host.storage.setValue(legacyKey, null).catch(() => undefined)
+          if (getLocalSyncStateKey() === storageKey) pendingLegacyLocalSyncStateCleanup = false
+        }
+      } finally {
+        masterKey?.fill(0)
       }
-      return
-    }
-
-    await host.storage.setBlobValue(getLocalSyncStateKey(), JSON.parse(JSON.stringify(localState)))
+    })
+    syncStateWritePromise = write
+    await write
   }
 
   const waitForPendingOutboxWrites = async () => {
@@ -685,26 +697,18 @@ export const createVaultRemoteSyncService = ({
     try {
       await waitForPendingOutboxWrites()
       const localState = await loadLocalSyncState()
-      // 冲突操作本轮先隔离：同文档后续操作与清单发布顺延，其余文档继续上传（见 catch）。
-      const deferredConflictOps: typeof localState.outbox = []
+      // 冲突项留在持久化队列中，仅在本轮跳过。
       const deferredDocIds = new Set<string>()
       const deferredPaths = new Set<string>()
 
-      while (localState.outbox.length > 0) {
-        if (!isRemoteSyncActive()) break
-
-        const operation = localState.outbox.shift()
-        if (!operation) continue
-
-        if (hasDeferredConflicts && (
-          operation.kind === 'sync-manifest'
-          || operation.kind === 'sync-doc-index'
-          || (operation.docId && deferredDocIds.has(operation.docId))
-          || deferredPaths.has(operation.relativePath)
-        )) {
-          deferredConflictOps.push(operation)
-          continue
-        }
+      while (isRemoteSyncActive()) {
+        const operation = localState.outbox.find((item) => !hasDeferredConflicts || (
+          item.kind !== 'sync-manifest'
+          && item.kind !== 'sync-doc-index'
+          && !(item.docId && deferredDocIds.has(item.docId))
+          && !deferredPaths.has(item.relativePath)
+        ))
+        if (!operation) break
 
         updateRemoteSyncStatus(operation.relativePath, {
           state: 'syncing',
@@ -743,9 +747,14 @@ export const createVaultRemoteSyncService = ({
                   remoteContent,
                   'Remote changed before local upload could be flushed',
                 )
-                throw new Error(
-                  `Remote conflict detected for ${operation.relativePath}: remote revision ${remoteRevisionId}, local base ${baseRevisionId}`
-                )
+                updateRemoteSyncStatus(operation.relativePath, {
+                  state: 'error',
+                  lastError: `Remote conflict detected for ${operation.relativePath}: remote revision ${remoteRevisionId}, local base ${baseRevisionId}`,
+                })
+                deferredDocIds.add(operation.docId)
+                deferredPaths.add(operation.relativePath)
+                hasDeferredConflicts = true
+                continue
               }
 
               if (localEntry) {
@@ -816,34 +825,30 @@ export const createVaultRemoteSyncService = ({
             lastSyncedAt: Date.now(),
             lastSyncedRevision: operation.revision,
           })
-          await persistLocalSyncState(localState)
+          // 同一路径若在上传期间又有新改动，只确认实际上传的这一项。
+          const completedIndex = localState.outbox.indexOf(operation)
+          if (completedIndex >= 0) localState.outbox.splice(completedIndex, 1)
+          try {
+            await persistLocalSyncState(localState)
+          } catch (error) {
+            if (completedIndex >= 0 && !localState.outbox.some((item) => (
+              item.kind === operation.kind
+              && item.relativePath === operation.relativePath
+              && item.docId === operation.docId
+            ))) {
+              localState.outbox.splice(completedIndex, 0, operation)
+            }
+            throw error
+          }
         } catch (error: unknown) {
           updateRemoteSyncStatus(operation.relativePath, {
             state: 'error',
             lastError: error instanceof Error ? error.message : String(error),
           })
-          const isRemoteConflict = error instanceof Error
-            && error.message.startsWith('Remote conflict detected for')
-          if (isRemoteConflict) {
-            // 只隔离这一篇（等用户解决冲突），不堵死后面所有文档的上传；
-            // 循环结束后统一放回队头并落盘，本轮不再重试它。
-            deferredConflictOps.push(operation)
-            if (operation.docId) deferredDocIds.add(operation.docId)
-            deferredPaths.add(operation.relativePath)
-            hasDeferredConflicts = true
-            continue
-          }
-          localState.outbox.unshift(operation)
-          await persistLocalSyncState(localState)
           scheduleRemoteSyncRetry('error')
           stoppedByError = true
           break
         }
-      }
-
-      if (deferredConflictOps.length > 0) {
-        localState.outbox.unshift(...deferredConflictOps)
-        await persistLocalSyncState(localState)
       }
 
       await waitForPendingOutboxWrites()
@@ -1080,14 +1085,38 @@ export const createVaultRemoteSyncService = ({
     for (const item of localState.outbox) {
       if (item.docId) dirtyDocIds.add(item.docId)
     }
-    const hasPendingLocalChange = hasAnyPendingLocalChange(localState)
+    const pendingBeforePull = hasAnyPendingLocalChange(localState)
+    const preservedLocalOnlyDocIds = new Set(Object.keys(currentManifest.docs).filter((docId) => {
+      const docState = localState.docs[docId]
+      const entry = currentManifest.docs[docId]
+      const wasSynced = Boolean(docState?.baseRevisionId)
+        || (entry.lastSyncedRevision ?? 0) >= entry.revision
+      return !remoteManifest.docs[docId] && !hasQueuedDocChange(localState, docId)
+        && (docState?.dirty || !wasSynced)
+    }))
+    const localNodesById = new Map((currentManifest.nodes || []).map((node) => [node?.id, node]))
+    const remoteNodeIds = new Set((remoteManifest.nodes || []).map((node) => node?.id))
+    for (const docId of preservedLocalOnlyDocIds) {
+      dirtyDocIds.add(docId)
+      let parentId = localNodesById.get(docId)?.parentId
+      while (parentId && !remoteNodeIds.has(parentId) && !dirtyDocIds.has(parentId)) {
+        dirtyDocIds.add(parentId)
+        parentId = localNodesById.get(parentId)?.parentId
+      }
+    }
+    const hasPendingLocalChange = pendingBeforePull || preservedLocalOnlyDocIds.size > 0
     const stagedWrites: Array<{ docId: string; relativePath: string; base64: string; content: string; entry: ManifestV2['docs'][string] }> = []
     const mergeWrites: Array<{ docId: string; title: string; content: string; remoteEntry: ManifestV2['docs'][string]; remoteContent: string }> = []
     const removedDocIds: string[] = []
     const api = requireNativeHost()
 
     nextManifest.nodes = hasPendingLocalChange
-      ? applyNodesMerge(currentManifest.nodes, remoteManifest.nodes || [], dirtyDocIds, localState.lastSyncedNodes)
+      ? applyNodesMerge(
+        currentManifest.nodes,
+        remoteManifest.nodes || [],
+        dirtyDocIds,
+        localState.lastSyncedNodes ?? (pendingBeforePull ? undefined : currentManifest.nodes),
+      )
       : remoteManifest.nodes || []
     nextManifest.expandedFolders = hasPendingLocalChange
       ? currentManifest.expandedFolders || []
@@ -1187,20 +1216,17 @@ export const createVaultRemoteSyncService = ({
       delete remoteSyncConflicts[docId]
     }
 
-    const preservedLocalOnlyDocIds: string[] = []
     for (const docId of Object.keys(currentManifest.docs)) {
       if (remoteManifest.docs[docId] || hasQueuedDocChange(localState, docId)) continue
-      const docState = localState.docs[docId]
       // 从未同步成功（无基线）或本地有未推改动的文档是本机新建的内容，不能按
       // 「远端没有」当删除处理，否则离线新建会第一次同步时消失。
-      if (!docState?.dirty && docState?.baseRevisionId) {
+      if (preservedLocalOnlyDocIds.has(docId)) {
+        localState.docs[docId] = { ...localState.docs[docId], dirty: true }
+      } else {
         delete nextManifest.docs[docId]
         deleteCachedKey(docKeyCache, docId)
         delete localState.docs[docId]
         removedDocIds.push(docId)
-      } else {
-        preservedLocalOnlyDocIds.push(docId)
-        localState.docs[docId] = { ...docState, dirty: true }
       }
     }
 
@@ -1267,10 +1293,8 @@ export const createVaultRemoteSyncService = ({
       })
     }
 
-    // 本地无待传改动时合并结果即远端树，记为新的合并基线；有待传改动时基线保持不动。
-    if (!hasPendingLocalChange) {
-      localState.lastSyncedNodes = JSON.parse(JSON.stringify(nextManifest.nodes || []))
-    }
+    // 下一次拉取使用本轮实际读到的远端树，避免把本轮采纳的远端改动当成本地编辑。
+    localState.lastSyncedNodes = JSON.parse(JSON.stringify(remoteManifest.nodes || []))
 
     localState.lastPulledAt = Date.now()
     await persistLocalSyncState(localState)

@@ -8,6 +8,7 @@ import { useSettingsStore } from './settings'
 import type { S3Config, S3ConfigInput } from './settings'
 import type { S3UploadPayload } from '@/platform/host/types'
 import {
+  UnsupportedVaultKdfError,
   type ManifestDocEntryV2,
   type ManifestV1,
   type ManifestV2,
@@ -103,9 +104,9 @@ const requireNativeHost = () => {
 }
 
 const kdfToLibsodiumParams = (cfg: VaultConfigV1) => {
-  const opslimit = cfg.kdf.params.iterations
-  const memlimit = cfg.kdf.params.memory * 1024
-  return { opslimit, memlimit }
+  const params = cfg.kdf?.params
+  if (!params || !Number.isSafeInteger(params.memory)) throw new UnsupportedVaultKdfError()
+  return { opslimit: params.iterations, memlimit: params.memory * 1024 }
 }
 
 const derivePasswordWrappingKey = async (password: string, config: VaultConfigV1) => {
@@ -157,12 +158,11 @@ const assertSupportedVaultConfigVersion = (config: VaultConfigV1) => {
 }
 
 const generateRecoveryKey = () => {
-  // 16 字节 = 128 位熵，全部写进密钥串（旧格式只用了前 8 字节）。旧库的密钥仍按原串派生，不受影响。
-  const bytes = new Uint8Array(16)
+  const bytes = new Uint8Array(10) // 20 hex chars
   crypto.getRandomValues(bytes)
   const hex = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase()
-  // Format: VAULT-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX
-  return `VAULT-${hex.match(/.{4}/g)?.join('-')}`
+  // Format: VAULT-XXXX-XXXX-XXXX-XXXX
+  return `VAULT-${hex.slice(0, 4)}-${hex.slice(4, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}`
 }
 
 const defaultVaultConfig = async (password: string): Promise<{ config: VaultConfigV1; masterKey: Uint8Array; recoveryKey: string }> => {
@@ -1095,6 +1095,7 @@ export const useVaultStore = defineStore('vault', () => {
     } catch (e) {
       logger.error('Recovery unlock failed', e)
       lock()
+      if (e instanceof UnsupportedVaultKdfError) throw e
       useTelemetryStore().capture('vault_unlock_failed', 'diagnostic', {
         result: 'failed',
         error_code: 'recovery_key_failed',
