@@ -85,17 +85,47 @@ export const threeWayMerge = (baseText: string, localText: string, remoteText: s
     }
 
     const overlapStart = Math.min(local.baseStart, remote.baseStart)
-    const overlapEnd = Math.max(local.baseEnd, remote.baseEnd)
+    let overlapEnd = Math.max(local.baseEnd, remote.baseEnd)
+
+    // 两边在同一点纯插入：按 baseStart < overlapEnd 收集不到任何 hunk，
+    // 循环会原地不动空转。内容相同合并一份，不同则冲突。
+    if (overlapEnd === overlapStart) {
+      if (!sameLines(local.newLines, remote.newLines)) {
+        return { merged: localText, conflict: true }
+      }
+      merged.push(...base.slice(baseCursor, overlapStart), ...local.newLines)
+      baseCursor = overlapEnd
+      localIndex += 1
+      remoteIndex += 1
+      continue
+    }
+
     const overlappingLocal: MergeHunk[] = []
     const overlappingRemote: MergeHunk[] = []
 
-    while (localIndex < localHunks.length && localHunks[localIndex].baseStart < overlapEnd) {
-      overlappingLocal.push(localHunks[localIndex])
-      localIndex += 1
-    }
-    while (remoteIndex < remoteHunks.length && remoteHunks[remoteIndex].baseStart < overlapEnd) {
-      overlappingRemote.push(remoteHunks[remoteIndex])
-      remoteIndex += 1
+    // 收集的 hunk 可能伸出当前 overlapEnd，把新起点纳入的对侧 hunk 一并收集，
+    // 直到区间稳定；否则 baseCursor 会停在半截，伸出去的那几行又被当未改行输出。
+    let expanded = true
+    while (expanded) {
+      expanded = false
+      while (localIndex < localHunks.length && localHunks[localIndex].baseStart < overlapEnd) {
+        const hunk = localHunks[localIndex]
+        overlappingLocal.push(hunk)
+        localIndex += 1
+        if (hunk.baseEnd > overlapEnd) {
+          overlapEnd = hunk.baseEnd
+          expanded = true
+        }
+      }
+      while (remoteIndex < remoteHunks.length && remoteHunks[remoteIndex].baseStart < overlapEnd) {
+        const hunk = remoteHunks[remoteIndex]
+        overlappingRemote.push(hunk)
+        remoteIndex += 1
+        if (hunk.baseEnd > overlapEnd) {
+          overlapEnd = hunk.baseEnd
+          expanded = true
+        }
+      }
     }
 
     const localLines = overlappingLocal.flatMap((hunk) => hunk.newLines)
