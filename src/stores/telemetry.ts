@@ -59,7 +59,24 @@ const SENSITIVE_KEYS = new Set([
   'secretkey',
   'secretaccesskey',
   'message',
+  'errormessage',
+  'password',
+  'token',
+  'apikey',
+  'accesstoken',
+  'refreshtoken',
+  'authorization',
 ])
+
+// 归一化后比对：vault_path / authToken / myPassword 这类写法同样拦下（与服务端同一规则）。
+const isSensitiveKey = (key: string) => {
+  const normalized = key.replace(/[^a-z0-9]/g, '')
+  return SENSITIVE_KEYS.has(normalized)
+    || normalized.includes('password')
+    || normalized.includes('secret')
+    || normalized.includes('token')
+    || normalized.includes('apikey')
+}
 
 const WORKER_ALLOWED_EVENTS = new Set([
   'app_start',
@@ -182,7 +199,7 @@ const sanitizeProperties = (properties?: Record<string, unknown>) => {
 
     const normalizedKey = rawKey.trim().toLowerCase()
     const key = normalizedKey === 'provider' ? 'sync_provider' : normalizedKey
-    if (!key || SENSITIVE_KEYS.has(key)) continue
+    if (!key || isSensitiveKey(key)) continue
 
     if (typeof rawValue === 'string') {
       sanitized[key] = rawValue.slice(0, 200)
@@ -495,7 +512,8 @@ export const useTelemetryStore = defineStore('telemetry', () => {
       ...(systemInfoCache.arch ? { arch: systemInfoCache.arch } : {}),
     })
     browserStorage.setJson(DAILY_ACTIVE_KEY, today)
-    void flush()
+    // 不在这里立即 flush：init 尾部紧接着的调用方操作（如清理队列、再 capture）会与在途 flush 竞态；
+    // 定时（30s）与页面隐藏/关闭时的 beacon flush 会送出这条事件。
   }
 
   return {
