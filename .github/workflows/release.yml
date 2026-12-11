@@ -94,6 +94,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # macOS 的更新包不带版本号，避免将缓存中的旧产物当成本次构建产物。
+      - name: Clear cached macOS bundles
+        if: runner.os == 'macOS'
+        run: rm -rf src-tauri/target/release/bundle
+
       # Build the signed updater bundle for release distribution.
       # 构建带签名的升级包，作为正式发布产物。
       - name: Build updater bundle
@@ -104,6 +109,24 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: pnpm tauri:build:updater
+
+      - name: Name macOS updater assets by version and architecture
+        if: runner.os == 'macOS'
+        shell: bash
+        working-directory: src-tauri/target/release/bundle/macos
+        run: |
+          case "$RUNNER_ARCH" in
+            ARM64) arch=aarch64 ;;
+            X64) arch=x86_64 ;;
+            *) echo "Unsupported macOS architecture: $RUNNER_ARCH" >&2; exit 1 ;;
+          esac
+          version="$(plutil -extract CFBundleShortVersionString raw -o - Nokuo.app/Contents/Info.plist)"
+          source=Nokuo.app.tar.gz
+          target="Nokuo_${version}_${arch}.app.tar.gz"
+          test -s "$source"
+          test -s "$source.sig"
+          mv "$source" "$target"
+          mv "$source.sig" "$target.sig"
 
       # Upload the platform-specific bundles so the publish job can collect them.
       # 上传各平台产物，供后面的 publish job 汇总。
