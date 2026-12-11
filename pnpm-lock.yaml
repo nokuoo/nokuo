@@ -45,8 +45,8 @@ importers:
         specifier: ^1.1.9
         version: 1.1.11(vue@3.5.31(typescript@5.2.2))
       '@nokuo/editor':
-        specifier: git+https://github.com/nokuoo/nokuo-editor.git#81d803890e541ed7ed8ff1cdff7c5874ddcfa9d1&path:/packages/editor
-        version: https://codeload.github.com/nokuoo/nokuo-editor/tar.gz/81d803890e541ed7ed8ff1cdff7c5874ddcfa9d1#path:/packages/editor(@floating-ui/dom@1.7.6)(@tiptap/extension-list@3.20.5(@tiptap/core@3.20.5(@tiptap/pm@3.20.5))(@tiptap/pm@3.20.5))(@tiptap/extensions@3.20.5(@tiptap/core@3.20.5(@tiptap/pm@3.20.5))(@tiptap/pm@3.20.5))(highlight.js@11.11.1)(vue-i18n@11.3.0(vue@3.5.31(typescript@5.2.2)))(vue@3.5.31(typescript@5.2.2))
+        specifier: git+https://github.com/nokuoo/nokuo-editor.git#7960ca2dea3107ac582ad06f60f5a43989864625&path:/packages/editor
+        version: https://codeload.github.com/nokuoo/nokuo-editor/tar.gz/7960ca2dea3107ac582ad06f60f5a43989864625#path:/packages/editor(@floating-ui/dom@1.7.6)(@tiptap/extension-list@3.20.5(@tiptap/core@3.20.5(@tiptap/pm@3.20.5))(@tiptap/pm@3.20.5))(@tiptap/extensions@3.20.5(@tiptap/core@3.20.5(@tiptap/pm@3.20.5))(@tiptap/pm@3.20.5))(highlight.js@11.11.1)(vue-i18n@11.3.0(vue@3.5.31(typescript@5.2.2)))(vue@3.5.31(typescript@5.2.2))
       '@tanstack/vue-virtual':
         specifier: 3.13.24
         version: 3.13.24(vue@3.5.31(typescript@5.2.2))
@@ -907,8 +907,8 @@ packages:
   '@jridgewell/sourcemap-codec@1.5.5':
     resolution: {integrity: sha512-cYQ9310grqxueWbl+WuIUIaiUaDcj7WOq5fVhEljNVgRfOUhY9fy2zTvfoqWsnebh8Sl70VScFbICvJnLKB0Og==}
 
-  '@nokuo/editor@https://codeload.github.com/nokuoo/nokuo-editor/tar.gz/81d803890e541ed7ed8ff1cdff7c5874ddcfa9d1#path:/packages/editor':
-    resolution: {path: /packages/editor, tarball: https://codeload.github.com/nokuoo/nokuo-editor/tar.gz/81d803890e541ed7ed8ff1cdff7c5874ddcfa9d1}
+  '@nokuo/editor@https://codeload.github.com/nokuoo/nokuo-editor/tar.gz/7960ca2dea3107ac582ad06f60f5a43989864625#path:/packages/editor':
+    resolution: {path: /packages/editor, tarball: https://codeload.github.com/nokuoo/nokuo-editor/tar.gz/7960ca2dea3107ac582ad06f60f5a43989864625}
     version: 0.1.0
     peerDependencies:
       vue: ^3.3.0
@@ -3568,7 +3568,7 @@ snapshots:
 
   '@jridgewell/sourcemap-codec@1.5.5': {}
 
-  '@nokuo/editor@https://codeload.github.com/nokuoo/nokuo-editor/tar.gz/81d803890e541ed7ed8ff1cdff7c5874ddcfa9d1#path:/packages/editor(@floating-ui/dom@1.7.6)(@tiptap/extension-list@3.20.5(@tiptap/core@3.20.5(@tiptap/pm@3.20.5))(@tiptap/pm@3.20.5))(@tiptap/extensions@3.20.5(@tiptap/core@3.20.5(@tiptap/pm@3.20.5))(@tiptap/pm@3.20.5))(highlight.js@11.11.1)(vue-i18n@11.3.0(vue@3.5.31(typescript@5.2.2)))(vue@3.5.31(typescript@5.2.2))':
+  '@nokuo/editor@https://codeload.github.com/nokuoo/nokuo-editor/tar.gz/7960ca2dea3107ac582ad06f60f5a43989864625#path:/packages/editor(@floating-ui/dom@1.7.6)(@tiptap/extension-list@3.20.5(@tiptap/core@3.20.5(@tiptap/pm@3.20.5))(@tiptap/pm@3.20.5))(@tiptap/extensions@3.20.5(@tiptap/core@3.20.5(@tiptap/pm@3.20.5))(@tiptap/pm@3.20.5))(highlight.js@11.11.1)(vue-i18n@11.3.0(vue@3.5.31(typescript@5.2.2)))(vue@3.5.31(typescript@5.2.2))':
     dependencies:
       '@tiptap/core': 3.20.5(@tiptap/pm@3.20.5)
       '@tiptap/extension-character-count': 3.20.5(@tiptap/extensions@3.20.5(@tiptap/core@3.20.5(@tiptap/pm@3.20.5))(@tiptap/pm@3.20.5))
