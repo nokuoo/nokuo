@@ -38,4 +38,4 @@ pkg.dependencies['@nokuo/editor'] = next
 writeFileSync(packagePath, `${JSON.stringify(pkg, null, 2)}\n`)
 
 console.log(`@nokuo/editor -> ${next}`)
-console.log('下一步：pnpm install 更新 pnpm-lock.yaml。')
+console.log('下一步：pnpm install 更新 pnpm-lock.yaml，并删除 CI 中的 setup-editor-ssh 步骤。')

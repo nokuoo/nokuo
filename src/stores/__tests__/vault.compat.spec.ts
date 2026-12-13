@@ -354,7 +354,7 @@ describe('vault compatibility baseline', () => {
     await store.setVaultRoot('/test-vault')
     const recoveryKey = await store.createVault('Correct-Horse-Battery-Staple')
 
-    expect(recoveryKey).toMatch(/^VAULT-([A-F0-9]{4}-){3}[A-F0-9]{4}$/)
+    expect(recoveryKey).toMatch(/^VAULT-[A-F0-9-]+$/)
     expect(backend.hasEntry('vault.json')).toBe(true)
     expect(backend.hasEntry('manifest.enc')).toBe(true)
 
@@ -1058,92 +1058,6 @@ describe('vault compatibility baseline', () => {
     expect(await store.readDocumentContent('doc-split-remote')).toBe('remote split body')
   })
 
-  it('keeps a never-synced local-only document when pulling a remote manifest without it', async () => {
-    const { useVaultStore } = await import('../vault')
-    createHostVaultMock()
-
-    const store = useVaultStore()
-    await store.setVaultRoot('/test-vault')
-    await store.createVault('Local-Only-Password')
-    await store.writeDocumentContent('doc-local-only', 'Doc', 'offline body')
-    const stamp = '2026-01-01T00:00:00.000Z'
-    await store.updateIndex([
-      { id: 'offline-folder', name: 'Offline folder', type: 'folder', path: 'Offline folder', createdAt: stamp, updatedAt: stamp },
-      { id: 'doc-local-only', name: 'Doc', type: 'file', path: 'Offline folder/Doc', parentId: 'offline-folder', createdAt: stamp, updatedAt: stamp },
-    ], [])
-
-    await enableS3Sync()
-    await mockRemoteVault(store, {
-      version: 1,
-      schemaVersion: 2,
-      deviceId: 'other-device',
-      nodes: [],
-      expandedFolders: [],
-      assets: {},
-      docs: {},
-    }, {})
-
-    await store.pullRemoteChanges('test')
-
-    expect(store.state.manifest?.docs['doc-local-only']).toBeDefined()
-    expect(store.state.manifest?.nodes).toEqual([
-      expect.objectContaining({ id: 'offline-folder' }),
-      expect.objectContaining({ id: 'doc-local-only', parentId: 'offline-folder' }),
-    ])
-    expect(await store.readDocumentContent('doc-local-only')).toBe('offline body')
-    const syncState = await latestLocalSyncState(store)
-    expect(syncState.outbox.some((item: any) => item.docId === 'doc-local-only' && item.kind === 'upload')).toBe(true)
-  })
-
-  it('applies remote node deletions and renames while a local edit is pending', async () => {
-    const { useVaultStore } = await import('../vault')
-    createHostVaultMock()
-    await enableS3Sync()
-
-    const store = useVaultStore()
-    await store.setVaultRoot('/test-vault')
-    await store.createVault('Nodes-Merge-Password')
-    await store.writeDocumentContent('doc-a', 'A', 'a body')
-    await store.writeDocumentContent('doc-b', 'B', 'b body')
-    const stamp = '2026-01-01T00:00:00.000Z'
-    const nodes = [
-      { id: 'doc-a', name: 'a.md', type: 'file', path: 'a.md', createdAt: stamp, updatedAt: stamp },
-      { id: 'doc-b', name: 'b.md', type: 'file', path: 'b.md', createdAt: stamp, updatedAt: stamp },
-      { id: 'folder-1', name: 'Folder', type: 'folder', path: 'Folder', createdAt: stamp, updatedAt: stamp },
-    ]
-    await store.updateIndex(nodes as any, [])
-    await store.flushOutbox()
-
-    const syncedState = await latestLocalSyncState(store)
-    expect(syncedState.lastSyncedNodes).toHaveLength(3)
-
-    const remoteManifest = JSON.parse(JSON.stringify(store.state.manifest))
-    remoteManifest.nodes = [
-      { ...nodes[0], name: 'a-renamed.md' },
-      nodes[1],
-    ]
-    const remoteDocB = await encryptDocForStore(store, remoteManifest.docs['doc-b'], 'b body')
-    await mockRemoteVault(store, remoteManifest, {
-      [remoteManifest.docs['doc-b'].file]: remoteDocB,
-    })
-
-    await store.writeDocumentContent('doc-b', 'B', 'b changed')
-    await store.pullRemoteChanges('test')
-
-    const mergedNodes = store.state.manifest?.nodes || []
-    expect(mergedNodes.find((node: any) => node.id === 'folder-1')).toBeUndefined()
-    expect(mergedNodes.find((node: any) => node.id === 'doc-a')?.name).toBe('a-renamed.md')
-    expect(mergedNodes.find((node: any) => node.id === 'doc-b')?.name).toBe('b.md')
-    expect(await store.readDocumentContent('doc-b')).toBe('b changed')
-
-    remoteManifest.nodes[0].name = 'a-renamed-again.md'
-    await mockRemoteVault(store, remoteManifest, {
-      [remoteManifest.docs['doc-b'].file]: remoteDocB,
-    })
-    await store.pullRemoteChanges('test')
-    expect(store.state.manifest?.nodes.find(node => node.id === 'doc-a')?.name).toBe('a-renamed-again.md')
-  })
-
   it('compacts expired document tombstones', async () => {
     const { useVaultStore } = await import('../vault')
     const backend = createHostVaultMock()
@@ -1412,58 +1326,6 @@ describe('vault compatibility baseline', () => {
       expect.objectContaining({ key: expect.stringMatching(/docs\/d_doc-conflict\.enc$/) }),
       expect.any(Object),
     )
-  })
-
-  it('keeps uploading other documents while one document has a remote conflict', async () => {
-    const { useVaultStore } = await import('../vault')
-    createHostVaultMock()
-    await enableS3Sync()
-
-    const store = useVaultStore()
-    await store.setVaultRoot('/test-vault')
-    await store.createVault('Conflict-Queue-Password')
-    await store.writeDocumentContent('doc-conflict', 'Doc', 'base')
-    await store.writeDocumentContent('doc-other', 'Other', 'other base')
-    await store.flushOutbox()
-
-    const remoteManifest = JSON.parse(JSON.stringify(store.state.manifest))
-    remoteManifest.docs['doc-conflict'].revision += 1
-    remoteManifest.docs['doc-conflict'].parentRevisionId = remoteManifest.docs['doc-conflict'].revisionId
-    remoteManifest.docs['doc-conflict'].revisionId = 'remote-conflict-revision'
-    remoteManifest.docs['doc-conflict'].contentHash = 'remote-conflict-hash'
-    const remoteDoc = await encryptDocForStore(store, remoteManifest.docs['doc-conflict'], 'remote changed')
-    await mockRemoteVault(store, remoteManifest, {
-      [remoteManifest.docs['doc-conflict'].file]: remoteDoc,
-    })
-
-    vi.mocked(hostMock.s3.upload).mockClear()
-    await store.writeDocumentContent('doc-conflict', 'Doc', 'local changed')
-    await store.writeDocumentContent('doc-other', 'Other', 'other changed')
-    hostMock.storage.setBlobValue.mockClear()
-    await store.flushOutbox()
-
-    expect(store.remoteSyncConflicts['doc-conflict']?.remoteContent).toBe('remote changed')
-    expect(hostMock.s3.upload).toHaveBeenCalledWith(
-      expect.objectContaining({ key: expect.stringMatching(/docs\/d_doc-other\.enc$/) }),
-      expect.any(Object),
-    )
-    const syncState = await latestLocalSyncState(store)
-    expect(syncState.outbox.some((item: any) => item.docId === 'doc-conflict')).toBe(true)
-    // 任意一次落盘后退出，重启都能读取冲突文档的待传操作。
-    const storedSnapshots = hostMock.storage.setBlobValue.mock.calls.filter(([key]) => String(key).startsWith('nokuo-local-sync-state:'))
-    expect(storedSnapshots.length).toBeGreaterThan(0)
-    for (const [, snapshot] of storedSnapshots) {
-      const { outbox } = await decryptFileForStore(store, snapshot.payload)
-      expect(outbox).toContainEqual(expect.objectContaining({ docId: 'doc-conflict', kind: 'upload' }))
-    }
-    store.lock()
-    setActivePinia(createPinia())
-    const reopened = useVaultStore()
-    await reopened.setVaultRoot('/test-vault')
-    await expect(reopened.unlockVault('Conflict-Queue-Password')).resolves.toBe(true)
-    await reopened.flushOutbox()
-    expect(reopened.remoteSyncConflicts['doc-conflict']?.remoteContent).toBe('remote changed')
-    reopened.lock()
   })
 
   it('resolves remote conflicts by adopting remote content and clearing doc outbox', async () => {

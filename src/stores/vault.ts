@@ -8,7 +8,6 @@ import { useSettingsStore } from './settings'
 import type { S3Config, S3ConfigInput } from './settings'
 import type { S3UploadPayload } from '@/platform/host/types'
 import {
-  UnsupportedVaultKdfError,
   type ManifestDocEntryV2,
   type ManifestV1,
   type ManifestV2,
@@ -104,9 +103,9 @@ const requireNativeHost = () => {
 }
 
 const kdfToLibsodiumParams = (cfg: VaultConfigV1) => {
-  const params = cfg.kdf?.params
-  if (!params || !Number.isSafeInteger(params.memory)) throw new UnsupportedVaultKdfError()
-  return { opslimit: params.iterations, memlimit: params.memory * 1024 }
+  const opslimit = cfg.kdf.params.iterations
+  const memlimit = cfg.kdf.params.memory * 1024
+  return { opslimit, memlimit }
 }
 
 const derivePasswordWrappingKey = async (password: string, config: VaultConfigV1) => {
@@ -599,6 +598,7 @@ export const useVaultStore = defineStore('vault', () => {
     if (!vaultPath) {
       // Clear all vault-related state
       useSettingsStore().lockS3Credentials()
+      useSettingsStore().lockAiCredentials()
       zeroBytes(state.masterKey)
       state.isUnlocked = false
       state.masterKey = null
@@ -637,6 +637,7 @@ export const useVaultStore = defineStore('vault', () => {
     resetManifestCache()
     clearKeyCache(docKeyCache)
     await useSettingsStore().unlockS3Credentials(state.masterKey)
+    await useSettingsStore().unlockAiCredentials(state.masterKey)
     await api.vaultWriteText('vault.json', JSON.stringify(config, null, 2))
     await remoteSyncService.syncOutbox.enqueueUpload({
       relativePath: 'vault.json',
@@ -681,6 +682,7 @@ export const useVaultStore = defineStore('vault', () => {
 
       await loadManifest()
       await useSettingsStore().unlockS3Credentials(state.masterKey)
+      await useSettingsStore().unlockAiCredentials(state.masterKey)
       return true
     } catch (e: unknown) {
       logger.error('Unlock failed', e)
@@ -1087,11 +1089,11 @@ export const useVaultStore = defineStore('vault', () => {
 
       await loadManifest()
       await useSettingsStore().unlockS3Credentials(state.masterKey)
+      await useSettingsStore().unlockAiCredentials(state.masterKey)
       return true
     } catch (e) {
       logger.error('Recovery unlock failed', e)
       lock()
-      if (e instanceof UnsupportedVaultKdfError) throw e
       useTelemetryStore().capture('vault_unlock_failed', 'diagnostic', {
         result: 'failed',
         error_code: 'recovery_key_failed',
@@ -1219,6 +1221,7 @@ export const useVaultStore = defineStore('vault', () => {
     resetRemoteSyncState()
     resetManifestCache()
     useSettingsStore().lockS3Credentials()
+    useSettingsStore().lockAiCredentials()
     zeroBytes(state.masterKey)
     state.masterKey = null
     state.isUnlocked = false

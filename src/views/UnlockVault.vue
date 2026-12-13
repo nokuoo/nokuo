@@ -160,7 +160,6 @@ import { useI18n } from 'vue-i18n'
 import { CircleAlert, Eye, EyeOff, FolderOpen, LoaderCircle } from 'lucide-vue-next'
 import brandLogo from '@/assets/logo.png'
 import { host } from '@/platform/host'
-import { UnsupportedVaultKdfError } from '@/services/vault-types'
 
 const router = useRouter()
 const { t } = useI18n()
@@ -253,7 +252,7 @@ async function handleUnlock() {
       flagError(t('unlockVault.errorPassword'), passwordInputRef.value)
     }
   } catch (e) {
-    flagError(t(e instanceof UnsupportedVaultKdfError ? 'unlockVault.errorKdf' : 'unlockVault.errorUnlockFailed'), passwordInputRef.value)
+    flagError(t('unlockVault.errorUnlockFailed'), passwordInputRef.value)
     console.error(e)
   } finally {
     isUnlocking.value = false
@@ -272,7 +271,7 @@ async function handleRecoveryUnlock() {
       flagError(t('unlockVault.errorInvalidKey'), recoveryInputRef.value)
     }
   } catch (e) {
-    flagError(t(e instanceof UnsupportedVaultKdfError ? 'unlockVault.errorKdf' : 'unlockVault.errorUnlockFailed'), recoveryInputRef.value)
+    flagError(t('unlockVault.errorUnlockFailed'), recoveryInputRef.value)
   } finally {
     isUnlocking.value = false
   }

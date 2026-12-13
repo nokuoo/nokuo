@@ -17,6 +17,15 @@
         </header>
 
         <div class="drawer-body">
+          <DetailAiAssistantSection
+            :item="item"
+            :readonly="readonly"
+            @save-to-notes="appendAiContentToNotes"
+            @apply-patch="applyAiItemPatch"
+            @create-derived="emit('createDerived', $event)"
+            @open-assistant="continueInAssistant"
+          />
+
           <p v-if="missingRecommendedFields.length" class="status-hint">
             {{ t('devWorkspace.dynamicForm.recommendedMissing', { fields: missingRecommendedFields.map((field) => field.label).join('、') }) }}
           </p>
@@ -107,7 +116,7 @@
             </div>
             <p v-if="notesExcerpt" class="notes-summary">{{ notesExcerpt }}</p>
             <p v-else class="notes-summary is-empty">{{ t('devWorkspace.notes.empty') }}</p>
-            <button class="notes-open-btn" type="button" @click="isNotesDrawerOpen = true">
+            <button v-if="!readonly" class="notes-open-btn" type="button" @click="isNotesDrawerOpen = true">
               <FileText :size="14" />
               <span>{{ notesExcerpt ? t('devWorkspace.notes.open') : t('devWorkspace.notes.create') }}</span>
             </button>
@@ -134,7 +143,7 @@
 
         <footer class="drawer-footer">
           <!-- 主按钮始终是「编辑配置」，避免不同配置类型下主操作悄悄变化导致误触 -->
-          <button class="footer-primary" type="button" :title="t('devWorkspace.configCard.actions.editConfig')" @click="emit('edit', item)">
+          <button v-if="!readonly" class="footer-primary" type="button" :title="t('devWorkspace.configCard.actions.editConfig')" @click="emit('edit', item)">
             <Pencil :size="15" />
             <span>{{ t('devWorkspace.configCard.actions.editConfig') }}</span>
           </button>
@@ -202,6 +211,7 @@ import { getConfigTypeLabel, readItemValue } from './devWorkspaceSchema'
 import { getProviderOption } from './platformConfig'
 import { getExportFormats } from './config-export-formatters'
 import NotesDrawer from './NotesDrawer.vue'
+import DetailAiAssistantSection from './DetailAiAssistantSection.vue'
 import { getNotesExcerpt } from './search'
 
 interface DetailField {
@@ -215,15 +225,21 @@ interface DetailField {
   monospace?: boolean
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   modelValue: boolean
   item: ConfigItem | null
   lastUsedAt?: number
-}>()
+  readonly?: boolean
+  onPersistNotes?: (itemId: string, notes: string) => Promise<void>
+  onApplyPatch?: (itemId: string, patch: Partial<ConfigItem>) => Promise<void>
+}>(), {
+  readonly: false,
+})
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'edit', item: ConfigItem): void
+  (e: 'createDerived', prefill: Record<string, unknown>): void
 }>()
 
 const { t, locale } = useI18n()
@@ -271,8 +287,40 @@ const isNotesDrawerOpen = ref(false)
 
 async function persistNotes(value: string) {
   if (!props.item) return
+  if (props.onPersistNotes) {
+    await props.onPersistNotes(props.item.id, value)
+    return
+  }
   await devWorkspaceStore.updateConfigNotes(props.item.id, value)
   syncStore.markWorkspaceActivity()
+}
+
+/** 详情页的 AI 动作不够用时，带着这条配置到全局助手继续追问，并收起详情避免两层抽屉叠在一起 */
+function continueInAssistant() {
+  if (!props.item) return
+  window.dispatchEvent(new CustomEvent('nokuo-open-ai-assistant', {
+    detail: { itemIds: [props.item.id], openDrawer: true },
+  }))
+  emit('update:modelValue', false)
+}
+
+async function appendAiContentToNotes(aiContent: string) {
+  const existing = notesValue.value.trim()
+  const nextNotes = existing ? `${existing}\n\n---\n\n${aiContent}` : aiContent
+  await persistNotes(nextNotes)
+  notificationService.success(t('devWorkspace.detailAi.savedToNotesToast'))
+}
+
+async function applyAiItemPatch(patch: Partial<ConfigItem>) {
+  if (!props.item) return
+  if (props.onApplyPatch) {
+    await props.onApplyPatch(props.item.id, patch)
+  } else if (devWorkspaceStore.currentWorkspaceScope === 'personal') {
+    await devWorkspaceStore.updateItemInCurrentContext(props.item.id, patch)
+  } else if (devWorkspaceStore.currentProjectId) {
+    await devWorkspaceStore.updateProjectItem(devWorkspaceStore.currentProjectId, props.item.id, patch)
+  }
+  notificationService.success(t('devWorkspace.detailAi.appliedPatchToast'))
 }
 
 const lifecycleEvents = computed(() => props.item?.lifecycleEvents || [])
@@ -514,7 +562,11 @@ onUnmounted(() => {
 }
 
 .config-detail-drawer {
-  width: min(480px, calc(100vw - 48px));
+  --app-accent: var(--workspace-accent-ink);
+  --app-accent-soft: var(--workspace-accent-soft);
+  --app-text-muted: var(--workspace-muted);
+  --app-text-primary: var(--workspace-ink);
+  width: min(520px, calc(100vw - 48px));
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -526,6 +578,7 @@ onUnmounted(() => {
 
 /* ===== Header ===== */
 .drawer-header {
+  background: var(--workspace-bg);
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -541,7 +594,7 @@ onUnmounted(() => {
 }
 
 .drawer-kicker {
-  color: var(--app-text-muted);
+  color: var(--workspace-accent-ink);
   font-size: var(--app-font-xs);
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -643,45 +696,41 @@ onUnmounted(() => {
 
 /* ===== Field grid ===== */
 .field-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--app-space-2);
+  min-width: 0;
+  border-block: 1px solid var(--workspace-line);
 }
 
 .field-card {
   display: grid;
-  gap: var(--app-space-1);
-  padding: var(--app-space-2) var(--app-space-3);
-  border-radius: var(--app-radius-md);
-  border: 1px solid var(--app-border-soft);
-  background: color-mix(in srgb, var(--app-surface-subtle) 32%, var(--app-surface));
-  transition: background-color 0.15s, border-color 0.15s;
+  grid-template-columns: minmax(0, 28%) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--app-space-2);
+  padding: var(--app-space-15) var(--app-space-2);
+  transition: background-color var(--app-motion-fast);
 }
 
-.field-card:hover {
-  background: color-mix(in srgb, var(--app-surface-subtle) 56%, var(--app-surface));
-  border-color: color-mix(in srgb, var(--app-accent) 14%, var(--app-border-soft));
+.field-card + .field-card {
+  border-top: 1px solid var(--workspace-line);
+}
+
+.field-card:hover, .field-card:focus-within {
+  background: var(--workspace-accent-soft);
 }
 
 .field-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--app-space-2);
-  min-width: 0;
+  display: contents;
 }
 
 .field-card-label {
   color: var(--app-text-muted);
-  font-size: var(--app-font-xs);
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: var(--app-font-sm);
+  font-weight: 500;
+  overflow-wrap: anywhere;
   min-width: 0;
 }
 
 .field-card-actions {
+  grid-area: 1 / 3;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -709,6 +758,8 @@ onUnmounted(() => {
 }
 
 .field-card-value {
+  grid-area: 1 / 2;
+  text-align: right;
   min-width: 0;
   color: var(--app-text-primary);
   font-size: var(--app-font-sm);
@@ -724,14 +775,13 @@ onUnmounted(() => {
 
 .field-card-value.monospace {
   font-family: var(--app-font-mono);
-  font-size: var(--app-font-xs);
+  font-size: var(--app-font-sm);
   font-weight: 500;
 }
 
 .value-button {
   border: 0;
   background: transparent;
-  text-align: left;
   padding: 0;
   cursor: pointer;
 }
@@ -741,11 +791,6 @@ onUnmounted(() => {
   text-decoration: underline;
   text-decoration-style: dotted;
   text-underline-offset: 2px;
-}
-
-/* 单列宽字段占满整行：超长 URL/JSON */
-.field-card:has(.field-card-value.monospace) {
-  grid-column: span 2;
 }
 
 /* ===== Tags ===== */
@@ -910,6 +955,9 @@ onUnmounted(() => {
 
 /* ===== Footer ===== */
 .drawer-footer {
+  --app-accent: var(--workspace-action);
+  --app-accent-strong: var(--workspace-action-hover);
+  --app-text-inverse: #fff;
   display: flex;
   align-items: center;
   gap: var(--app-space-2);
@@ -1037,14 +1085,6 @@ onUnmounted(() => {
 @media (max-width: 680px) {
   .config-detail-drawer {
     width: 100vw;
-  }
-
-  .field-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .field-card:has(.field-card-value.monospace) {
-    grid-column: auto;
   }
 
   .drawer-footer {

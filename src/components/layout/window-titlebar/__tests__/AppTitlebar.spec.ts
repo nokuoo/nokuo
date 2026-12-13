@@ -114,8 +114,29 @@ describe('AppTitlebar', () => {
     expect(wrapper.find('[data-testid="titlebar-menu-help"]').exists()).toBe(false)
     expect(wrapper.find('[aria-label="折叠工作台"]').exists()).toBe(false)
     expect(wrapper.find('[aria-label^="更新"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="titlebar-lock-vault"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="titlebar-drag-region"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="window-controls"]').exists()).toBe(true)
+  })
+
+  it('dispatches lock-vault and sync-settings events from right-side titlebar actions', async () => {
+    const lockHandler = vi.fn()
+    const syncHandler = vi.fn()
+    window.addEventListener('nokuo-lock-vault', lockHandler)
+    window.addEventListener('nokuo-open-sync-settings', syncHandler)
+
+    try {
+      const wrapper = mountTitlebar()
+
+      await wrapper.get('[data-testid="titlebar-lock-vault"]').trigger('click')
+      await wrapper.get('.titlebar-sync-button').trigger('click')
+
+      expect(lockHandler).toHaveBeenCalledTimes(1)
+      expect(syncHandler).toHaveBeenCalledTimes(1)
+    } finally {
+      window.removeEventListener('nokuo-lock-vault', lockHandler)
+      window.removeEventListener('nokuo-open-sync-settings', syncHandler)
+    }
   })
 
   it('closes an open menu when clicking outside the titlebar menu area', async () => {

@@ -371,8 +371,8 @@ function openProjectManager() {
   height: 18px;
   padding: 0 6px;
   border-radius: var(--app-radius-sm);
-  background: color-mix(in srgb, var(--app-info-soft) 80%, var(--app-surface));
-  color: var(--app-info);
+  background: var(--app-accent-soft);
+  color: var(--workspace-accent-ink);
   font-size: var(--app-font-2xs);
   font-weight: 700;
   white-space: nowrap;
@@ -386,9 +386,10 @@ function openProjectManager() {
 
 .ps-meta__count {
   justify-self: end;
-  color: var(--app-info);
+  color: var(--app-text-muted);
+  font-family: var(--app-font-mono);
   font-size: var(--app-font-xs);
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 

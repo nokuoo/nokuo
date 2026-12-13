@@ -98,6 +98,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import { markSelfCopied } from '@/services/clipboard-monitor'
 import { AlertTriangle, Check, CheckCircle, Copy, Download } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -169,6 +170,7 @@ function handleRegenerateDialogUpdate(open: boolean) {
 
 function copyKey() {
   if (!newRecoveryKey.value) return
+  markSelfCopied(newRecoveryKey.value)
   navigator.clipboard.writeText(newRecoveryKey.value)
   copied.value = true
   setTimeout(() => {

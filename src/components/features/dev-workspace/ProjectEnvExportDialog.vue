@@ -3,15 +3,20 @@
     :model-value="dialogVisible"
     @update:model-value="dialogVisible = $event"
     :title="t('devWorkspace.exportDialog.title')"
-    width="680px"
+    width="min(800px, calc(100vw - 40px))"
   >
     <div class="env-export">
       <div class="env-export__toolbar">
+        <strong v-if="projectName" class="env-export__scope">{{ projectName }}</strong>
+        <div class="env-export__stats">
+          {{ t('devWorkspace.exportDialog.summary', { configCount, envCount }) }}
+        </div>
         <div class="env-export__format-toggle" role="group" :aria-label="t('devWorkspace.exportDialog.ariaLabel')">
           <button
             type="button"
             class="format-btn"
             :class="{ active: format === 'flat' }"
+            :aria-pressed="format === 'flat'"
             @click="format = 'flat'"
           >
             .env
@@ -20,6 +25,7 @@
             type="button"
             class="format-btn"
             :class="{ active: format === 'docker-compose' }"
+            :aria-pressed="format === 'docker-compose'"
             @click="format = 'docker-compose'"
           >
             Docker Compose
@@ -29,24 +35,22 @@
           <input v-model="groupByConfig" type="checkbox" />
           {{ t('devWorkspace.exportDialog.groupByConfig') }}
         </label>
+        <p class="env-export__notice">{{ t('devWorkspace.exportDialog.notice') }}</p>
       </div>
-
-      <div class="env-export__stats">
-        {{ t('devWorkspace.exportDialog.summary', { configCount, envCount }) }}
-      </div>
-
-      <pre class="env-export__preview"><code>{{ aggregateOutput }}</code></pre>
+      <pre class="env-export__preview" tabindex="0" :aria-label="t('devWorkspace.exportDialog.title')"><code>{{ aggregateOutput }}</code></pre>
     </div>
 
     <template #footer>
-      <AppButton variant="secondary" @click="handleCopy">
-        <Copy :size="14" />
-        {{ t('devWorkspace.exportDialog.copy') }}
-      </AppButton>
-      <AppButton v-if="hasNativeHost" variant="secondary" @click="handleSaveFile">
-        <Download :size="14" />
-        {{ t('devWorkspace.exportDialog.saveFile') }}
-      </AppButton>
+      <div class="env-export__actions">
+        <AppButton v-if="hasNativeHost" variant="secondary" @click="handleSaveFile">
+          <Download :size="14" />
+          {{ t('devWorkspace.exportDialog.saveFile') }}
+        </AppButton>
+        <AppButton variant="primary" @click="handleCopy">
+          <Copy :size="14" />
+          {{ t('devWorkspace.exportDialog.copy') }}
+        </AppButton>
+      </div>
     </template>
   </AppDialog>
 </template>
@@ -137,85 +141,112 @@ async function handleSaveFile() {
 <style scoped lang="scss">
 .env-export {
   display: grid;
-  gap: 12px;
+  grid-template-columns: 216px minmax(0, 1fr);
+  gap: var(--app-space-4);
 }
 
 .env-export__toolbar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--app-space-3);
+  min-width: 0;
+}
+
+.env-export__scope {
+  color: var(--workspace-ink);
+  font-size: var(--app-font-lg);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.env-export__stats, .env-export__notice {
+  margin: 0;
+  font-size: var(--app-font-sm);
+  color: var(--workspace-muted);
+  line-height: 1.6;
+}
+
+.env-export__notice {
+  padding-top: var(--app-space-3);
+  border-top: 1px solid var(--workspace-line);
 }
 
 .env-export__format-toggle {
   display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  border: 1px solid color-mix(in srgb, var(--app-border-soft) 75%, transparent);
-  border-radius: var(--app-radius-pill);
-  background: color-mix(in srgb, var(--app-surface-subtle) 58%, var(--app-surface));
+  gap: var(--app-space-15);
 }
 
 .format-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 28px;
-  padding: 0 12px;
-  border: 1px solid transparent;
-  border-radius: var(--app-radius-pill);
-  background: transparent;
-  color: var(--app-text-muted);
-  font-size: 12px;
-  font-weight: 500;
+  min-height: var(--app-control-md);
+  padding-inline: 10px;
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface);
+  color: var(--workspace-muted);
+  font-size: var(--app-font-sm);
+  font-weight: 600;
   cursor: pointer;
-  transition: color var(--app-motion-base), background-color var(--app-motion-base);
 
-  &.active {
-    border-color: color-mix(in srgb, var(--app-border-soft) 86%, transparent);
-    background: var(--app-surface);
-    color: var(--app-text-primary);
+  &.active, &:hover {
+    border-color: var(--workspace-accent-line);
+    background: var(--workspace-accent-soft);
+    color: var(--workspace-accent-ink);
   }
 
-  &:not(.active):hover {
-    color: var(--app-text-secondary);
-    background: color-mix(in srgb, var(--app-surface-subtle) 42%, var(--app-surface));
+  &.active {
+    border-color: var(--workspace-accent-ink);
   }
 }
 
 .env-export__group-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  color: var(--app-text-secondary);
-  font-size: 12px;
+  gap: var(--app-space-15);
+  color: var(--workspace-ink);
+  font-size: var(--app-font-sm);
   cursor: pointer;
-
-  input[type="checkbox"] {
-    accent-color: var(--app-accent);
-  }
-}
-
-.env-export__stats {
-  color: var(--app-text-muted);
-  font-size: 12px;
+  accent-color: var(--workspace-action);
 }
 
 .env-export__preview {
-  max-height: 360px;
+  height: clamp(206px, 46vh, 372px);
+  min-width: 0;
   margin: 0;
-  padding: 14px;
-  border: 1px solid var(--app-border);
-  border-radius: 10px;
-  background: var(--app-surface-subtle);
+  padding: var(--app-space-4);
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--app-radius-lg);
+  background: var(--workspace-code-bg);
   overflow: auto;
+  user-select: text;
+  color-scheme: dark;
 
   code {
-    color: var(--app-text-primary);
+    color: var(--workspace-code-text);
     font-family: var(--app-font-mono);
-    font-size: 12px;
-    line-height: 1.65;
+    font-size: var(--app-font-sm);
+    line-height: 1.7;
     white-space: pre;
+  }
+}
+
+.env-export__actions {
+  display: flex;
+  gap: var(--app-space-2);
+  --app-accent: var(--workspace-action);
+  --app-accent-strong: var(--workspace-action-hover);
+  --app-text-inverse: #fff;
+}
+
+@media (max-width: 660px) {
+  .env-export {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .env-export__toolbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
   }
 }
 </style>

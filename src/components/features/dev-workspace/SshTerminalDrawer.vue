@@ -17,8 +17,18 @@
           </span>
           <span class="ssh-terminal-address">{{ endpoint }}</span>
         </div>
-        <AppButton
-          v-if="status === 'connected' || status === 'connecting'"
+        <div class="ssh-terminal-toolbar-actions">
+          <AppButton
+            variant="secondary"
+            size="sm"
+            @click="aiPanelOpen = !aiPanelOpen"
+          >
+            <Sparkles :size="14" />
+            {{ t('devWorkspace.sshTerminal.ai.toggleBtn') }}
+            <span v-if="!canUseAi" class="ssh-ai-setup-tag">{{ t('aiAssistant.unconfiguredTag') }}</span>
+          </AppButton>
+          <AppButton
+            v-if="status === 'connected' || status === 'connecting'"
           variant="danger"
           size="sm"
           :disabled="status === 'connecting'"
@@ -38,7 +48,17 @@
           <Terminal :size="14" />
           {{ t('devWorkspace.sshTerminal.connect') }}
         </AppButton>
+        </div>
       </div>
+
+      <SshAiAssistantPanel
+        v-if="aiPanelOpen"
+        :connected="status === 'connected'"
+        :server-context="serverAiContext"
+        :get-selection-text="getTerminalSelection"
+        :recent-output="terminalOutputBuffer"
+        @insert-command="insertAiCommandIntoTerminal"
+      />
 
       <AppAlert
         v-if="!canConnect && status === 'idle'"
@@ -98,11 +118,14 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal as XtermTerminal } from '@xterm/xterm'
-import { LoaderCircle, Square, Terminal } from 'lucide-vue-next'
+import { LoaderCircle, Sparkles, Square, Terminal } from 'lucide-vue-next'
 import AppAlert from '@/components/ui/alert/AppAlert.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppDialog from '@/components/ui/dialog/AppDialog.vue'
 import AppInput from '@/components/ui/input/Input.vue'
+import { useAiProviders } from '@/components/features/settings/useAiProviders'
+import SshAiAssistantPanel from './SshAiAssistantPanel.vue'
+import { sanitizeTerminalCommandForDraft } from './ssh-ai-assistant'
 import { host } from '@/platform/host'
 import type { ConfigItem } from '@/stores/devWorkspace'
 import { t } from '@/i18n'
@@ -142,6 +165,10 @@ const errorMessage = ref('')
 const keyPassphrase = ref('')
 const sessionId = ref('')
 const hostKeyPrompt = ref<HostKeyPromptPayload | null>(null)
+const { canUseAi } = useAiProviders()
+const aiPanelOpen = ref(false)
+const terminalOutputBuffer = ref('')
+const outputDecoder = new TextDecoder('utf-8', { fatal: false })
 
 let terminal: XtermTerminal | null = null
 let fitAddon: FitAddon | null = null
@@ -156,6 +183,9 @@ const port = computed(() => Math.trunc(Number(props.item?.fields.port) || 22))
 const endpoint = computed(() => `${username.value ? `${username.value}@` : ''}${hostName.value}${port.value === 22 ? '' : `:${port.value}`}`)
 const connectionDescription = computed(() => statusLabel.value)
 const statusLabel = computed(() => t(`devWorkspace.sshTerminal.status.${status.value}`))
+const serverAiContext = computed(() =>
+  props.item ? `${props.item.name} (${props.item.environment || 'other'})` : '',
+)
 const canConnect = computed(() => (
   Boolean(props.item)
   && Boolean(hostName.value.trim())
@@ -290,7 +320,13 @@ async function connect() {
       }))
     attemptUnlisteners.push(await listen<TerminalOutputPayload>('ssh-terminal-output', ({ payload }) => {
         if (payload.sessionId !== sessionId.value) return
-        terminal?.write(Uint8Array.from(payload.data))
+        const bytes = Uint8Array.from(payload.data)
+        terminal?.write(bytes)
+        const chunk = outputDecoder.decode(bytes, { stream: true })
+        if (chunk) {
+          const combined = terminalOutputBuffer.value + chunk
+          terminalOutputBuffer.value = combined.length > 16384 ? combined.slice(-16384) : combined
+        }
       }))
     attemptUnlisteners.push(await listen<HostKeyPromptPayload>('ssh-host-key-prompt', ({ payload }) => {
         if (payload.sessionId === sessionId.value) hostKeyPrompt.value = payload
@@ -370,6 +406,8 @@ async function cleanupSession() {
   keyPassphrase.value = ''
   status.value = 'idle'
   errorMessage.value = ''
+  aiPanelOpen.value = false
+  terminalOutputBuffer.value = ''
 
   if (currentSessionId && host.runtime.hasNativeHost) {
     try {
@@ -408,6 +446,18 @@ function handleInvokeError(error: unknown) {
   status.value = 'error'
   if (terminal) terminal.options.disableStdin = true
 }
+
+function getTerminalSelection() {
+  return terminal?.getSelection() ?? ''
+}
+
+function insertAiCommandIntoTerminal(rawCommand: string) {
+  if (status.value !== 'connected' || !sessionId.value) return
+  const draft = sanitizeTerminalCommandForDraft(rawCommand)
+  if (!draft) return
+  void invoke('ssh_send_input', { sessionId: sessionId.value, data: draft }).catch(handleInvokeError)
+  terminal?.focus()
+}
 </script>
 
 <style scoped>
@@ -420,6 +470,7 @@ function handleInvokeError(error: unknown) {
 }
 
 .ssh-terminal-toolbar,
+.ssh-terminal-toolbar-actions,
 .ssh-terminal-endpoint,
 .ssh-host-key-actions {
   display: flex;
@@ -460,6 +511,15 @@ function handleInvokeError(error: unknown) {
   height: 7px;
   border-radius: 50%;
   background: currentColor;
+}
+
+.ssh-ai-setup-tag {
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: var(--app-radius-pill);
+  background: var(--app-bg-muted);
+  color: var(--app-text-muted);
+  font-size: 10px;
 }
 
 .ssh-terminal-status.is-connected { color: var(--app-success, #3cb179); }

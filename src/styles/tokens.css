@@ -1,39 +1,56 @@
 :root {
   color-scheme: light;
 
-  --app-bg: #f7f8fa;
+  --app-bg: #fafafa;
+  --app-bg-muted: #f1f1f4;
   --app-surface: #ffffff;
-  --app-surface-muted: #f2f4f7;
-  --app-surface-subtle: #e8ebef;
-  --app-surface-hover: #f1f3f5;
-  --app-surface-selected: #e5e8ec;
+  --app-surface-muted: #f4f4f5;
+  --app-surface-subtle: #f1f1f4;
+  --app-surface-hover: #ececef;
+  --app-surface-selected: #e4e4e7;
   --app-surface-elevated: rgba(255, 255, 255, 0.96);
-  --app-overlay: rgba(15, 23, 42, 0.42);
+  --app-overlay: rgba(9, 9, 11, 0.44);
 
-  --app-text-primary: #111827;
-  --app-text-secondary: #475569;
-  --app-text-muted: #64748b;
-  --app-text-placeholder: #94a3b8;
-  --app-text-inverse: #f8fafc;
+  --app-text-primary: #18181b;
+  --app-text-secondary: #52525b;
+  --app-text-muted: #71717a;
+  --app-text-placeholder: #a1a1aa;
+  --app-text-inverse: #ffffff;
 
-  --app-border: rgba(15, 23, 42, 0.13);
-  --app-border-strong: rgba(15, 23, 42, 0.22);
-  --app-border-soft: rgba(15, 23, 42, 0.08);
+  --app-border: rgba(24, 24, 27, 0.12);
+  --app-border-strong: rgba(24, 24, 27, 0.2);
+  --app-border-soft: rgba(24, 24, 27, 0.08);
 
-  --app-accent: #334155;
-  --app-accent-strong: #1f2937;
-  --app-accent-soft: #eef2f6;
-  --app-accent-muted: rgba(51, 65, 85, 0.14);
-  --app-focus-ring: rgba(51, 65, 85, 0.14);
+  /* 与松针绿刺猬 Logo 同源的克制品牌色，仅用于主 CTA / 焦点 / 关键状态点缀 */
+  --app-accent: #046247;
+  --app-accent-strong: #034f39;
+  --app-accent-soft: rgba(4, 98, 71, 0.08);
+  --app-accent-muted: rgba(4, 98, 71, 0.14);
+  --app-focus-ring: rgba(4, 98, 71, 0.22);
 
-  --app-danger: #b4433d;
-  --app-danger-soft: #fff0ef;
-  --app-warning: #94630c;
-  --app-warning-soft: #fff7df;
-  --app-success: #25744f;
-  --app-success-soft: #e7f5ed;
-  --app-info: #3d5f92;
-  --app-info-soft: #eef3fb;
+  /* 工作台统一收敛至纯中性灰画布 + 品牌色点缀，彻底消除全局绿偏 */
+  --workspace-bg: var(--app-bg);
+  --workspace-sidebar: var(--app-surface-muted);
+  --workspace-line: var(--app-border-soft);
+  --workspace-ink: var(--app-text-primary);
+  --workspace-muted: var(--app-text-secondary);
+  --workspace-code-bg: #18181b;
+  --workspace-code-text: #f4f4f5;
+  --workspace-code-muted: #a1a1aa;
+  --workspace-action: var(--app-accent);
+  --workspace-action-hover: var(--app-accent-strong);
+  --workspace-accent-ink: #046247;
+  --workspace-accent-soft: rgba(4, 98, 71, 0.08);
+  --workspace-accent-line: rgba(4, 98, 71, 0.22);
+
+  --app-danger: #dc2626;
+  --app-danger-soft: rgba(220, 38, 38, 0.09);
+  --app-warning: #d97706;
+  --app-warning-soft: rgba(217, 119, 6, 0.1);
+  --app-success: #16a34a;
+  --app-success-soft: rgba(22, 163, 74, 0.1);
+  --app-info: #2563eb;
+  --app-info-soft: rgba(37, 99, 235, 0.09);
 
   /* Typography — 9-step scale covering 10–24px */
   --app-font-2xs: 10px;
@@ -95,41 +112,56 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --app-bg: #0f1115;
-  --app-surface: #171a20;
-  --app-surface-muted: #11141a;
-  --app-surface-subtle: #20242c;
-  --app-surface-hover: #242933;
-  --app-surface-selected: #2d333d;
-  --app-surface-elevated: rgba(23, 26, 32, 0.96);
-  --app-overlay: rgba(0, 0, 0, 0.58);
+  --app-bg: #0b0c0e;
+  --app-bg-muted: #1c1e24;
+  --app-surface: #16181d;
+  --app-surface-muted: #111215;
+  --app-surface-subtle: #1c1e24;
+  --app-surface-hover: #1f2229;
+  --app-surface-selected: #272b34;
+  --app-surface-elevated: rgba(22, 24, 29, 0.96);
+  --app-overlay: rgba(0, 0, 0, 0.62);
 
-  --app-text-primary: #f4f6f8;
-  --app-text-secondary: #cbd5e1;
-  --app-text-muted: #94a3b8;
-  --app-text-placeholder: #64748b;
-  --app-text-inverse: #10151b;
+  --app-text-primary: #f4f4f5;
+  --app-text-secondary: #a1a1aa;
+  --app-text-muted: #71717a;
+  --app-text-placeholder: #52525b;
+  --app-text-inverse: #ffffff;
 
-  --app-border: rgba(226, 232, 240, 0.13);
-  --app-border-strong: rgba(226, 232, 240, 0.24);
-  --app-border-soft: rgba(226, 232, 240, 0.08);
+  --app-border: rgba(255, 255, 255, 0.12);
+  --app-border-strong: rgba(255, 255, 255, 0.2);
+  --app-border-soft: rgba(255, 255, 255, 0.08);
 
-  --app-accent: #d7dee8;
-  --app-accent-strong: #ffffff;
-  --app-accent-soft: rgba(215, 222, 232, 0.14);
-  --app-accent-muted: rgba(215, 222, 232, 0.14);
-  --app-focus-ring: rgba(215, 222, 232, 0.14);
+  --app-accent: #057a55;
+  --app-accent-strong: #046c4e;
+  --app-accent-soft: rgba(16, 185, 129, 0.13);
+  --app-accent-muted: rgba(16, 185, 129, 0.18);
+  --app-focus-ring: rgba(52, 211, 153, 0.28);
 
-  --app-danger: #ff8a82;
-  --app-danger-soft: rgba(255, 138, 130, 0.12);
-  --app-warning: #e3b963;
-  --app-warning-soft: rgba(227, 185, 99, 0.13);
-  --app-success: #78d6a1;
-  --app-success-soft: rgba(120, 214, 161, 0.12);
-  --app-info: #9bb7ed;
-  --app-info-soft: rgba(155, 183, 237, 0.13);
+  --workspace-bg: var(--app-bg);
+  --workspace-sidebar: var(--app-surface-muted);
+  --workspace-line: var(--app-border-soft);
+  --workspace-ink: var(--app-text-primary);
+  --workspace-muted: var(--app-text-secondary);
+  --workspace-code-bg: #0d0f12;
+  --workspace-code-text: #f4f4f5;
+  --workspace-code-muted: #a1a1aa;
+  --workspace-action: var(--app-accent);
+  --workspace-action-hover: var(--app-accent-strong);
+  --workspace-accent-ink: #34d399;
+  --workspace-accent-soft: rgba(16, 185, 129, 0.13);
+  --workspace-accent-line: rgba(52, 211, 153, 0.28);
 
-  --app-shadow-popover: 0 16px 36px rgba(0, 0, 0, 0.34);
-  --app-shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.42);
-  --app-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --app-danger: #f87171;
+  --app-danger-soft: rgba(248, 113, 113, 0.14);
+  --app-warning: #f59e0b;
+  --app-warning-soft: rgba(245, 158, 11, 0.14);
+  --app-success: #22c55e;
+  --app-success-soft: rgba(34, 197, 94, 0.14);
+  --app-info: #60a5fa;
+  --app-info-soft: rgba(96, 165, 250, 0.14);
+
+  --app-shadow-popover: 0 16px 36px rgba(0, 0, 0, 0.45);
+  --app-shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.56);
+  --app-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35);
 }

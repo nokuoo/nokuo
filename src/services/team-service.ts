@@ -9,6 +9,7 @@ export interface TeamSnapshot {
   planId: string
   role: TeamRole
   isPersonal: boolean
+  pendingOwnerId?: string | null
   createdAt: string
 }
 
@@ -20,6 +21,10 @@ export interface TeamMemberSnapshot {
   displayName: string
   role: TeamRole
   joinedAt: string
+  publicKey?: string | null
+  keyFingerprint?: string | null
+  keyApprovedAt?: string | null
+  keyApproved: boolean
 }
 
 export interface TeamInviteSnapshot {
@@ -39,8 +44,11 @@ export interface TeamVaultSnapshot {
   vaultId: string
   name: string
   storagePrefix: string
+  purpose: string
   keyVersion: number
   status: string
+  changeSequence: string
+  membershipVersion: number
   createdAt: string
 }
 

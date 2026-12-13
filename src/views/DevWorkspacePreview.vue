@@ -1,6 +1,6 @@
 <template>
   <div class="preview-root">
-    <div class="preview-banner">
+    <div v-if="!props.capture" class="preview-banner">
       <strong>{{ t('devWorkspace.previewBanner.title') }}</strong>
       <span>{{ t('devWorkspace.previewBanner.description') }}</span>
       <button type="button" @click="resetPreview">{{ t('devWorkspace.previewBanner.reset') }}</button>
@@ -17,6 +17,7 @@ import { useDevWorkspaceStore } from '@/stores/devWorkspace'
 
 const store = useDevWorkspaceStore()
 const ready = ref(false)
+const props = defineProps<{ capture?: boolean }>()
 const { t } = useI18n()
 
 onBeforeMount(async () => {

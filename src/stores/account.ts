@@ -102,35 +102,35 @@ export const useAccountStore = defineStore('account', () => {
     }
   }
 
-  const setSession = (nextSession: AccountSession) => {
+  const persistSession = (nextSession: AccountSession) => {
     session.value = {
       ...nextSession,
       user: nextSession.user ? { ...nextSession.user } : null,
     }
+    accountService.saveSession(session.value)
     void refreshAvatarObjectUrl()
   }
 
-  const resetSession = () => {
+  const clearSession = () => {
     session.value = emptySession()
     boundIdentities.value = []
     hasPassword.value = false
+    accountService.clearSession()
     void refreshAvatarObjectUrl()
   }
 
   const applyPayload = async (payload: SessionPayload) => {
     const nextSession = await accountService.persistSession(payload)
-    setSession(nextSession)
+    persistSession(nextSession)
     return nextSession
   }
 
   const mergeUserSnapshot = (snapshot: AccountSnapshot) => {
-    const accessToken = session.value.accessToken
-    if (!accessToken) return
-    setSession({
+    if (!session.value.accessToken) return
+    persistSession({
       ...session.value,
       user: snapshot,
     })
-    void accountService.saveUserSnapshot(accessToken, snapshot)
   }
 
   const loadServiceMeta = async () => {
@@ -162,7 +162,7 @@ export const useAccountStore = defineStore('account', () => {
   }
 
   const syncSession = async () => {
-    const storedSession = await accountService.loadSessionWithSecrets() || emptySession()
+    const storedSession = accountService.loadSession() || emptySession()
     session.value = storedSession
 
     if (!storedSession.accessToken) {
@@ -175,18 +175,16 @@ export const useAccountStore = defineStore('account', () => {
       return
     } catch (error) {
       if (!storedSession.refreshToken) {
-        resetSession()
-        await accountService.clearSession()
+        clearSession()
         throw error
       }
     }
 
     try {
       const refreshed = await accountService.refresh(storedSession.refreshToken as string)
-      await applyPayload(refreshed)
+      persistSession(await accountService.persistSession(refreshed))
     } catch (refreshError) {
-      resetSession()
-      await accountService.clearSession()
+      clearSession()
       logger.warn('Failed to refresh account session', refreshError)
       throw refreshError
     }
@@ -384,7 +382,7 @@ export const useAccountStore = defineStore('account', () => {
 
   const logout = async () => {
     await accountService.logout(session.value.accessToken)
-    resetSession()
+    clearSession()
   }
 
   const checkout = async (planId: Extract<AccountPlanId, 'plus'>, options?: { successUrl?: string; cancelUrl?: string }) => {

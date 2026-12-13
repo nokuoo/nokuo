@@ -20,13 +20,14 @@ describe('release workflow', () => {
     expect(workflow).toContain('release-artifacts/**/*.msi')
   })
 
-  it('does not mirror the release into a second public repository', async () => {
+  it('publishes the same release assets to the public GitHub repository', async () => {
     const workflow = await readFile(workflowPath, 'utf8')
 
-    // 本仓库即公开仓（nokuoo/nokuo），发布步骤直接建 Release，不再镜像转发。
-    expect(workflow).toContain('name: Publish GitHub Release')
-    expect(workflow).not.toContain('Publish Public GitHub Release')
-    expect(workflow).not.toContain('NOKUO_PUBLIC_REPO_TOKEN')
+    expect(workflow).toContain('VITE_ANALYTICS_BASE_URL: https://api.nokuo.xyz')
+    expect(workflow).toContain('repository: nokuoo/nokuo')
+    expect(workflow).toContain('token: ${{ secrets.NOKUO_PUBLIC_REPO_TOKEN }}')
+    expect(workflow).toContain('target_commitish: main')
+    expect(workflow).toContain('name: Publish Public GitHub Release')
   })
 
   it('publishes updater metadata to the analytics worker after R2 sync', async () => {

@@ -66,6 +66,14 @@
               {{ t('devWorkspace.scanDirs.foundSummary', { count: files.length }) }}
             </div>
             <div class="scan-toolbar-actions">
+              <button
+                type="button"
+                class="scan-link scan-link--ai"
+                @click="canUseAi ? openScanAiConfirm() : openAiSettings()"
+              >
+                <Sparkles :size="12" />
+                {{ canUseAi ? t('devWorkspace.scanDirs.aiClassifyAction') : `${t('devWorkspace.scanDirs.aiClassifyAction')} (${t('aiAssistant.unconfiguredTag')})` }}
+              </button>
               <button type="button" class="scan-link" @click="toggleAll">
                 {{ allSelected ? t('devWorkspace.scanDirs.clearAll') : t('devWorkspace.scanDirs.selectAll') }}
               </button>
@@ -98,8 +106,11 @@
                     >
                     <span class="scan-file-copy">
                       <span class="scan-file-name">
-                        {{ file.name }}
+                        {{ scanAiSuggestions.get(file.path)?.suggestedName || file.name }}
                         <span class="scan-hint-badge">{{ hintLabel(file.hintType) }}</span>
+                        <span v-if="scanAiSuggestions.get(file.path)?.environment" class="scan-hint-badge scan-hint-badge--ai">
+                          {{ scanAiSuggestions.get(file.path)?.environment }}
+                        </span>
                       </span>
                       <span class="scan-file-path" :title="file.path">{{ compactPath(file.path) }}</span>
                       <span v-if="sshEntryFor(file)" class="scan-file-host">
@@ -153,17 +164,33 @@
         </div>
       </div>
     </template>
+    <AiActionConfirmDialog
+      v-model="scanAiConfirmOpen"
+      :raw-payload="scanAiPayload"
+      :title="t('devWorkspace.scanDirs.aiConfirmTitle')"
+      :busy="scanAiBusy"
+      :error="scanAiError"
+      @confirm="runScanAiClassify"
+    />
   </AppDialog>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Download, Folder, FolderSearch, Loader2, RefreshCw, Search, Server } from 'lucide-vue-next'
+import { Download, Folder, FolderSearch, Loader2, RefreshCw, Search, Server, Sparkles } from 'lucide-vue-next'
 import AppAlert from '@/components/ui/alert/AppAlert.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppDialog from '@/components/ui/dialog/AppDialog.vue'
 import AppEmptyState from '@/components/ui/empty/AppEmptyState.vue'
+import AiActionConfirmDialog, { type AiConfirmPayload } from '@/components/features/settings/AiActionConfirmDialog.vue'
+import { useAiProviders } from '@/components/features/settings/useAiProviders'
+import { notificationService } from '@/services/notification-service'
+import {
+  buildSanitizedScanMetadata,
+  classifySanitizedBatchWithAi,
+  type AiImportSuggestion,
+} from '@/components/features/import/ai-review-classifier'
 import { host } from '@/platform/host'
 import type { FoundCredentialFile, SshConfigEntry } from '@/platform/host/types'
 import { parseStructuredConfigText } from '@/components/features/import/adapters/structured-config-file'
@@ -211,6 +238,12 @@ const selected = ref(new Set<string>())
 const results = ref(new Map<string, FileResult>())
 /** ~/.ssh/config 的主机块，用来给私钥补全 IP / 用户名 / 端口 */
 const sshEntries = ref<SshConfigEntry[]>([])
+const { canUseAi, openAiSettings, runAiOrConfirm } = useAiProviders()
+const scanAiConfirmOpen = ref(false)
+const scanAiBusy = ref(false)
+const scanAiError = ref('')
+const scanAiPayload = ref('')
+const scanAiSuggestions = ref<Map<string, AiImportSuggestion>>(new Map())
 
 const GROUP_LABELS: Record<string, string> = {
   '~/.ssh': 'SSH',
@@ -294,8 +327,43 @@ function handleVisibleChange(value: boolean) {
     selected.value = new Set()
     results.value = new Map()
     errors.value = []
+    scanAiSuggestions.value = new Map()
+    scanAiError.value = ''
   }
   emit('update:modelValue', value)
+}
+
+function openScanAiConfirm() {
+  scanAiError.value = ''
+  scanAiPayload.value = buildSanitizedScanMetadata(files.value)
+  runAiOrConfirm(scanAiPayload.value, () => { scanAiConfirmOpen.value = true }, runScanAiClassify)
+}
+
+async function runScanAiClassify(payload: AiConfirmPayload) {
+  scanAiError.value = ''
+  scanAiBusy.value = true
+  try {
+    const byIndex = await classifySanitizedBatchWithAi({
+      rawMetadataJson: scanAiPayload.value,
+      provider: payload.provider,
+      apiKey: payload.apiKey,
+      preparedRedaction: payload.redaction,
+    })
+    const next = new Map<string, AiImportSuggestion>()
+    for (const [idx, suggestion] of byIndex.entries()) {
+      const file = files.value[idx]
+      if (file) next.set(file.path, suggestion)
+    }
+    scanAiSuggestions.value = next
+    scanAiConfirmOpen.value = false
+  } catch (err) {
+    scanAiError.value = err instanceof Error ? err.message : String(err)
+    if (!scanAiConfirmOpen.value) {
+      notificationService.error(scanAiError.value)
+    }
+  } finally {
+    scanAiBusy.value = false
+  }
 }
 
 async function runScan() {
@@ -356,12 +424,19 @@ async function runImport() {
         validDrafts = [{ draft: fallback }]
       }
       const sshEntry = sshEntryFor(file)
+      const aiSuggestion = scanAiSuggestions.value.get(file.path)
       let fileCreated = 0
       for (const [index, draft] of validDrafts.entries()) {
         const payload = { ...draft.draft! }
-        // 用文件上下文命名，避免所有扫描结果都叫「访问凭证」
-        const baseName = sshEntry ? `SSH · ${sshEntry.alias}` : scannedItemName(file)
+        // 用 AI 建议名或文件上下文命名，避免所有扫描结果都叫「访问凭证」
+        const baseName = aiSuggestion?.suggestedName || (sshEntry ? `SSH · ${sshEntry.alias}` : scannedItemName(file))
         payload.name = validDrafts.length === 1 ? baseName : `${baseName} · ${index + 1}`
+        if (aiSuggestion?.environment) {
+          payload.environment = aiSuggestion.environment
+        }
+        if (aiSuggestion?.tags?.length) {
+          payload.tags = Array.from(new Set([...(payload.tags || []), ...aiSuggestion.tags]))
+        }
         if (sshEntry && payload.type === 'server') {
           payload.fields = withSshHost(payload.fields, sshEntry)
         }
@@ -720,5 +795,18 @@ async function emitAddDraft(draft: ConfigDraftPayload) {
 .scan-footer-actions {
   display: flex;
   gap: var(--app-space-2);
+}
+
+.scan-link--ai {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--app-accent);
+  font-weight: 600;
+}
+
+.scan-hint-badge--ai {
+  border-color: color-mix(in srgb, var(--app-accent) 40%, transparent);
+  color: var(--app-accent);
 }
 </style>

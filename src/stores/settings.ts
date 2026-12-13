@@ -6,6 +6,9 @@ import { createLogger } from '@/services/logger-service'
 import { S3Client, HeadBucketCommand } from '@aws-sdk/client-s3'
 import { toS3DiagnosticError } from '@/utils/s3-diagnostics'
 import { cryptoService, type EncryptedData } from '@/utils/crypto'
+import type { ClipboardWatchMode } from '@/services/clipboard-monitor'
+import type { AiProviderDraft, AiProviderProfile } from '@/types/ai'
+import { isLocalBaseUrl } from '@/services/ai-presets'
 
 const logger = createLogger('SettingsStore')
 const S3_CONFIG_STORAGE_KEY = 'nokuo-s3-config'
@@ -13,6 +16,19 @@ const LEGACY_S3_CONFIG_STORAGE_KEY = 'melon-s3-config'
 const S3_CREDENTIALS_STORAGE_KEY = 'nokuo-s3-credentials'
 const LEGACY_S3_CREDENTIALS_STORAGE_KEY = 'melon-s3-credentials'
 const S3_CREDENTIALS_CONTEXT = 'settings:s3-credentials:v1'
+const AI_CONFIG_STORAGE_KEY = 'nokuo-ai-config'
+const AI_CREDENTIALS_STORAGE_KEY = 'nokuo-ai-credentials'
+const AI_CREDENTIALS_CONTEXT = 'settings:ai-credentials:v1'
+
+export interface AiSettingsState {
+  enabled: boolean
+  defaultRedaction: boolean
+  redactInfrastructure: boolean
+  confirmBeforeSend: boolean
+  clipboardWatchMode: ClipboardWatchMode
+  defaultProviderId: string | null
+  providers: AiProviderProfile[]
+}
 
 export interface S3Config {
   endpoint: string
@@ -247,6 +263,293 @@ export const useSettingsStore = defineStore('settings', () => {
     applyS3CredentialsInMemory({ accessKeyId: '', secretAccessKey: '' })
   }
 
+  // ---- AI Paste Assist configuration & Vault-encrypted API keys ----
+  const createDefaultAiConfig = (): AiSettingsState => ({
+    enabled: false,
+    defaultRedaction: true,
+    redactInfrastructure: false,
+    confirmBeforeSend: false,
+    clipboardWatchMode: 'on-focus',
+    defaultProviderId: null,
+    providers: [],
+  })
+
+  const sanitizeAiProviders = (rawProviders: unknown): AiProviderProfile[] => {
+    if (!Array.isArray(rawProviders)) return []
+    const now = new Date().toISOString()
+    return rawProviders
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+      .map((item) => {
+        const baseUrl = typeof item.baseUrl === 'string' ? item.baseUrl.trim() : ''
+        const requiresApiKey = typeof item.requiresApiKey === 'boolean' ? item.requiresApiKey : !isLocalBaseUrl(baseUrl)
+        return {
+          id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `ai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          name: typeof item.name === 'string' ? item.name.trim() : 'AI Provider',
+          presetId: typeof item.presetId === 'string' ? item.presetId : undefined,
+          kind: item.kind === 'anthropic' ? 'anthropic' : 'openai',
+          baseUrl,
+          model: typeof item.model === 'string' ? item.model.trim() : '',
+          models: Array.isArray(item.models)
+            ? item.models.filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
+            : [],
+          temperature: typeof item.temperature === 'number' ? item.temperature : undefined,
+          maxTokens: typeof item.maxTokens === 'number' ? item.maxTokens : undefined,
+          requiresApiKey,
+          isLocal: typeof item.isLocal === 'boolean' ? item.isLocal : isLocalBaseUrl(baseUrl),
+          createdAt: typeof item.createdAt === 'string' ? item.createdAt : now,
+          updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : now,
+        } satisfies AiProviderProfile
+      })
+  }
+
+  const aiConfig = ref<AiSettingsState>(createDefaultAiConfig())
+  const aiApiKeys = ref<Record<string, string>>({})
+  const isAiCredentialsUnlocked = ref(false)
+  let aiCredentialKey: Uint8Array | null = null
+  let pendingLockedAiApiKeys: Record<string, string> = {}
+  let aiCredentialWriteChain: Promise<void> = Promise.resolve()
+
+  const savedAiConfig = browserStorage.getJson<Partial<AiSettingsState>>(AI_CONFIG_STORAGE_KEY)
+  if (savedAiConfig) {
+    const providers = sanitizeAiProviders(savedAiConfig.providers)
+    const defaultId =
+      savedAiConfig.defaultProviderId && providers.some((p) => p.id === savedAiConfig.defaultProviderId)
+        ? savedAiConfig.defaultProviderId
+        : (providers[0]?.id ?? null)
+    const watchMode =
+      savedAiConfig.clipboardWatchMode === 'off' ||
+      savedAiConfig.clipboardWatchMode === 'on-focus' ||
+      savedAiConfig.clipboardWatchMode === 'polling'
+        ? savedAiConfig.clipboardWatchMode
+        : 'on-focus'
+    aiConfig.value = {
+      enabled: Boolean(savedAiConfig.enabled),
+      defaultRedaction: savedAiConfig.defaultRedaction !== false,
+      redactInfrastructure: Boolean(savedAiConfig.redactInfrastructure),
+      confirmBeforeSend: Boolean(savedAiConfig.confirmBeforeSend),
+      clipboardWatchMode: watchMode,
+      defaultProviderId: defaultId,
+      providers,
+    }
+  }
+
+  const persistAiConfig = () => {
+    const cleanProviders = aiConfig.value.providers.map((p) => ({
+      id: p.id,
+      name: p.name,
+      presetId: p.presetId,
+      kind: p.kind,
+      baseUrl: p.baseUrl,
+      model: p.model,
+      models: [...p.models],
+      temperature: p.temperature,
+      maxTokens: p.maxTokens,
+      requiresApiKey: p.requiresApiKey,
+      isLocal: p.isLocal,
+      createdAt: p.createdAt,
+      updatedAt: p.updatedAt,
+    }))
+    browserStorage.setJson(AI_CONFIG_STORAGE_KEY, {
+      enabled: aiConfig.value.enabled,
+      defaultRedaction: aiConfig.value.defaultRedaction,
+      redactInfrastructure: aiConfig.value.redactInfrastructure,
+      confirmBeforeSend: aiConfig.value.confirmBeforeSend,
+      clipboardWatchMode: aiConfig.value.clipboardWatchMode,
+      defaultProviderId: aiConfig.value.defaultProviderId,
+      providers: cleanProviders,
+    } satisfies AiSettingsState)
+  }
+
+  const persistAiCredentialsNow = async (keysMap: Record<string, string> = aiApiKeys.value) => {
+    const cleanedEntries = Object.entries(keysMap)
+      .map(([id, value]) => [id, value.trim()] as const)
+      .filter(([, value]) => value.length > 0)
+    const cleaned = Object.fromEntries(cleanedEntries)
+
+    if (!aiCredentialKey) {
+      if (cleanedEntries.length > 0) {
+        pendingLockedAiApiKeys = { ...pendingLockedAiApiKeys, ...cleaned }
+      }
+      return
+    }
+
+    if (cleanedEntries.length === 0) {
+      browserStorage.remove(AI_CREDENTIALS_STORAGE_KEY)
+      return
+    }
+
+    const encrypted = await cryptoService.encrypt(JSON.stringify(cleaned), aiCredentialKey)
+    browserStorage.setJson(AI_CREDENTIALS_STORAGE_KEY, {
+      version: 1,
+      ciphertext: encrypted.ciphertext,
+      nonce: encrypted.nonce,
+    } satisfies EncryptedS3Credentials)
+  }
+
+  const scheduleAiCredentialWrite = (keysMap: Record<string, string> = aiApiKeys.value) => {
+    const snapshot = { ...keysMap }
+    aiCredentialWriteChain = aiCredentialWriteChain
+      .catch(() => {})
+      .then(() => persistAiCredentialsNow(snapshot))
+    return aiCredentialWriteChain
+  }
+
+  const unlockAiCredentials = async (masterKey: Uint8Array) => {
+    zeroBytes(aiCredentialKey)
+    const masterKeyBytes = new Uint8Array(masterKey)
+    try {
+      aiCredentialKey = await cryptoService.deriveSubKey(masterKeyBytes, AI_CREDENTIALS_CONTEXT)
+      isAiCredentialsUnlocked.value = true
+    } finally {
+      zeroBytes(masterKeyBytes)
+    }
+
+    let loaded: Record<string, string> = {}
+    const encrypted = browserStorage.getJson<EncryptedS3Credentials>(AI_CREDENTIALS_STORAGE_KEY)
+    if (encrypted?.version === 1 && encrypted.ciphertext && encrypted.nonce) {
+      try {
+        const decrypted = await cryptoService.decrypt({
+          ciphertext: encrypted.ciphertext,
+          nonce: encrypted.nonce,
+        }, aiCredentialKey)
+        const parsed = JSON.parse(decrypted)
+        if (parsed && typeof parsed === 'object') {
+          loaded = Object.fromEntries(
+            Object.entries(parsed as Record<string, unknown>)
+              .filter(([, value]) => typeof value === 'string' && value.trim().length > 0)
+              .map(([id, value]) => [id, (value as string).trim()]),
+          )
+        }
+      } catch (error) {
+        logger.error('Failed to decrypt AI provider API keys', error)
+      }
+    }
+
+    if (Object.keys(pendingLockedAiApiKeys).length > 0) {
+      loaded = { ...loaded, ...pendingLockedAiApiKeys }
+      pendingLockedAiApiKeys = {}
+      aiApiKeys.value = loaded
+      await scheduleAiCredentialWrite(loaded)
+      return true
+    }
+
+    aiApiKeys.value = loaded
+    return Object.keys(loaded).length > 0
+  }
+
+  const lockAiCredentials = () => {
+    zeroBytes(aiCredentialKey)
+    aiCredentialKey = null
+    isAiCredentialsUnlocked.value = false
+    aiApiKeys.value = {}
+  }
+
+  const setAiPasteSettings = (
+    patch: Partial<
+      Pick<
+        AiSettingsState,
+        'enabled' | 'defaultRedaction' | 'redactInfrastructure' | 'confirmBeforeSend' | 'clipboardWatchMode' | 'defaultProviderId'
+      >
+    >,
+  ) => {
+    aiConfig.value = {
+      ...aiConfig.value,
+      ...patch,
+    }
+    persistAiConfig()
+  }
+
+  const saveAiProvider = async (draft: AiProviderDraft): Promise<AiProviderProfile> => {
+    const now = new Date().toISOString()
+    const baseUrl = draft.baseUrl.trim().replace(/\/+$/, '')
+    const existing = draft.id ? aiConfig.value.providers.find((p) => p.id === draft.id) : undefined
+    const id = existing?.id ?? `ai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const requiresApiKey =
+      typeof draft.requiresApiKey === 'boolean'
+        ? draft.requiresApiKey
+        : !isLocalBaseUrl(baseUrl)
+
+    const mergedModels = Array.from(
+      new Set(
+        [draft.model.trim(), ...(draft.models ?? existing?.models ?? [])].filter((m) => m.length > 0),
+      ),
+    )
+
+    const profile: AiProviderProfile = {
+      id,
+      name: draft.name.trim() || 'AI Provider',
+      presetId: draft.presetId ?? existing?.presetId,
+      kind: draft.kind,
+      baseUrl,
+      model: draft.model.trim(),
+      models: mergedModels,
+      temperature: draft.temperature ?? existing?.temperature,
+      maxTokens: draft.maxTokens ?? existing?.maxTokens,
+      requiresApiKey,
+      isLocal: typeof draft.isLocal === 'boolean' ? draft.isLocal : isLocalBaseUrl(baseUrl),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    }
+
+    const nextProviders = existing
+      ? aiConfig.value.providers.map((item) => (item.id === id ? profile : item))
+      : [...aiConfig.value.providers, profile]
+
+    aiConfig.value = {
+      ...aiConfig.value,
+      defaultProviderId: aiConfig.value.defaultProviderId ?? profile.id,
+      providers: nextProviders,
+    }
+    persistAiConfig()
+
+    const trimmedKey = draft.apiKey?.trim()
+    if (draft.clearApiKey) {
+      const nextKeys = { ...aiApiKeys.value }
+      delete nextKeys[profile.id]
+      aiApiKeys.value = nextKeys
+      await scheduleAiCredentialWrite(nextKeys)
+    } else if (trimmedKey) {
+      const nextKeys = { ...aiApiKeys.value, [profile.id]: trimmedKey }
+      aiApiKeys.value = nextKeys
+      await scheduleAiCredentialWrite(nextKeys)
+    }
+
+    return profile
+  }
+
+  const deleteAiProvider = async (id: string) => {
+    const nextProviders = aiConfig.value.providers.filter((item) => item.id !== id)
+    const nextDefault =
+      aiConfig.value.defaultProviderId === id
+        ? (nextProviders[0]?.id ?? null)
+        : aiConfig.value.defaultProviderId
+
+    aiConfig.value = {
+      ...aiConfig.value,
+      defaultProviderId: nextDefault,
+      providers: nextProviders,
+    }
+    persistAiConfig()
+
+    if (id in aiApiKeys.value) {
+      const nextKeys = { ...aiApiKeys.value }
+      delete nextKeys[id]
+      aiApiKeys.value = nextKeys
+      await scheduleAiCredentialWrite(nextKeys)
+    }
+  }
+
+  const setDefaultAiProvider = (id: string | null) => {
+    aiConfig.value = {
+      ...aiConfig.value,
+      defaultProviderId: id,
+    }
+    persistAiConfig()
+  }
+
+  const getAiProviderApiKey = (id: string) => aiApiKeys.value[id] ?? ''
+  const hasAiProviderApiKey = (id: string) => Boolean(aiApiKeys.value[id]?.trim())
+
   const testS3Connection = async (config?: S3ConfigInput) => {
     const activeConfig = getS3ConfigSnapshot(config)
 
@@ -336,6 +639,17 @@ export const useSettingsStore = defineStore('settings', () => {
     getS3ConfigSnapshot,
     testS3Connection,
     discoverS3Buckets,
-    selectFolderForRestore
+    selectFolderForRestore,
+    aiConfig,
+    aiApiKeys,
+    isAiCredentialsUnlocked,
+    unlockAiCredentials,
+    lockAiCredentials,
+    setAiPasteSettings,
+    saveAiProvider,
+    deleteAiProvider,
+    setDefaultAiProvider,
+    getAiProviderApiKey,
+    hasAiProviderApiKey,
   }
 })

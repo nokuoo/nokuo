@@ -43,9 +43,6 @@ describe('telemetry store', () => {
     store.capture('sync_failed', 'diagnostic', {
       reasonCode: 'permission_denied',
       vaultPath: 'D:/private',
-      vault_path: 'D:/also-private',
-      password: 'hunter2',
-      authToken: 'abc',
       email: 'user@example.com',
       attempt: 2,
       nested: { ignored: true },

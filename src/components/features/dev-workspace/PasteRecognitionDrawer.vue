@@ -4,7 +4,7 @@
     @update:model-value="emit('update:modelValue', $event)"
     :title="dialogTitle"
     :description="groupName"
-    width="min(680px, calc(100vw - 32px))"
+    width="min(620px, calc(100vw - 32px))"
     :z-index="1320"
     :close-on-outside="false"
   >
@@ -64,41 +64,135 @@
           <p class="empty-hint__text">
             {{ t('devWorkspace.pasteDrawer.emptyHint') }}
           </p>
-          <button type="button" class="empty-hint__import-link" @click="emit('openImport')">
-            <Upload :size="13" />
-            {{ t('devWorkspace.pasteDrawer.openImportWizard') }}
-          </button>
+          <div class="empty-hint__actions">
+            <button v-if="canUseAiAssist" type="button" class="empty-hint__ai-link" @click="openAiConfirm">
+              <Sparkles :size="13" />
+              {{ t('devWorkspace.pasteDrawer.ai.tryAiAction') }}
+            </button>
+            <button v-else type="button" class="empty-hint__ai-link" @click="openAiSettings">
+              <Sparkles :size="13" />
+              {{ t('aiAssistant.configureShortBtn') }}
+            </button>
+            <button type="button" class="empty-hint__import-link" @click="emit('openImport')">
+              <Upload :size="13" />
+              {{ t('devWorkspace.pasteDrawer.openImportWizard') }}
+            </button>
+          </div>
         </div>
       </Transition>
+
+      <!-- AI 辅助识别触发栏 -->
+      <div v-if="pasteText.trim()" class="ai-assist-bar">
+        <div class="ai-assist-bar__copy">
+          <Sparkles :size="14" class="ai-assist-icon" />
+          <span v-if="canUseAiAssist">
+            {{ t('devWorkspace.pasteDrawer.ai.readyHint', { name: defaultProvider?.name || '', model: defaultProvider?.model || '' }) }}
+          </span>
+          <span v-else class="ai-assist-muted">
+            {{ t('devWorkspace.pasteDrawer.ai.notConfiguredHint') }}
+          </span>
+        </div>
+        <AppButton
+          v-if="canUseAiAssist"
+          variant="secondary"
+          size="sm"
+          :disabled="aiLoading"
+          @click="openAiConfirm"
+        >
+          <Loader2 v-if="aiLoading" :size="13" class="ai-spin" />
+          <Sparkles v-else :size="13" />
+          <span>{{ aiLoading ? t('devWorkspace.pasteDrawer.ai.parsing') : t('devWorkspace.pasteDrawer.ai.button') }}</span>
+        </AppButton>
+        <AppButton
+          v-else
+          variant="secondary"
+          size="sm"
+          @click="openAiSettings"
+        >
+          <Sparkles :size="13" />
+          <span>{{ t('aiAssistant.configureShortBtn') }}</span>
+        </AppButton>
+      </div>
     </div>
 
     <!-- Phase 2: Result -->
     <div v-else class="phase phase-result">
-      <div class="result-header">
-        <div class="result-type-badge" :class="confidenceTone">
-          <span class="result-type-badge__label">{{ typeLabel }}</span>
-          <span class="result-type-badge__score">{{ recognitionResult.confidence }}%</span>
-        </div>
-        <button type="button" class="back-link" @click="backToPaste">
-          <ArrowLeft :size="13" />
-          {{ t('devWorkspace.pasteDrawer.backToEdit') }}
-        </button>
+      <div v-if="autoCaptured" class="auto-captured-strip">
+        <ClipboardPaste :size="13" class="auto-captured-strip__icon" />
+        <span>{{ t('devWorkspace.clipboardWatch.autoPopupBadge') }}</span>
       </div>
 
-      <div class="confidence-track">
-        <span
-          class="confidence-track__fill"
-          :class="confidenceTone"
-          :style="{ width: recognitionResult.confidence + '%' }"
-        />
-      </div>
-
-      <div class="result-fields">
-        <div v-for="field in recognitionResult.previewFields" :key="field.key" class="field-card">
-          <span class="field-card__label">{{ field.label }}</span>
-          <span class="field-card__value">{{ field.value }}</span>
+      <div v-if="aiResultItems.length > 1" class="ai-multi-bar">
+        <span class="section-label">{{ t('devWorkspace.pasteDrawer.ai.multiItemTitle', { count: aiResultItems.length }) }}</span>
+        <div class="ai-multi-pills">
+          <button
+            v-for="(item, idx) in aiResultItems"
+            :key="`${idx}-${item.suggestedType}-${item.fields.name || ''}`"
+            type="button"
+            class="candidate-pill"
+            :class="{ active: aiSelectedIndex === idx }"
+            @click="selectAiResultItem(idx)"
+          >
+            <span class="candidate-pill__name">{{ idx + 1 }}. {{ item.fields.name || getConfigTypeLabel(item.suggestedType) }}</span>
+            <span class="candidate-pill__score">{{ getConfigTypeLabel(item.suggestedType) }}</span>
+          </button>
         </div>
       </div>
+
+      <section class="result-sheet">
+        <div class="result-sheet__header">
+          <div class="result-sheet__identity">
+            <div class="result-type-badge" :class="confidenceTone">
+              <span class="result-type-badge__dot" />
+              <span class="result-type-badge__label">{{ typeLabel }}</span>
+              <span class="result-type-badge__score">{{ recognitionResult.confidence }}%</span>
+            </div>
+            <span v-if="isAiEnhancedResult" class="result-ai-badge">
+              <Sparkles :size="11" />
+              <span>AI</span>
+            </span>
+          </div>
+          <span class="result-count">
+            <CheckCircle2 :size="13" />
+            <span>{{ t('devWorkspace.pasteDrawer.fieldCount', { count: recognitionResult.previewFields.length }) }}</span>
+          </span>
+        </div>
+
+        <div class="confidence-track" aria-hidden="true">
+          <span
+            class="confidence-track__fill"
+            :class="confidenceTone"
+            :style="{ width: recognitionResult.confidence + '%' }"
+          />
+        </div>
+
+        <div class="result-fields">
+          <div
+            v-for="field in recognitionResult.previewFields"
+            :key="field.key"
+            class="field-card"
+            :class="{ 'is-sensitive': isSensitiveField(field.key) }"
+          >
+            <span class="field-card__label">{{ field.label }}</span>
+            <div class="field-card__value-wrap">
+              <span
+                class="field-card__value"
+                :class="{ 'is-masked': isSensitiveField(field.key) && !isFieldRevealed(field.key) }"
+              >{{ formatFieldDisplayValue(field) }}</span>
+              <button
+                v-if="isSensitiveField(field.key)"
+                type="button"
+                class="reveal-button"
+                :title="t(isFieldRevealed(field.key) ? 'devWorkspace.configDetail.hideField' : 'devWorkspace.configDetail.showField', { label: field.label })"
+                :aria-label="t(isFieldRevealed(field.key) ? 'devWorkspace.configDetail.hideField' : 'devWorkspace.configDetail.showField', { label: field.label })"
+                @click="toggleFieldReveal(field.key)"
+              >
+                <component :is="isFieldRevealed(field.key) ? EyeOff : Eye" :size="13" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <div v-if="recognitionResult.candidates?.length > 1 && allowTypeSelection" class="candidates-section">
         <span class="section-label">{{ t('devWorkspace.pasteDrawer.alsoCategorizeAs') }}</span>
@@ -117,9 +211,24 @@
         </div>
       </div>
 
-      <div v-if="allowTypeSelection && recognitionResult.candidates?.length <= 1" class="type-override">
-        <span class="section-label">{{ t('devWorkspace.pasteDrawer.switchModule') }}</span>
-        <AppSelect v-model="selectedTypeProxy" :options="typeOptions" />
+      <div
+        v-if="showTypeOverride || showTargetSelector"
+        class="result-controls"
+        :class="{ 'result-controls--single': !(showTypeOverride && showTargetSelector) }"
+      >
+        <div v-if="showTypeOverride" class="control-group">
+          <span class="section-label">{{ t('devWorkspace.pasteDrawer.switchModule') }}</span>
+          <AppSelect v-model="selectedTypeProxy" :options="typeOptions" />
+        </div>
+
+        <div v-if="showTargetSelector" class="control-group">
+          <span class="section-label">{{ t('devWorkspace.clipboardWatch.saveTargetLabel') }}</span>
+          <AppSelect
+            :model-value="targetKey"
+            :options="targetOptions!"
+            @update:model-value="emit('update:targetKey', String($event ?? ''))"
+          />
+        </div>
       </div>
 
       <div v-if="recognitionResult.warnings?.length" class="warnings">
@@ -136,41 +245,93 @@
     <template #footer>
       <div class="dialog-footer">
         <template v-if="!recognitionResult">
-          <AppButton variant="ghost" :disabled="!pasteText.trim()" @click="clearPaste">
-            <RotateCcw :size="14" />
-            <span>{{ t('devWorkspace.pasteDrawer.clear') }}</span>
-          </AppButton>
-          <AppButton variant="primary" :disabled="!pasteText.trim()" @click="recognize">
-            <Sparkles :size="14" />
-            <span>{{ t('devWorkspace.pasteDrawer.recognize') }}</span>
-          </AppButton>
+          <div class="dialog-footer__left">
+            <AppButton variant="ghost" :disabled="!pasteText.trim()" @click="clearPaste">
+              <RotateCcw :size="14" />
+              <span>{{ t('devWorkspace.pasteDrawer.clear') }}</span>
+            </AppButton>
+          </div>
+          <div class="dialog-footer__right">
+            <AppButton variant="primary" :disabled="!pasteText.trim()" @click="recognize">
+              <Sparkles :size="14" />
+              <span>{{ t('devWorkspace.pasteDrawer.recognize') }}</span>
+            </AppButton>
+          </div>
         </template>
         <template v-else>
-          <AppButton variant="secondary" @click="backToPaste">
-            <ArrowLeft :size="14" />
-            <span>{{ t('devWorkspace.pasteDrawer.backToEdit') }}</span>
-          </AppButton>
-          <AppButton variant="primary" @click="emit('apply')">
-            <Sparkles :size="14" />
-            <span>{{ t('devWorkspace.pasteDrawer.applyToForm') }}</span>
-          </AppButton>
+          <div class="dialog-footer__left">
+            <AppButton variant="ghost" @click="backToPaste">
+              <ArrowLeft :size="14" />
+              <span>{{ t('devWorkspace.pasteDrawer.backToEdit') }}</span>
+            </AppButton>
+          </div>
+          <div class="dialog-footer__right">
+            <AppButton
+              v-if="canUseAiAssist && !isAiEnhancedResult"
+              variant="secondary"
+              @click="switchToAiReview"
+            >
+              <Sparkles :size="14" />
+              <span>{{ t('devWorkspace.pasteDrawer.ai.reparseWithAi') }}</span>
+            </AppButton>
+            <AppButton
+              v-if="canBatchApply && aiResultItems.length > 1"
+              variant="secondary"
+              @click="emit('applyAll', aiResultItems)"
+            >
+              <Sparkles :size="14" />
+              <span>{{ t('devWorkspace.pasteDrawer.ai.applyAllBtn', { count: aiResultItems.length }) }}</span>
+            </AppButton>
+            <AppButton
+              v-if="canDirectSave"
+              variant="secondary"
+              @click="emit('apply')"
+            >
+              <span>{{ t('devWorkspace.pasteDrawer.applyToForm') }}</span>
+            </AppButton>
+            <AppButton
+              v-if="canDirectSave"
+              variant="primary"
+              @click="emit('saveDirect')"
+            >
+              <CheckCircle2 :size="14" />
+              <span>{{ t('devWorkspace.clipboardWatch.directSaveBtn') }}</span>
+            </AppButton>
+            <AppButton v-else variant="primary" @click="emit('apply')">
+              <Sparkles :size="14" />
+              <span>{{ t('devWorkspace.pasteDrawer.applyToForm') }}</span>
+            </AppButton>
+          </div>
         </template>
       </div>
     </template>
+
+    <AiActionConfirmDialog
+      v-model="aiConfirmOpen"
+      :raw-payload="pasteText"
+      :is-team-context="isTeamContext"
+      :busy="aiLoading"
+      :error="aiError"
+      @confirm="executeAiParse"
+    />
   </AppDialog>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { ArrowLeft, ClipboardPaste, RotateCcw, Sparkles, Upload, X } from 'lucide-vue-next'
+import { ArrowLeft, CheckCircle2, ClipboardPaste, Eye, EyeOff, Loader2, RotateCcw, Sparkles, Upload, X } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useFloating, autoUpdate, offset, flip, shift } from '@floating-ui/vue'
 import { useOnClickOutside } from '@/hooks/use-on-click-outside'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import AppDialog from '@/components/ui/dialog/AppDialog.vue'
+import AiActionConfirmDialog, { type AiConfirmPayload } from '@/components/features/settings/AiActionConfirmDialog.vue'
+import { useAiProviders } from '@/components/features/settings/useAiProviders'
+import { notificationService } from '@/services/notification-service'
 import type { ConfigType } from '@/stores/devWorkspace'
 import type { PasteRecognitionResult } from './paste-recognition'
+import { parsePasteWithAi } from './paste-recognition/ai-parser'
 import { getConfigTypeLabel } from './devWorkspaceSchema'
 
 const props = withDefaults(defineProps<{
@@ -182,23 +343,41 @@ const props = withDefaults(defineProps<{
   selectedType: ConfigType | ''
   initialType?: ConfigType | null
   typeOptions: Array<{ label: string; value: ConfigType }>
+  isTeamContext?: boolean
+  canBatchApply?: boolean
+  autoCaptured?: boolean
+  canDirectSave?: boolean
+  targetOptions?: Array<{ label: string; value: string }>
+  targetKey?: string
 }>(), {
   initialType: null,
+  isTeamContext: false,
+  canBatchApply: false,
+  autoCaptured: false,
+  canDirectSave: false,
+  targetOptions: undefined,
+  targetKey: '',
 })
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'update:pasteText', value: string): void
   (e: 'update:selectedType', value: ConfigType | ''): void
+  (e: 'update:recognitionResult', value: PasteRecognitionResult | null): void
+  (e: 'update:recognitionState', value: 'idle' | 'parsed' | 'empty'): void
+  (e: 'update:targetKey', value: string): void
   (e: 'paste', event: ClipboardEvent): void
   (e: 'recognize', text?: string): void
   (e: 'clear'): void
   (e: 'apply'): void
+  (e: 'saveDirect'): void
+  (e: 'applyAll', items: PasteRecognitionResult[]): void
   (e: 'back'): void
   (e: 'openImport'): void
 }>()
 
 const { t, locale } = useI18n()
+const { canUseAi: canUseAiAssist, defaultProvider, openAiSettings, runAiOrConfirm } = useAiProviders()
 
 const dialogTitle = computed(() => (
   props.recognitionResult
@@ -217,7 +396,41 @@ const selectedTypeProxy = computed({
 })
 
 const allowTypeSelection = computed(() => !props.initialType)
+const showTypeOverride = computed(() => (
+  allowTypeSelection.value && (props.recognitionResult?.candidates?.length ?? 0) <= 1
+))
+const showTargetSelector = computed(() => Boolean(props.targetOptions?.length))
 const typeLabel = computed(() => getConfigTypeLabel(props.selectedType || props.recognitionResult?.suggestedType || props.initialType || ''))
+
+const SENSITIVE_FIELD_KEYS = new Set(['password', 'secret', 'apiKey', 'privateKey', 'key'])
+const revealedFieldKeys = ref<Record<string, boolean>>({})
+
+function isSensitiveField(key: string): boolean {
+  return SENSITIVE_FIELD_KEYS.has(key)
+}
+
+function isFieldRevealed(key: string): boolean {
+  return Boolean(revealedFieldKeys.value[key])
+}
+
+function toggleFieldReveal(key: string) {
+  revealedFieldKeys.value = {
+    ...revealedFieldKeys.value,
+    [key]: !revealedFieldKeys.value[key],
+  }
+}
+
+function formatFieldDisplayValue(field: { key: string; value: string }): string {
+  if (!isSensitiveField(field.key) || isFieldRevealed(field.key)) {
+    return field.value
+  }
+  const maskLength = Math.min(Math.max(field.value.length, 8), 14)
+  return '•'.repeat(maskLength)
+}
+
+watch(() => props.recognitionResult, () => {
+  revealedFieldKeys.value = {}
+})
 
 const confidenceTone = computed(() => {
   const c = props.recognitionResult?.confidence ?? 0
@@ -285,13 +498,89 @@ async function fillExample() {
 }
 
 watch(() => props.modelValue, (open) => {
-  if (!open) closeExample()
+  if (!open) {
+    closeExample()
+    resetAiState()
+    revealedFieldKeys.value = {}
+  }
 })
+
+// ---- AI Paste Assist state & safety confirmation ----
+const aiConfirmOpen = ref(false)
+const aiLoading = ref(false)
+const aiError = ref('')
+const aiResultItems = ref<PasteRecognitionResult[]>([])
+const aiSelectedIndex = ref(0)
+
+const isAiEnhancedResult = computed(() =>
+  Boolean((props.recognitionResult as (PasteRecognitionResult & { isAiParsed?: boolean }) | null)?.isAiParsed),
+)
+
+function resetAiState() {
+  aiConfirmOpen.value = false
+  aiLoading.value = false
+  aiError.value = ''
+  aiResultItems.value = []
+  aiSelectedIndex.value = 0
+}
+
+function openAiConfirm() {
+  aiError.value = ''
+  runAiOrConfirm(props.pasteText, () => { aiConfirmOpen.value = true }, executeAiParse)
+}
+
+function switchToAiReview() {
+  emit('back')
+  nextTick(() => {
+    openAiConfirm()
+  })
+}
+
+function selectAiResultItem(index: number) {
+  const target = aiResultItems.value[index]
+  if (!target) return
+  aiSelectedIndex.value = index
+  emit('update:recognitionResult', target)
+  emit('update:recognitionState', 'parsed')
+  emit('update:selectedType', props.initialType || target.suggestedType)
+}
+
+async function executeAiParse(payload: AiConfirmPayload) {
+  aiError.value = ''
+  aiLoading.value = true
+  try {
+    const output = await parsePasteWithAi({
+      rawText: props.pasteText,
+      provider: payload.provider,
+      apiKey: payload.apiKey,
+      hintType: props.initialType || undefined,
+      preparedRedaction: payload.redaction,
+    })
+    aiResultItems.value = output.items
+    aiSelectedIndex.value = 0
+    aiConfirmOpen.value = false
+    emit('update:recognitionResult', output.primary)
+    emit('update:recognitionState', 'parsed')
+    emit('update:selectedType', props.initialType || output.primary.suggestedType)
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    aiError.value =
+      msg === 'AI_INVALID_JSON_RESPONSE' || msg === 'AI_EMPTY_RESPONSE'
+        ? t('devWorkspace.pasteDrawer.ai.invalidResponseError')
+        : msg
+    if (!aiConfirmOpen.value) {
+      notificationService.error(aiError.value)
+    }
+  } finally {
+    aiLoading.value = false
+  }
+}
 
 onBeforeUnmount(() => closeExample())
 
 function backToPaste() {
   closeExample()
+  aiConfirmOpen.value = false
   emit('back')
 }
 
@@ -305,6 +594,7 @@ function recognize() {
 
 function clearPaste() {
   closeExample()
+  resetAiState()
   emit('clear')
 }
 </script>
@@ -313,6 +603,11 @@ function clearPaste() {
 /* ── Phase transitions ── */
 .phase {
   min-height: 0;
+  min-width: 0;
+  --app-accent: var(--workspace-accent-ink);
+  --app-accent-soft: var(--workspace-accent-soft);
+  --app-text-primary: var(--workspace-ink);
+  --app-text-muted: var(--workspace-muted);
 }
 
 .slide-down-enter-active,
@@ -339,12 +634,14 @@ function clearPaste() {
   display: block;
   width: 100%;
   min-height: 180px;
-  padding: 14px 16px;
-  border: 1.5px solid var(--app-border);
+  padding: 16px 16px 32px;
+  border: 1px solid var(--workspace-line);
   border-radius: var(--app-radius-lg);
-  background: var(--app-surface);
-  color: var(--app-text-primary);
-  font-family: inherit;
+  background: var(--workspace-code-bg);
+  color: var(--workspace-code-text);
+  caret-color: var(--workspace-code-text);
+  color-scheme: dark;
+  font-family: var(--app-font-mono);
   font-size: 13px;
   line-height: 1.65;
   resize: vertical;
@@ -353,12 +650,12 @@ function clearPaste() {
 
 .paste-textarea:focus {
   outline: 0;
-  border-color: var(--app-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-accent) 18%, transparent);
+  border-color: var(--workspace-accent-ink);
+  box-shadow: inset 0 0 0 2px var(--workspace-accent-line);
 }
 
 .paste-textarea::placeholder {
-  color: var(--app-text-placeholder);
+  color: var(--workspace-code-muted);
 }
 
 .paste-char-count {
@@ -366,7 +663,8 @@ function clearPaste() {
   right: 12px;
   bottom: 10px;
   font-size: 11px;
-  color: var(--app-text-placeholder);
+  color: var(--workspace-code-muted);
+  background: var(--workspace-code-bg);
   pointer-events: none;
 }
 
@@ -446,10 +744,10 @@ function clearPaste() {
   margin: 0;
   padding: 8px 10px;
   border-radius: var(--app-radius-sm);
-  background: var(--app-surface-subtle);
-  border: 1px solid color-mix(in srgb, var(--app-border) 50%, transparent);
-  color: var(--app-text-primary);
-  font-family: 'SF Mono', 'Menlo', 'Consolas', monospace;
+  background: var(--workspace-code-bg);
+  border: 1px solid var(--workspace-line);
+  color: var(--workspace-code-text);
+  font-family: var(--app-font-mono);
   font-size: 11.5px;
   line-height: 1.55;
   white-space: pre-wrap;
@@ -544,109 +842,218 @@ function clearPaste() {
 /* ── Phase 2: Result ── */
 .phase-result {
   display: grid;
-  gap: 14px;
+  gap: 12px;
 }
 
-.result-header {
+.auto-captured-strip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border-radius: var(--app-radius-md);
+  border: 1px solid color-mix(in srgb, var(--workspace-accent-line) 78%, transparent);
+  background: color-mix(in srgb, var(--workspace-accent-soft) 72%, var(--app-surface));
+  color: var(--workspace-accent-ink);
+  font-size: var(--app-font-sm);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.auto-captured-strip__icon {
+  flex-shrink: 0;
+  opacity: 0.9;
+}
+
+/* ── Unified Result Card ── */
+.result-sheet {
+  min-width: 0;
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-surface);
+  overflow: hidden;
+}
+
+.result-sheet__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--workspace-bg);
+}
+
+.result-sheet__identity {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
 }
 
 .result-type-badge {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
+  gap: 6px;
+  padding: 4px 10px;
   border-radius: var(--app-radius-pill);
-  font-size: 14px;
+  font-size: var(--app-font-base);
   font-weight: 600;
+  line-height: 1.2;
+}
+
+.result-type-badge__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
 }
 
 .result-type-badge.high {
-  background: color-mix(in srgb, var(--app-success-soft) 50%, var(--app-surface));
+  background: color-mix(in srgb, var(--app-success-soft) 85%, var(--app-surface));
   color: var(--app-success);
 }
 
 .result-type-badge.mid {
-  background: color-mix(in srgb, var(--app-info-soft, #e8f2ff) 50%, var(--app-surface));
+  background: color-mix(in srgb, var(--app-info-soft, #e8f2ff) 85%, var(--app-surface));
   color: var(--app-info);
 }
 
 .result-type-badge.low {
-  background: color-mix(in srgb, var(--app-warning-soft, #fff7df) 50%, var(--app-surface));
+  background: color-mix(in srgb, var(--app-warning-soft, #fff7df) 85%, var(--app-surface));
   color: var(--app-warning);
 }
 
 .result-type-badge__score {
-  font-size: 12px;
-  font-weight: 500;
-  opacity: 0.75;
+  font-size: var(--app-font-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.78;
 }
 
-.back-link {
+.result-ai-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  border: 0;
-  background: transparent;
-  color: var(--app-text-muted);
-  font-size: 12px;
-  cursor: pointer;
+  gap: 3px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--app-radius-pill);
+  border: 1px solid color-mix(in srgb, var(--workspace-accent-ink) 26%, transparent);
+  background: color-mix(in srgb, var(--workspace-accent-soft) 85%, var(--app-surface));
+  color: var(--workspace-accent-ink);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
-.back-link:hover {
-  color: var(--app-accent);
+.result-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--workspace-muted);
+  font-size: var(--app-font-sm);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-/* ── Confidence track ── */
+/* ── Confidence track (integrated hairline) ── */
 .confidence-track {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--app-surface-subtle);
+  height: 2px;
+  background: color-mix(in srgb, var(--workspace-line) 75%, transparent);
   overflow: hidden;
 }
 
 .confidence-track__fill {
   display: block;
   height: 100%;
-  border-radius: 2px;
-  transition: width 0.4s ease;
+  transition: width 0.35s ease;
 }
 
 .confidence-track__fill.high { background: var(--app-success); }
 .confidence-track__fill.mid { background: var(--app-info); }
 .confidence-track__fill.low { background: var(--app-warning); }
 
-/* ── Fields grid ── */
+/* ── Fields list ── */
 .result-fields {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
+  min-width: 0;
 }
 
 .field-card {
   display: grid;
-  gap: 3px;
-  padding: 10px 12px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-md);
-  background: var(--app-surface);
+  grid-template-columns: 108px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+  padding: 7px 14px;
+  transition: background-color var(--app-motion-fast);
+}
+
+.field-card + .field-card {
+  border-top: 1px solid color-mix(in srgb, var(--workspace-line) 72%, transparent);
+}
+
+.field-card:hover,
+.field-card:focus-within {
+  background: color-mix(in srgb, var(--workspace-accent-soft) 52%, transparent);
 }
 
 .field-card__label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--app-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  font-size: var(--app-font-sm);
+  font-weight: 500;
+  color: var(--workspace-muted);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.field-card__value-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
 }
 
 .field-card__value {
-  font-size: 13px;
-  color: var(--app-text-primary);
-  word-break: break-all;
-  line-height: 1.45;
+  flex: 1 1 auto;
+  min-width: 0;
+  font: var(--app-font-base)/1.5 var(--app-font-mono);
+  max-height: 120px;
+  overflow-y: auto;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--workspace-ink);
+}
+
+.field-card__value.is-masked {
+  color: var(--workspace-muted);
+  letter-spacing: 0.14em;
+  user-select: none;
+}
+
+.reveal-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  background: transparent;
+  color: var(--workspace-muted);
+  border-radius: var(--app-radius-sm);
+  cursor: pointer;
+  transition: background-color var(--app-motion-fast), color var(--app-motion-fast);
+}
+
+.reveal-button:hover {
+  background: var(--workspace-accent-line);
+  color: var(--workspace-accent-ink);
+}
+
+.reveal-button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--workspace-accent-line);
 }
 
 /* ── Candidates ── */
@@ -656,11 +1063,10 @@ function clearPaste() {
 }
 
 .section-label {
-  font-size: 11px;
+  font-size: var(--app-font-xs);
   font-weight: 600;
-  color: var(--app-text-placeholder);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  color: var(--workspace-muted);
+  letter-spacing: 0.02em;
 }
 
 .candidate-pills {
@@ -673,30 +1079,28 @@ function clearPaste() {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 14px;
-  border: 1px solid var(--app-border);
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--workspace-line);
   border-radius: var(--app-radius-pill);
   background: var(--app-surface);
   color: var(--app-text-secondary);
-  font-size: 12px;
+  font-size: var(--app-font-sm);
   cursor: pointer;
-  transition: all 0.15s;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: all var(--app-motion-fast);
 }
 
 .candidate-pill:hover {
-  border-color: var(--app-accent);
-  color: var(--app-accent);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
-  transform: translateY(-1px);
+  border-color: var(--workspace-accent-line);
+  background: var(--workspace-bg);
+  color: var(--workspace-accent-ink);
 }
 
 .candidate-pill.active {
-  border-color: var(--app-accent);
-  background: color-mix(in srgb, var(--app-accent-soft) 25%, var(--app-surface));
-  color: var(--app-accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--app-accent) 20%, transparent);
+  border-color: var(--workspace-accent-ink);
+  background: var(--workspace-accent-soft);
+  color: var(--workspace-accent-ink);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--workspace-accent-ink) 20%, transparent);
 }
 
 .candidate-pill__name {
@@ -704,14 +1108,46 @@ function clearPaste() {
 }
 
 .candidate-pill__score {
-  font-size: 10px;
-  opacity: 0.6;
+  font-size: 10.5px;
+  opacity: 0.68;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
-.type-override {
+/* ── Config selectors (compact 2-column group) ── */
+.result-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--app-radius-lg);
+  background: var(--workspace-bg);
+}
+
+.result-controls--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.control-group {
   display: grid;
   gap: 6px;
+  min-width: 0;
+}
+
+.control-group :deep(.app-select-trigger) {
+  border-color: var(--workspace-line);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface);
+}
+
+.control-group :deep(.app-select-trigger:hover) {
+  border-color: var(--workspace-accent-line);
+}
+
+.control-group :deep(.app-select-trigger:focus-visible) {
+  border-color: var(--workspace-accent-ink);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--workspace-accent-ink) 16%, transparent);
 }
 
 /* ── Warnings / leftovers ── */
@@ -725,28 +1161,139 @@ function clearPaste() {
   display: inline-flex;
   align-items: center;
   padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--app-warning) 26%, transparent);
   border-radius: var(--app-radius-pill);
-  background: rgba(245, 158, 11, 0.1);
-  color: var(--app-warning, #d97706);
-  font-size: 11px;
+  background: var(--app-warning-soft);
+  color: var(--app-warning);
+  font-size: var(--app-font-xs);
   line-height: 1.4;
 }
 
 .leftovers {
   margin: 0;
   padding: 8px 12px;
-  border-radius: var(--app-radius-sm);
-  background: var(--app-surface-subtle);
-  color: var(--app-text-muted);
-  font-size: 12px;
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--app-radius-md);
+  background: var(--workspace-bg);
+  color: var(--workspace-muted);
+  font-size: var(--app-font-sm);
   line-height: 1.5;
   word-break: break-word;
 }
 
 /* ── Footer ── */
 .dialog-footer {
+  --app-accent: var(--workspace-action);
+  --app-accent-strong: var(--workspace-action-hover);
+  --app-text-inverse: #fff;
+  width: 100%;
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--workspace-line);
+}
+
+.dialog-footer__left,
+.dialog-footer__right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.dialog-footer__right {
+  justify-content: flex-end;
+}
+
+/* ── AI Paste Assist ── */
+.empty-hint__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.empty-hint__ai-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--app-accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ai-assist-panel {
+  display: grid;
+  gap: 8px;
+}
+
+.ai-assist-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius-md);
+  background: color-mix(in srgb, var(--app-surface) 84%, var(--app-surface-muted));
+}
+
+.ai-assist-bar__copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--app-text-secondary);
+}
+
+.ai-assist-icon {
+  color: var(--app-accent);
+  flex-shrink: 0;
+}
+
+.ai-assist-muted {
+  color: var(--app-text-muted);
+}
+
+.ai-spin {
+  animation: paste-ai-spin 1s linear infinite;
+}
+
+@keyframes paste-ai-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ai-multi-bar {
+  display: grid;
+  gap: 6px;
+}
+
+.ai-multi-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 520px) {
+  .field-card {
+    grid-template-columns: 88px minmax(0, 1fr);
+    padding: 7px 12px;
+  }
+
+  .result-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dialog-footer {
+    flex-wrap: wrap;
+  }
 }
 </style>

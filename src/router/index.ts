@@ -87,6 +87,7 @@ if (import.meta.env.DEV) {
       path: '',
       name: 'DevWorkspacePreview',
       component: () => import('../views/DevWorkspacePreview.vue'),
+      props: (route) => ({ capture: route.query.capture === '1' }),
     }],
   })
 }

@@ -161,7 +161,7 @@ watch([listRef, () => props.scrollElement, () => props.precedingElements, () => 
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--workspace-card-column-width)), 1fr));
   column-gap: var(--app-space-3);
-  align-items: start;
+  align-items: stretch;
 }
 
 .workspace-card-row--section-start {
@@ -183,9 +183,4 @@ watch([listRef, () => props.scrollElement, () => props.precedingElements, () => 
   }
 }
 
-@media (max-width: 900px) {
-  .workspace-card-list--grid {
-    --workspace-card-column-width: 100%;
-  }
-}
 </style>

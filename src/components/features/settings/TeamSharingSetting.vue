@@ -17,14 +17,19 @@
     </div>
 
     <template v-else>
+      <TeamCreateDialog v-model="createDialogOpen" @created="handleTeamCreated" />
+      <TeamJoinDialog v-model="joinDialogOpen" />
+
       <div class="settings-card team-create">
         <div class="section-head compact">
           <h3>{{ $t('settings.team.createTeam') }}</h3>
           <p>{{ $t('settings.team.createTeamDesc') }}</p>
         </div>
         <div class="inline-form">
-          <Input v-model="teamName" :placeholder="$t('settings.team.teamNamePlaceholder')" />
-          <AppButton variant="primary" :disabled="submitting || !teamName.trim()" @click="createTeam">
+          <AppButton variant="secondary" :disabled="submitting" @click="joinDialogOpen = true">
+            {{ $t('team.joinTeam') }}
+          </AppButton>
+          <AppButton variant="primary" :disabled="submitting" @click="createDialogOpen = true">
             {{ $t('settings.team.create') }}
           </AppButton>
         </div>
@@ -33,7 +38,7 @@
       <div class="settings-card team-grid">
         <aside class="team-list">
           <button
-            v-for="team in teamsStore.teams"
+            v-for="team in teamsStore.sharedTeams"
             :key="team.id"
             type="button"
             class="team-list-item"
@@ -43,7 +48,7 @@
             <strong>{{ team.name }}</strong>
             <span>{{ $t(`settings.team.roles.${team.role}`) }}</span>
           </button>
-          <div v-if="teamsStore.teams.length === 0" class="empty-inline">
+          <div v-if="teamsStore.sharedTeams.length === 0" class="empty-inline">
             {{ $t('settings.team.noTeams') }}
           </div>
         </aside>
@@ -68,6 +73,7 @@
                     <span>{{ member.email }}</span>
                   </div>
                   <span class="role-pill">{{ $t(`settings.team.roles.${member.role}`) }}</span>
+                  <span class="role-pill key-status" :class="{ approved: member.keyApproved }">{{ member.keyApproved ? $t('team.keyApproved') : $t('team.keyPending') }}</span>
                 </div>
               </div>
             </div>
@@ -80,7 +86,7 @@
               <div class="inline-form">
                 <Input v-model="inviteEmail" :placeholder="$t('settings.team.inviteEmailPlaceholder')" />
                 <AppSelect v-model="inviteRole" :options="roleOptions" />
-                <AppButton variant="secondary" :disabled="submitting" @click="createInvite">
+                <AppButton variant="secondary" :disabled="submitting || !inviteEmail.trim()" @click="createInvite">
                   {{ $t('settings.team.createInvite') }}
                 </AppButton>
               </div>
@@ -132,21 +138,29 @@ import { Input } from '@/components/ui/input'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppSelect, { type AppSelectOption } from '@/components/ui/select/AppSelect.vue'
 import type { TeamRole } from '@/services/team-service'
+import TeamCreateDialog from '@/components/features/team/TeamCreateDialog.vue'
+import TeamJoinDialog from '@/components/features/team/TeamJoinDialog.vue'
 
 const { t } = useI18n()
 const accountStore = useAccountStore()
 const teamsStore = useTeamsStore()
-const teamName = ref('')
 const inviteEmail = ref('')
 const inviteRole = ref<TeamRole>('editor')
 const submitting = ref(false)
 const actionError = ref('')
+const createDialogOpen = ref(false)
+const joinDialogOpen = ref(false)
 
-const roleOptions = computed<AppSelectOption[]>(() => [
-  { label: t('settings.team.roles.editor'), value: 'editor' },
-  { label: t('settings.team.roles.viewer'), value: 'viewer' },
-  { label: t('settings.team.roles.admin'), value: 'admin' },
-])
+const roleOptions = computed<AppSelectOption[]>(() => {
+  const options: AppSelectOption[] = [
+    { label: t('settings.team.roles.editor'), value: 'editor' },
+    { label: t('settings.team.roles.viewer'), value: 'viewer' },
+  ]
+  if (teamsStore.selectedTeam?.role === 'owner') {
+    options.push({ label: t('settings.team.roles.admin'), value: 'admin' })
+  }
+  return options
+})
 
 onMounted(() => {
   if (accountStore.isAuthenticated) {
@@ -154,26 +168,21 @@ onMounted(() => {
   }
 })
 
-async function createTeam() {
-  if (!teamName.value.trim()) return
-  submitting.value = true
-  actionError.value = ''
-  try {
-    await teamsStore.createTeam(teamName.value.trim())
-    teamName.value = ''
-  } catch (e: any) {
-    actionError.value = e?.message || t('common.operationFailed')
-  } finally {
-    submitting.value = false
-  }
+async function handleTeamCreated() {
+  await teamsStore.loadTeams()
 }
 
 async function createInvite() {
+  const email = inviteEmail.value.trim()
+  if (!email) {
+    actionError.value = t('team.inviteEmailPlaceholder')
+    return
+  }
   submitting.value = true
   actionError.value = ''
   try {
     await teamsStore.createInvite({
-      email: inviteEmail.value.trim() || undefined,
+      email,
       role: inviteRole.value,
     })
     inviteEmail.value = ''
@@ -346,6 +355,11 @@ async function createInvite() {
   color: var(--app-text-secondary);
   font-size: var(--app-font-sm);
   font-weight: 700;
+}
+
+.key-status.approved {
+  background: var(--workspace-accent-soft);
+  color: var(--workspace-accent-ink);
 }
 
 .invite-token {

@@ -1,10 +1,3 @@
-export class UnsupportedVaultKdfError extends Error {
-  constructor() {
-    super('Vault key-derivation parameters are invalid or unsupported')
-    this.name = 'UnsupportedVaultKdfError'
-  }
-}
-
 export interface VaultConfigV1 {
   version: 1
   vaultId: string
@@ -183,6 +176,4 @@ export interface LocalSyncState {
   docs: Record<string, LocalSyncDocState>
   files: Record<string, LocalSyncFileState>
   outbox: LocalSyncOutboxItem[]
-  // 上次与远端达成一致的节点树，作为节点三方合并的基线；旧状态无此字段（走旧合并行为）。
-  lastSyncedNodes?: ManifestNodeShape[]
 }

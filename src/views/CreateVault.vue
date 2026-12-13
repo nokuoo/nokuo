@@ -200,6 +200,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { markSelfCopied } from '@/services/clipboard-monitor'
 import { useRouter } from 'vue-router'
 import { useVaultStore } from '../stores/vault'
 import { useTelemetryStore } from '@/stores/telemetry'
@@ -333,6 +334,7 @@ async function handleCreate() {
 
 function copyRecoveryKey() {
   if (recoveryKey.value) {
+    markSelfCopied(recoveryKey.value)
     navigator.clipboard.writeText(recoveryKey.value)
     isCopied.value = true
     setTimeout(() => isCopied.value = false, 2000)

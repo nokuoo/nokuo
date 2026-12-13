@@ -142,8 +142,7 @@ const loadStoredSession = (): AccountSession => {
     }
   }
 
-  const raw = browserStorage.getJson<AccountSession>(ACCOUNT_SESSION_KEY)
-    || browserStorage.getJson<AccountSession>(LEGACY_ACCOUNT_SESSION_KEY)
+  const raw = browserStorage.getJsonWithFallback<AccountSession>(ACCOUNT_SESSION_KEY, LEGACY_ACCOUNT_SESSION_KEY)
   return raw || {
     user: null,
     accessToken: null,
@@ -153,98 +152,15 @@ const loadStoredSession = (): AccountSession => {
   }
 }
 
-const REFRESH_TOKEN_CREDENTIAL_KEY = 'account-refresh-token'
-type RefreshCredential = Pick<AccountSession, 'accessToken' | 'refreshToken'>
-let credentialOperations = Promise.resolve()
-let currentRefreshCredential: RefreshCredential | null = null
-
-const runCredentialOperation = <T>(operation: () => Promise<T>) => {
-  const result = credentialOperations.then(operation)
-  credentialOperations = result.then(() => undefined, () => undefined)
-  return result
-}
-
-const saveSessionMetadata = (session: AccountSession) => {
-  browserStorage.setJson(ACCOUNT_SESSION_KEY, { ...session, refreshToken: null })
-  browserStorage.remove(LEGACY_ACCOUNT_SESSION_KEY)
-}
-
-const writeRefreshCredential = async (credential: RefreshCredential) => {
-  const value = JSON.stringify(credential)
-  await host.credentials.set(REFRESH_TOKEN_CREDENTIAL_KEY, value)
-  if (await host.credentials.get(REFRESH_TOKEN_CREDENTIAL_KEY) !== value) {
-    throw new Error('Could not verify the stored refresh credential')
-  }
-}
-
-const saveStoredSession = (session: AccountSession) => runCredentialOperation(async () => {
+const saveStoredSession = (session: AccountSession) => {
   if (!isStorageAvailable()) return
-  if (host.runtime.kind !== 'tauri') {
-    browserStorage.setJson(ACCOUNT_SESSION_KEY, session)
-    browserStorage.remove(LEGACY_ACCOUNT_SESSION_KEY)
-    return
-  }
+  browserStorage.setJson(ACCOUNT_SESSION_KEY, session)
+}
 
-  const { accessToken, refreshToken } = session
-  currentRefreshCredential = accessToken && refreshToken ? { accessToken, refreshToken } : null
-  try {
-    if (currentRefreshCredential) {
-      await writeRefreshCredential(currentRefreshCredential)
-    } else {
-      await host.credentials.delete(REFRESH_TOKEN_CREDENTIAL_KEY)
-    }
-  } catch {
-    // 系统凭据不可用时，新的刷新令牌只保留在当前进程中。
-    const legacySession = loadStoredSession()
-    if (legacySession.refreshToken && legacySession.accessToken === accessToken && legacySession.refreshToken === refreshToken) {
-      return
-    }
-  }
-  saveSessionMetadata(session)
-})
-
-const loadStoredSessionWithSecrets = () => runCredentialOperation(async (): Promise<AccountSession> => {
-  const session = loadStoredSession()
-  if (host.runtime.kind !== 'tauri' || !session.accessToken) return session
-
-  if (session.refreshToken) {
-    const credential = { accessToken: session.accessToken, refreshToken: session.refreshToken }
-    try {
-      await writeRefreshCredential(credential)
-      saveSessionMetadata(session)
-      currentRefreshCredential = credential
-    } catch {
-      // 仅在系统凭据写入成功后删除存量刷新令牌。
-    }
-    return session
-  }
-
-  if (currentRefreshCredential?.accessToken === session.accessToken) {
-    return { ...session, refreshToken: currentRefreshCredential.refreshToken }
-  }
-  try {
-    const stored = await host.credentials.get(REFRESH_TOKEN_CREDENTIAL_KEY)
-    const credential = stored ? JSON.parse(stored) as RefreshCredential : null
-    if (credential?.accessToken === session.accessToken && typeof credential.refreshToken === 'string') {
-      currentRefreshCredential = credential
-      return { ...session, refreshToken: credential.refreshToken }
-    }
-  } catch {
-    // 无法读取系统凭据时保留短期会话。
-  }
-  return session
-})
-
-const clearStoredSession = () => runCredentialOperation(async () => {
-  currentRefreshCredential = null
-  if (isStorageAvailable()) {
-    browserStorage.remove(ACCOUNT_SESSION_KEY)
-    browserStorage.remove(LEGACY_ACCOUNT_SESSION_KEY)
-  }
-  if (host.runtime.kind === 'tauri') {
-    await host.credentials?.delete(REFRESH_TOKEN_CREDENTIAL_KEY).catch(() => undefined)
-  }
-})
+const clearStoredSession = () => {
+  if (!isStorageAvailable()) return
+  browserStorage.remove(ACCOUNT_SESSION_KEY)
+}
 
 export const accountService = {
   async health() {
@@ -411,23 +327,18 @@ export const accountService = {
   },
 
   loadSession: loadStoredSession,
-  loadSessionWithSecrets: loadStoredSessionWithSecrets,
 
-  saveSession: saveStoredSession,
-  saveUserSnapshot(accessToken: string, user: AccountSnapshot) {
-    return runCredentialOperation(async () => {
-      const stored = loadStoredSession()
-      if (stored.accessToken === accessToken && isStorageAvailable()) {
-        browserStorage.setJson(ACCOUNT_SESSION_KEY, { ...stored, user })
-        browserStorage.remove(LEGACY_ACCOUNT_SESSION_KEY)
-      }
-    })
+  saveSession(session: AccountSession) {
+    saveStoredSession(session)
   },
-  clearSession: clearStoredSession,
+
+  clearSession() {
+    clearStoredSession()
+  },
 
   async logout(accessToken?: string | null) {
     if (!accessToken) {
-      await clearStoredSession()
+      clearStoredSession()
       return { success: true as const }
     }
 
@@ -436,7 +347,7 @@ export const accountService = {
     } catch {
       // Logout is best-effort. Local state still needs to be cleared even if the request fails.
     } finally {
-      await clearStoredSession()
+      clearStoredSession()
     }
 
     return { success: true as const }
@@ -450,7 +361,7 @@ export const accountService = {
       accessTokenExpiresAt: payload.accessTokenExpiresIn ? toIso(payload.accessTokenExpiresIn) : null,
       refreshTokenExpiresAt: payload.refreshTokenExpiresIn ? toIso(payload.refreshTokenExpiresIn) : null,
     }
-    await saveStoredSession(session)
+    saveStoredSession(session)
     return session
   },
 

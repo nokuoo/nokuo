@@ -9,18 +9,32 @@
     :show-close-button="!saving"
   >
     <div class="modal-form">
-      <AppAlert
-        :title="t('devWorkspace.currentGroupLabel', { name: currentGroupName })"
-        type="info"
-        class="current-group-alert"
-      />
-
-      <div v-if="!isEditMode" class="paste-entry-row">
-        <AppButton variant="secondary" @click="pasteDrawerVisible = true">
-          <ClipboardPaste :size="14" />
-          <span>{{ t('devWorkspace.pasteRecognition') }}</span>
-        </AppButton>
+      <div class="config-context">
+        <span>{{ t('devWorkspace.currentGroupLabel', { name: currentGroupName }) }}</span>
+        <div class="config-context-actions">
+          <AppButton
+            variant="secondary"
+            size="sm"
+            @click="aiPanelVisible = !aiPanelVisible"
+          >
+            <Sparkles :size="14" />
+            <span>{{ t('devWorkspace.editorAi.toggleBtn') }}</span>
+            <span v-if="!canUseAi" class="editor-ai-unconfigured-tag">{{ t('aiAssistant.unconfiguredTag') }}</span>
+          </AppButton>
+          <AppButton v-if="!isEditMode" variant="secondary" size="sm" @click="pasteDrawerVisible = true">
+            <ClipboardPaste :size="14" />
+            <span>{{ t('devWorkspace.pasteRecognition') }}</span>
+          </AppButton>
+        </div>
       </div>
+
+      <EditorAiAssistantPanel
+        v-if="aiPanelVisible"
+        :form-data="formData"
+        :is-edit-mode="isEditMode"
+        :is-team-context="Boolean(props.isTeamContext)"
+        @apply-patch="applyEditorAiPatch"
+      />
 
       <FormField v-if="shouldChooseType" :label="t('devWorkspace.projectModule')" required orientation="vertical">
         <AppSelect v-model="formData.type" :options="configTypeSelectOptions" :placeholder="t('devWorkspace.selectConfigType')" />
@@ -46,6 +60,8 @@
       :recognition-state="recognitionState"
       :initial-type="props.initialType"
       :type-options="configTypeSelectOptions"
+      :is-team-context="Boolean(props.isTeamContext)"
+      @update:recognition-result="setRecognitionResult"
       @paste="handlePasteCapture"
       @recognize="recognizePaste"
       @clear="clearPasteRecognition"
@@ -66,20 +82,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ConfigItem, ConfigType } from '@/stores/devWorkspace'
 import { useDevWorkspaceStore } from '@/stores/devWorkspace'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppDialog from '@/components/ui/dialog/AppDialog.vue'
-import AppAlert from '@/components/ui/alert/AppAlert.vue'
 import AppEmptyState from '@/components/ui/empty/AppEmptyState.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import FormField from '@/components/ui/form/FormField.vue'
 import { notificationService } from '@/services/notification-service'
 import { confirmDialogService } from '@/services/confirm-dialog-service'
 import DynamicConfigForm from './forms/DynamicConfigForm.vue'
-import { ClipboardPaste } from 'lucide-vue-next'
+import { ClipboardPaste, Sparkles } from 'lucide-vue-next'
+import EditorAiAssistantPanel from './EditorAiAssistantPanel.vue'
+import { useAiProviders } from '@/components/features/settings/useAiProviders'
 import {
   buildConfigPayload,
   getConfigTypeLabel,
@@ -101,6 +118,8 @@ const props = defineProps<{
   initialType?: ConfigItem['type'] | null
   initialFormData?: Record<string, any> | null
   saving?: boolean
+  groupName?: string
+  isTeamContext?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -113,6 +132,8 @@ const emit = defineEmits<{
 const store = useDevWorkspaceStore()
 const { t } = useI18n()
 const confirmingProviderChange = ref(false)
+const aiPanelVisible = ref(false)
+const { canUseAi } = useAiProviders()
 
 const isEditMode = computed(() => !!props.item)
 const shouldChooseType = computed(() => !isEditMode.value && !props.initialType)
@@ -128,6 +149,7 @@ const dialogVisible = computed({
 })
 
 const currentGroupName = computed(() => {
+  if (props.groupName) return props.groupName
   if (store.currentWorkspaceScope === 'personal') return t('devWorkspace.personalSpace')
   if (store.currentProjectId) {
     const project = store.meta?.projects.find((project) => project.id === store.currentProjectId)
@@ -148,6 +170,7 @@ const {
   resetRecognition,
   handlePasteCapture,
   recognizePaste,
+  setRecognitionResult,
 } = usePasteRecognition({
   isEditMode: () => isEditMode.value,
   initialType: () => props.initialType || null,
@@ -189,6 +212,8 @@ function handleFormChange(value: Record<string, any>) {
   Object.assign(formData, value)
 }
 
+let suppressTypeReset = false
+
 function applyRecognizedPaste() {
   if (!recognitionResult.value) {
     return
@@ -199,14 +224,45 @@ function applyRecognizedPaste() {
   const preservedTemplateId = formData.templateId
   const preservedCategoryId = formData.categoryId
 
-  Object.assign(formData, nextForm, {
-    type: targetType,
-    ...(preservedTemplateId ? { templateId: preservedTemplateId } : {}),
-    ...(preservedCategoryId ? { categoryId: preservedCategoryId } : {}),
-  })
+  suppressTypeReset = true
+  try {
+    Object.assign(formData, nextForm, {
+      type: targetType,
+      ...(preservedTemplateId ? { templateId: preservedTemplateId } : {}),
+      ...(preservedCategoryId ? { categoryId: preservedCategoryId } : {}),
+    })
+  } finally {
+    void nextTick(() => {
+      suppressTypeReset = false
+    })
+  }
 
   notificationService.success(t('devWorkspace.fillFromPasteSuccess', { type: getConfigTypeLabel(targetType) }))
   pasteDrawerVisible.value = false
+}
+
+function applyEditorAiPatch(patch: Record<string, unknown>, suggestedType?: ConfigType) {
+  const preservedTemplateId = formData.templateId
+  const preservedCategoryId = formData.categoryId
+  const targetType = (!isEditMode.value && !formData.type && suggestedType) ? suggestedType : (formData.type as ConfigType | '')
+
+  suppressTypeReset = true
+  try {
+    if (targetType && !formData.type) {
+      Object.assign(formData, createDefaultForm(targetType), patch, {
+        type: targetType,
+        ...(preservedTemplateId ? { templateId: preservedTemplateId } : {}),
+        ...(preservedCategoryId ? { categoryId: preservedCategoryId } : {}),
+      })
+    } else {
+      Object.assign(formData, patch)
+    }
+  } finally {
+    void nextTick(() => {
+      suppressTypeReset = false
+    })
+  }
+  notificationService.success(t('devWorkspace.editorAi.appliedToast'))
 }
 
 function handleOpenImport() {
@@ -221,6 +277,7 @@ watch(
     if (!visible) {
       clearPasteRecognition()
       pasteDrawerVisible.value = false
+      aiPanelVisible.value = false
       return
     }
 
@@ -257,7 +314,7 @@ watch(
 watch(
   () => formData.type,
   (type, previousType) => {
-    if (!type || type === previousType || props.item) {
+    if (suppressTypeReset || !type || type === previousType || props.item) {
       return
     }
 
@@ -318,26 +375,53 @@ async function handleSubmit() {
 
 <style scoped lang="scss">
 .modal-form {
+  --app-accent: var(--workspace-accent-ink);
+  --app-accent-soft: var(--workspace-accent-soft);
+  --app-focus-ring: var(--workspace-accent-line);
   padding: 0 8px;
   display: grid;
-  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--app-space-4);
 }
 
-.current-group-alert {
-  margin-bottom: 4px;
-}
-
-.paste-entry-row {
+.config-context {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: space-between;
+  gap: var(--app-space-2);
+  padding: var(--app-space-2) var(--app-space-3);
+  border-radius: var(--app-radius-md);
+  background: var(--workspace-accent-soft);
+  color: var(--workspace-accent-ink);
+  font-size: var(--app-font-base);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-.paste-entry-row :deep(.app-button) {
-  min-width: 0;
+.config-context :deep(.app-button) {
+  flex: none;
+}
+
+.config-context-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.editor-ai-unconfigured-tag {
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: var(--app-radius-pill);
+  background: var(--app-bg-muted);
+  color: var(--app-text-muted);
+  font-size: 10px;
 }
 
 .modal-actions {
+  --app-accent: var(--workspace-action);
+  --app-accent-strong: var(--workspace-action-hover);
+  --app-text-inverse: #fff;
   display: flex;
   justify-content: flex-end;
   gap: 8px;

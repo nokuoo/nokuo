@@ -171,10 +171,22 @@ export function buildConfigDraftFromParsedPaste(
   const rawText = result.rawText
   const template = resolveConfigTemplateForDraft(targetType, fields as Record<string, unknown>, rawText)
 
+  const metaFields = fields as ParsedPasteDraftFields & {
+    environment?: string
+    expiresAt?: number
+    tags?: string[]
+  }
   const withTemplate = <T extends Record<string, any>>(draft: T) => ({
     ...draft,
     templateId: template?.id || draft.templateId || '',
     categoryId: template?.categoryId || draft.categoryId || '',
+    ...(metaFields.environment ? { environment: metaFields.environment } : {}),
+    ...(typeof metaFields.expiresAt === 'number' && Number.isFinite(metaFields.expiresAt)
+      ? { expiresAt: metaFields.expiresAt }
+      : {}),
+    ...(Array.isArray(metaFields.tags) && metaFields.tags.length > 0
+      ? { tags: metaFields.tags }
+      : {}),
   })
 
   switch (targetType) {

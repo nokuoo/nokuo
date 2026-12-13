@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ai;
+mod clipboard;
 mod dialogs;
 mod menu;
 mod s3;
@@ -25,9 +27,8 @@ use ssh_terminal::{
 };
 use std::sync::Mutex;
 use storage::{
-    copy_file_content, credential_delete, credential_get, credential_set, delete_file_content,
-    get_file_content, save_file_content, store_get_blob_value, store_get_value,
-    store_set_blob_value, store_set_value,
+    copy_file_content, delete_file_content, get_file_content, save_file_content,
+    store_get_blob_value, store_get_value, store_set_blob_value, store_set_value,
 };
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder},
@@ -147,6 +148,7 @@ fn main() {
         .manage(CriticalOperationState::default())
         .manage(SshTerminalState::default())
         .manage(dialogs::ScannedPaths::default())
+        .manage(ai::AiHttpState::new())
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.app_handle().state::<CriticalOperationState>();
@@ -248,9 +250,6 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             store_get_value,
             store_set_value,
-            credential_set,
-            credential_get,
-            credential_delete,
             store_get_blob_value,
             store_set_blob_value,
             save_file_content,
@@ -297,6 +296,12 @@ fn main() {
             ssh_resize_terminal,
             ssh_confirm_host_key,
             ssh_close_session,
+            ai::ai_list_models,
+            ai::ai_test_provider,
+            ai::ai_complete,
+            ai::ai_complete_stream,
+            ai::ai_cancel_stream,
+            clipboard::read_clipboard_text,
         ])
         .build(context)
         .expect("error while building Nokuo Tauri shell");

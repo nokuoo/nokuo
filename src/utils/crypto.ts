@@ -1,12 +1,5 @@
 import _sodium from 'libsodium-wrappers-sumo';
 
-import { UnsupportedVaultKdfError } from '@/services/vault-types';
-
-// vault.json can come from remote storage. Reject excessive parameters before derivation
-// so older vaults within the supported range still use the exact values they were created with.
-const MAX_KDF_OPSLIMIT = 10;
-const MAX_KDF_MEMLIMIT_BYTES = 256 * 1024 * 1024;
-
 export interface EncryptedData {
   ciphertext: string;
   nonce: string;
@@ -41,7 +34,7 @@ export class CryptoService {
   async deriveKey(
     password: string,
     salt?: string,
-    params?: { opslimit: number; memlimit: number }
+    params?: { opslimit?: number; memlimit?: number }
   ): Promise<{ key: Uint8Array; salt: string }> {
     await this.init();
     const sodium = this.sodium!;
@@ -50,21 +43,13 @@ export class CryptoService {
       ? sodium.from_hex(salt) 
       : sodium.randombytes_buf(sodium.crypto_pwhash_SALTBYTES);
 
-    const { opslimit, memlimit } = params ?? {
-      opslimit: sodium.crypto_pwhash_OPSLIMIT_INTERACTIVE,
-      memlimit: sodium.crypto_pwhash_MEMLIMIT_INTERACTIVE,
-    };
-    if (!Number.isSafeInteger(opslimit) || opslimit < sodium.crypto_pwhash_OPSLIMIT_MIN || opslimit > MAX_KDF_OPSLIMIT
-      || !Number.isSafeInteger(memlimit) || memlimit < sodium.crypto_pwhash_MEMLIMIT_MIN || memlimit > MAX_KDF_MEMLIMIT_BYTES) {
-      throw new UnsupportedVaultKdfError();
-    }
-
+    // Using Argon2id (default in libsodium for pwhash)
     const key = sodium.crypto_pwhash(
       sodium.crypto_aead_xchacha20poly1305_ietf_KEYBYTES,
       password,
       saltBytes,
-      opslimit,
-      memlimit,
+      typeof params?.opslimit === 'number' ? params.opslimit : sodium.crypto_pwhash_OPSLIMIT_INTERACTIVE,
+      typeof params?.memlimit === 'number' ? params.memlimit : sodium.crypto_pwhash_MEMLIMIT_INTERACTIVE,
       sodium.crypto_pwhash_ALG_ARGON2ID13
     );
 

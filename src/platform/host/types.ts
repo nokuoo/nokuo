@@ -131,12 +131,6 @@ export interface Host {
     getBlobValue(key: string): Promise<any>
     setBlobValue(key: string, value: any): Promise<void>
   }
-  /** 操作系统钥匙串（桌面端）；浏览器端不支持，调用方应捕获错误并降级。 */
-  credentials: {
-    get(key: string): Promise<string | null>
-    set(key: string, value: string): Promise<void>
-    delete(key: string): Promise<void>
-  }
   content: {
     saveFileContent(id: string, content: string): Promise<void>
     getFileContent(id: string): Promise<string | undefined>
