@@ -5,8 +5,8 @@
     role="button"
     tabindex="0"
     @click="emit('open-detail', item)"
-    @keydown.enter.prevent="emit('open-detail', item)"
-    @keydown.space.prevent="emit('open-detail', item)"
+    @keydown.enter.self.prevent="emit('open-detail', item)"
+    @keydown.space.self.prevent="emit('open-detail', item)"
   >
     <!-- =============== Grid layout =============== -->
     <template v-if="layout !== 'list'">
@@ -20,8 +20,12 @@
             <FileText :size="12" />
           </span>
         </div>
+        <span class="meta-time">{{ activityLabel }} {{ updatedAtText }}</span>
+        <button class="card-ai-btn" type="button" :title="t('aiAssistant.askAiButtonTitle')" :aria-label="t('aiAssistant.askAiMenu')" @click.stop="askAiFromMenu($event.shiftKey)">
+          <Sparkles :size="14" />
+        </button>
         <div v-if="!readonly" ref="actionMenuRef" class="card-more-wrapper">
-          <button class="card-more-btn" type="button" :title="t('devWorkspace.configCard.actions.moreActions')" @click.stop="showActionMenu = !showActionMenu">
+          <button class="card-more-btn" type="button" :aria-expanded="showActionMenu" :title="t('devWorkspace.configCard.actions.moreActions')" @click.stop="showActionMenu = !showActionMenu">
             <MoreHorizontal :size="15" />
           </button>
           <div v-if="showActionMenu" class="action-dropdown">
@@ -41,6 +45,12 @@
             <button v-if="hasSensitiveFields" class="dropdown-item" type="button" :title="showPlainText ? t('devWorkspace.configCard.actions.hidePlainText') : t('devWorkspace.configCard.actions.showPlainText')" @click.stop="togglePlainTextFromMenu">
               <component :is="showPlainText ? EyeOff : Eye" :size="14" />{{ showPlainText ? t('devWorkspace.configCard.actions.hidePlainText') : t('devWorkspace.configCard.actions.showPlainText') }}
             </button>
+            <button class="dropdown-item" type="button" :title="t('aiAssistant.askAiMenu')" @click.stop="askAiFromMenu(false)">
+              <Sparkles :size="14" />{{ t('aiAssistant.askAiMenu') }}
+            </button>
+            <button class="dropdown-item" type="button" :title="t('aiAssistant.addRefMenu')" @click.stop="askAiFromMenu(true)">
+              <AtSign :size="14" />{{ t('aiAssistant.addRefMenu') }}
+            </button>
             <button class="dropdown-item" type="button" :title="t('devWorkspace.configCard.actions.editConfig')" @click.stop="editFromMenu">
               <Pencil :size="14" />{{ t('devWorkspace.configCard.actions.editConfig') }}
             </button>
@@ -49,6 +59,9 @@
             </button>
             <button class="dropdown-item" type="button" :title="t('devWorkspace.configCard.actions.moveToOtherProject')" @click.stop="emitAction('move')">
               <FolderInput :size="14" />{{ t('devWorkspace.configCard.actions.moveToOtherProject') }}
+            </button>
+            <button v-if="showShareToTeam" class="dropdown-item" type="button" :title="t('team.shareTitle')" @click.stop="shareToTeamFromMenu">
+              <UsersRound :size="14" />{{ t('team.shareTitle') }}
             </button>
             <button class="dropdown-item" type="button" :title="item.status === 'disabled' ? t('devWorkspace.configCard.actions.enableConfig') : t('devWorkspace.configCard.actions.disableConfig')" @click.stop="emitAction('toggle-status')">
               <Power :size="14" />{{ item.status === 'disabled' ? t('devWorkspace.configCard.actions.enableConfig') : t('devWorkspace.configCard.actions.disableConfig') }}
@@ -63,7 +76,7 @@
         </div>
       </div>
 
-      <h3 class="card-name">{{ item.name }}</h3>
+      <h3 class="card-name" :title="item.name">{{ item.name }}</h3>
 
       <div class="card-fields">
         <div v-for="field in summaryFields" :key="field.key" class="card-field-row">
@@ -80,7 +93,10 @@
           <span v-else class="field-value" :class="{ monospace: field.monospace }">
             {{ displayFieldValue(field) }}
           </span>
-          <button v-if="field.copyValue" class="field-copy-btn" type="button" :title="t('devWorkspace.configCard.tooltips.copyField', { label: field.label })" @click.stop="copyField(field.label, field.copyValue)">
+          <button v-if="field.copyValue" class="field-copy-btn" type="button"
+            :title="t('devWorkspace.configCard.tooltips.copyField', { label: field.label })"
+            :aria-label="t('devWorkspace.configCard.tooltips.copyField', { label: field.label })"
+            @click.stop="copyField(field.label, field.copyValue)">
             <Copy :size="12" />
           </button>
         </div>
@@ -93,19 +109,17 @@
           <span v-if="expiryLabel" class="meta-expiry" :class="{ warning: item.status === 'expiring' || item.status === 'expired' }">{{ expiryLabel }}</span>
           <span v-if="rotationLabel" class="meta-expiry" :class="{ warning: item.status === 'rotation-due' }">{{ rotationLabel }}</span>
         </div>
-        <span class="meta-time">{{ activityLabel }} {{ updatedAtText }}</span>
-      </div>
-
-      <div v-if="copyFormats.length > 1" ref="copyMenuRef" class="card-copy-menu">
-        <button class="card-copy-trigger" type="button" :title="t('devWorkspace.configCard.actions.copyAs')" @click.stop="showCopyMenu = !showCopyMenu">
-          <Copy :size="12" class="copy-leading-icon" />
-          <span>{{ primaryCopyLabel }}</span>
-          <ChevronDown :size="11" class="copy-chevron" :class="{ 'is-open': showCopyMenu }" />
-        </button>
-        <div v-if="showCopyMenu" class="copy-dropdown copy-dropdown--up">
-          <button v-for="format in copyFormats" :key="format.id" class="dropdown-item" :class="{ 'is-disabled': !!format.disabledReason }" type="button" :disabled="!!format.disabledReason" :title="format.disabledReason || format.label" @click.stop="copyAsFormat(format.id)">
-            {{ format.label }}
+        <div v-if="copyFormats.length > 1" ref="copyMenuRef" class="card-copy-menu">
+          <button class="card-copy-trigger" type="button" :aria-expanded="showCopyMenu" :title="t('devWorkspace.configCard.actions.copyAs')" @click.stop="showCopyMenu = !showCopyMenu">
+            <Copy :size="12" class="copy-leading-icon" />
+            <span>{{ primaryCopyLabel }}</span>
+            <ChevronDown :size="11" class="copy-chevron" :class="{ 'is-open': showCopyMenu }" />
           </button>
+          <div v-if="showCopyMenu" class="copy-dropdown copy-dropdown--up">
+            <button v-for="format in copyFormats" :key="format.id" class="dropdown-item" :class="{ 'is-disabled': !!format.disabledReason }" type="button" :disabled="!!format.disabledReason" :title="format.disabledReason || format.label" @click.stop="copyAsFormat(format.id)">
+              {{ format.label }}
+            </button>
+          </div>
         </div>
       </div>
     </template>
@@ -119,7 +133,7 @@
               <component :is="iconComponent" :size="14" />
             </span>
             <span class="card-type-badge">{{ typeLabel }}</span>
-            <h3 class="list-card-name">{{ item.name }}</h3>
+            <h3 class="list-card-name" :title="item.name">{{ item.name }}</h3>
             <span v-if="itemHasNotes" class="card-notes-badge" :title="t('devWorkspace.configCard.notesBadge')">
               <FileText :size="12" />
             </span>
@@ -153,9 +167,9 @@
           </div>
         </div>
 
-        <div v-if="!readonly" class="list-card-actions">
+        <div class="list-card-actions">
           <div ref="copyMenuRef" class="card-copy-menu">
-            <button class="card-copy-trigger" type="button" :title="t('devWorkspace.configCard.actions.copyAs')" @click.stop="handlePrimaryCopy">
+            <button class="card-copy-trigger" type="button" :aria-expanded="showCopyMenu" :title="t('devWorkspace.configCard.actions.copyAs')" @click.stop="handlePrimaryCopy">
               <Copy :size="12" class="copy-leading-icon" />
               <span>{{ primaryCopyLabel }}</span>
               <ChevronDown v-if="copyFormats.length > 1" :size="11" class="copy-chevron" :class="{ 'is-open': showCopyMenu }" />
@@ -166,8 +180,11 @@
               </button>
             </div>
           </div>
-          <div ref="actionMenuRef" class="card-more-wrapper">
-            <button class="card-more-btn" type="button" :title="t('devWorkspace.configCard.actions.moreActions')" @click.stop="showActionMenu = !showActionMenu">
+          <button class="card-ai-btn" type="button" :title="t('aiAssistant.askAiButtonTitle')" :aria-label="t('aiAssistant.askAiMenu')" @click.stop="askAiFromMenu($event.shiftKey)">
+            <Sparkles :size="14" />
+          </button>
+          <div v-if="!readonly" ref="actionMenuRef" class="card-more-wrapper">
+            <button class="card-more-btn" type="button" :aria-expanded="showActionMenu" :title="t('devWorkspace.configCard.actions.moreActions')" @click.stop="showActionMenu = !showActionMenu">
               <MoreHorizontal :size="15" />
             </button>
             <div v-if="showActionMenu" class="action-dropdown">
@@ -187,6 +204,12 @@
               <button v-if="hasSensitiveFields" class="dropdown-item" type="button" :title="showPlainText ? t('devWorkspace.configCard.actions.hidePlainText') : t('devWorkspace.configCard.actions.showPlainText')" @click.stop="togglePlainTextFromMenu">
                 <component :is="showPlainText ? EyeOff : Eye" :size="14" />{{ showPlainText ? t('devWorkspace.configCard.actions.hidePlainText') : t('devWorkspace.configCard.actions.showPlainText') }}
               </button>
+              <button class="dropdown-item" type="button" :title="t('aiAssistant.askAiMenu')" @click.stop="askAiFromMenu(false)">
+                <Sparkles :size="14" />{{ t('aiAssistant.askAiMenu') }}
+              </button>
+              <button class="dropdown-item" type="button" :title="t('aiAssistant.addRefMenu')" @click.stop="askAiFromMenu(true)">
+                <AtSign :size="14" />{{ t('aiAssistant.addRefMenu') }}
+              </button>
               <button class="dropdown-item" type="button" :title="t('devWorkspace.configCard.actions.editConfig')" @click.stop="editFromMenu">
                 <Pencil :size="14" />{{ t('devWorkspace.configCard.actions.editConfig') }}
               </button>
@@ -195,6 +218,9 @@
               </button>
               <button class="dropdown-item" type="button" :title="t('devWorkspace.configCard.actions.moveToOtherProject')" @click.stop="emitAction('move')">
                 <FolderInput :size="14" />{{ t('devWorkspace.configCard.actions.moveToOtherProject') }}
+              </button>
+              <button v-if="showShareToTeam" class="dropdown-item" type="button" :title="t('team.shareTitle')" @click.stop="shareToTeamFromMenu">
+                <UsersRound :size="14" />{{ t('team.shareTitle') }}
               </button>
               <button class="dropdown-item" type="button" :title="item.status === 'disabled' ? t('devWorkspace.configCard.actions.enableConfig') : t('devWorkspace.configCard.actions.disableConfig')" @click.stop="emitAction('toggle-status')">
                 <Power :size="14" />{{ item.status === 'disabled' ? t('devWorkspace.configCard.actions.enableConfig') : t('devWorkspace.configCard.actions.disableConfig') }}
@@ -216,7 +242,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, onUnmounted, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Database, Server, KeyRound, Bot, Copy, Trash2, Pencil, Eye, EyeOff, Globe, LayoutPanelTop, UserRound, Puzzle, GitBranch, ChevronDown, CopyPlus, FolderInput, Power, Wifi, LoaderCircle, MoreHorizontal, RefreshCcw, FileText, Terminal } from 'lucide-vue-next'
+import { Database, Server, KeyRound, Bot, Copy, Trash2, Pencil, Eye, EyeOff, Globe, LayoutPanelTop, UserRound, Puzzle, GitBranch, ChevronDown, CopyPlus, FolderInput, Power, Wifi, LoaderCircle, MoreHorizontal, RefreshCcw, FileText, Terminal, UsersRound, Sparkles, AtSign } from 'lucide-vue-next'
 import { notificationService } from '@/services/notification-service'
 import { confirmDialogService } from '@/services/confirm-dialog-service'
 import { host } from '@/platform/host'
@@ -232,12 +258,14 @@ const props = withDefaults(defineProps<{
     layout?: 'grid' | 'list'
     readonly?: boolean
     defaultExpanded?: boolean
+    showShareToTeam?: boolean
     showRelatedDocs?: boolean
     lastUsedAt?: number
 }>(), {
     layout: 'grid',
     readonly: false,
     defaultExpanded: false,
+    showShareToTeam: false,
     showRelatedDocs: true,
 })
 
@@ -250,6 +278,7 @@ const emit = defineEmits<{
     (e: 'rotate', item: ConfigItem): void
     (e: 'open-detail', item: ConfigItem): void
     (e: 'connect-ssh', item: ConfigItem): void
+    (e: 'share-to-team', item: ConfigItem): void
 }>()
 
 const { t, locale } = useI18n()
@@ -355,9 +384,10 @@ const testingConnection = ref(false)
 const copyMenuRef = ref<HTMLElement | null>(null)
 const actionMenuRef = ref<HTMLElement | null>(null)
 
-const exportFormats = computed(() => getExportFormats(props.item))
 const copyFormats = computed(() => getExportFormats(props.item))
-const primaryCopyLabel = computed(() => exportFormats.value[0]?.label || t('devWorkspace.configCard.actions.copy'))
+const primaryCopyLabel = computed(() => copyFormats.value.length > 1
+    ? t('devWorkspace.configCard.actions.copyConfig')
+    : copyFormats.value[0]?.label || t('devWorkspace.configCard.actions.copy'))
 
 function toggleCopyMenu() {
     showCopyMenu.value = !showCopyMenu.value
@@ -376,6 +406,22 @@ async function handlePrimaryCopy() {
     }
 }
 
+function shareToTeamFromMenu() {
+    emit('share-to-team', props.item)
+    showActionMenu.value = false
+}
+
+/** 问 AI / 加入引用：通过全局事件交给助手抽屉，卡片不需要知道助手实现 */
+function askAiFromMenu(refOnly: boolean) {
+    window.dispatchEvent(new CustomEvent('nokuo-open-ai-assistant', {
+        detail: { itemIds: [props.item.id], openDrawer: !refOnly },
+    }))
+    if (refOnly) {
+        notificationService.success(t('aiAssistant.addedRefToast', { name: props.item.name }))
+    }
+    showActionMenu.value = false
+}
+
 function emitAction(action: 'clone' | 'move' | 'toggle-status' | 'rotate' | 'delete') {
     if (action === 'clone') emit('clone', props.item)
     else if (action === 'move') emit('move', props.item)
@@ -386,7 +432,7 @@ function emitAction(action: 'clone' | 'move' | 'toggle-status' | 'rotate' | 'del
 }
 
 async function copyAsFormat(formatId: string) {
-    const format = exportFormats.value.find((f) => f.id === formatId)
+    const format = copyFormats.value.find((f) => f.id === formatId)
     if (!format || format.disabledReason) return
 
     try {
@@ -962,18 +1008,25 @@ async function testConnection() {
 .config-card {
   display: flex;
   flex-direction: column;
-  padding: 14px 14px 12px;
-  border: 1px solid var(--app-border-soft);
+  min-width: 0;
+  padding: 12px 14px 10px;
+  border: 1px solid var(--workspace-line);
+  --app-text-primary: var(--workspace-ink);
+  --app-text-muted: var(--workspace-muted);
   border-radius: var(--app-radius-lg);
   background: var(--app-surface);
   position: relative;
   cursor: pointer;
-  transition: box-shadow 0.18s, transform 0.14s, border-color 0.18s;
+  transition: box-shadow var(--app-motion-fast), border-color var(--app-motion-fast);
 
   &:hover {
-    transform: translateY(-1px);
     box-shadow: var(--app-shadow-card);
-    border-color: color-mix(in srgb, var(--app-accent) 10%, var(--app-border-soft));
+    border-color: var(--workspace-accent-line);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--workspace-accent-ink);
+    outline-offset: -2px;
   }
 
   &.is-readonly {
@@ -1005,18 +1058,13 @@ async function testConnection() {
 }
 
 .card-type-badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 20px;
-  padding: 0 7px;
-  border-radius: var(--app-radius-sm);
-  background: color-mix(in srgb, var(--app-surface-subtle) 60%, transparent);
-  color: var(--app-text-secondary);
-  font-size: var(--app-font-2xs);
-  font-weight: 650;
-  letter-spacing: 0.02em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--workspace-muted);
+  font-size: var(--app-font-xs);
+  font-weight: 600;
   white-space: nowrap;
-  flex: 0 0 auto;
 }
 
 /* ===== Icon shell ===== */
@@ -1027,8 +1075,8 @@ async function testConnection() {
   width: 26px;
   height: 26px;
   border-radius: var(--app-radius-md);
-  background: color-mix(in srgb, var(--app-surface-subtle) 54%, transparent);
-  color: var(--app-text-secondary);
+  background: var(--workspace-accent-soft);
+  color: var(--workspace-accent-ink);
   flex-shrink: 0;
 }
 
@@ -1038,7 +1086,16 @@ async function testConnection() {
   align-items: center;
   justify-content: space-between;
   gap: var(--app-space-2);
-  margin-bottom: 10px;
+  min-width: 0;
+  margin-bottom: var(--app-space-2);
+}
+
+.card-top .meta-time {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  text-overflow: ellipsis;
+  overflow: hidden;
 }
 
 .card-identity {
@@ -1049,54 +1106,54 @@ async function testConnection() {
 }
 
 .card-name {
-  margin: 0 0 10px;
-  font-size: var(--app-font-md);
-  font-weight: 660;
+  margin: 0 0 var(--app-space-2);
+  font-size: var(--app-font-lg);
+  font-weight: 700;
   line-height: 1.3;
   color: var(--app-text-primary);
   overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  word-break: break-word;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ===== Field rows (grid) ===== */
 .card-fields {
   display: grid;
-  gap: 6px;
+  align-content: start;
+  flex: 1;
+  gap: 2px;
+  border-top: 1px solid var(--workspace-line);
+  padding-top: var(--app-space-1);
 }
 
 .card-field-row {
   display: flex;
   align-items: center;
   gap: var(--app-space-2);
-  padding: 4px 8px;
+  padding: 1px 0 1px var(--app-space-1);
   border-radius: var(--app-radius-sm);
   transition: background-color 0.12s;
   min-width: 0;
 
   &:hover {
-    background: color-mix(in srgb, var(--app-surface-subtle) 40%, transparent);
+    background: var(--workspace-accent-soft);
   }
 }
 
 .field-label {
-  color: var(--app-text-muted);
-  font-size: var(--app-font-2xs);
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+  color: var(--workspace-muted);
+  font-size: var(--app-font-xs);
+  font-weight: 500;
   white-space: nowrap;
-  /* 固定列宽保证同卡内纵向对齐，同时给到足够宽度容纳 AccessKey ID 等长标签 */
-  flex: 0 0 72px;
-  min-width: 0;
+  flex: 0 0 auto;
+  max-width: 34%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .field-value {
   flex: 1;
+  text-align: right;
   min-width: 0;
   color: var(--app-text-primary);
   font-size: var(--app-font-sm);
@@ -1113,7 +1170,7 @@ async function testConnection() {
   &.is-link {
     border: 0;
     background: transparent;
-    text-align: left;
+    text-align: right;
     cursor: pointer;
     padding: 0;
     color: var(--app-text-primary);
@@ -1131,30 +1188,21 @@ async function testConnection() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   border: 0;
   border-radius: var(--app-radius-sm);
   background: transparent;
   color: var(--app-text-muted);
   cursor: pointer;
   flex: 0 0 auto;
-  opacity: 0;
-  transition: opacity 0.12s, background-color 0.12s, color 0.12s;
+  transition: background-color var(--app-motion-fast), color var(--app-motion-fast);
 
   &:hover {
-    background: color-mix(in srgb, var(--app-accent-soft) 64%, var(--app-surface));
-    color: var(--app-accent);
+    background: var(--workspace-accent-line);
+    color: var(--workspace-accent-ink);
   }
-}
-
-.card-field-row:hover .field-copy-btn {
-  opacity: 1;
-}
-
-.list-field:hover .field-copy-btn,
-.field-copy-btn:focus-visible {
-  opacity: 1;
 }
 
 /* ===== Meta bar (grid) ===== */
@@ -1163,7 +1211,10 @@ async function testConnection() {
   align-items: center;
   justify-content: space-between;
   gap: var(--app-space-2);
-  margin-top: 10px;
+  margin-top: var(--app-space-1);
+  padding-top: var(--app-space-2);
+  border-top: 1px solid var(--workspace-line);
+  min-height: 35px;
   min-width: 0;
 }
 
@@ -1177,18 +1228,21 @@ async function testConnection() {
 
 .meta-env {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   min-height: 19px;
   padding: 0 6px;
   border-radius: var(--app-radius-pill);
-  border: 1px solid var(--app-border-soft);
-  color: var(--app-text-muted);
-  font-size: var(--app-font-2xs);
-  font-weight: 500;
+  border: 1px solid var(--app-border);
+  background: var(--workspace-bg);
+  color: var(--workspace-muted);
+  font-size: var(--app-font-xs);
+  font-weight: 600;
 }
 
 .meta-status {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   min-height: 19px;
   padding: 0 6px;
@@ -1208,6 +1262,7 @@ async function testConnection() {
 }
 
 .meta-expiry {
+  overflow-wrap: anywhere;
   color: var(--app-text-muted);
   font-size: var(--app-font-2xs);
   &.warning { color: var(--app-warning); }
@@ -1236,8 +1291,7 @@ async function testConnection() {
   background: transparent;
   color: var(--app-text-muted);
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.12s, background-color 0.12s, color 0.12s;
+  transition: background-color 0.12s, color 0.12s;
 
   &:hover {
     background: color-mix(in srgb, var(--app-surface-subtle) 70%, transparent);
@@ -1245,40 +1299,74 @@ async function testConnection() {
   }
 }
 
-.config-card:hover .card-more-btn {
-  opacity: 1;
+.field-copy-btn:focus-visible,
+.card-copy-trigger:focus-visible,
+.card-more-btn:focus-visible,
+.card-ai-btn:focus-visible {
+  outline: 2px solid var(--workspace-accent-ink);
+  outline-offset: 1px;
+}
+
+/* ===== AI 快捷按钮（列表/卡片常驻） ===== */
+.card-ai-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--app-radius-sm);
+  background: transparent;
+  color: var(--app-accent);
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: background-color 0.12s, color 0.12s;
+
+  &:hover {
+    background: var(--app-accent-soft);
+  }
 }
 
 /* ===== Copy trigger button (grid bottom) ===== */
 .card-copy-menu {
   position: relative;
-  margin-top: 8px;
+  margin-left: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.card-meta .card-copy-menu {
+  flex: none;
+  max-width: 54%;
 }
 
 .card-copy-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  vertical-align: middle;
+  max-width: 100%;
+  gap: var(--app-space-1);
   min-height: 26px;
-  padding: 0 8px;
+  padding: 0 var(--app-space-2);
   border: 0;
   border-radius: var(--app-radius-sm);
-  background: color-mix(in srgb, var(--app-surface-subtle) 50%, transparent);
-  color: var(--app-text-secondary);
-  font-size: var(--app-font-xs);
-  font-weight: 500;
+  background: var(--workspace-accent-soft);
+  color: var(--workspace-accent-ink);
+  font-size: var(--app-font-sm);
+  font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.12s, color 0.12s;
 
-  &:hover {
-    background: color-mix(in srgb, var(--app-accent-soft) 58%, var(--app-surface));
-    color: var(--app-accent);
+  > span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-}
 
-.copy-leading-icon {
-  flex: 0 0 auto;
-  color: var(--app-text-muted);
+  svg { flex: none; }
+
+  &:hover, &[aria-expanded="true"] {
+    background: var(--workspace-accent-line);
+  }
 }
 
 .copy-chevron {
@@ -1353,7 +1441,7 @@ async function testConnection() {
 
 /* ===== LIST layout ===== */
 .config-card.is-list {
-  padding: 12px 14px;
+  padding: 10px 14px;
   width: 100%;
   align-self: stretch;
   background: var(--app-surface);
@@ -1376,7 +1464,9 @@ async function testConnection() {
   flex: 1;
   min-width: 0;
   display: grid;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--app-space-1) var(--app-space-3);
 }
 
 .list-card-top {
@@ -1398,6 +1488,7 @@ async function testConnection() {
 }
 
 .list-card-fields {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1454,6 +1545,7 @@ async function testConnection() {
 }
 
 .list-card-meta-row {
+  grid-area: 1 / 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1479,22 +1571,22 @@ async function testConnection() {
 }
 
 /* ===== Responsive ===== */
-@media (max-width: 900px) {
-  .list-card-row {
+@container workspace (max-width: 800px) {
+  .list-card-left {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .list-card-meta-row {
+    grid-area: auto;
     flex-wrap: wrap;
+  }
+
+  .list-card-row {
+    align-items: flex-start;
   }
 
   .list-card-actions {
-    width: 100%;
-    justify-content: flex-start;
-  }
-
-  .list-field-value {
-    max-width: 100%;
-  }
-
-  .card-meta {
-    flex-wrap: wrap;
+    max-width: 38%;
   }
 }
 </style>

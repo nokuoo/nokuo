@@ -7,10 +7,16 @@
     :close-on-outside="false"
   >
     <div class="picker-header">
+      <ClipboardDetectBanner
+        v-if="pickerClipboardCandidate"
+        :candidate="pickerClipboardCandidate"
+        @recognize="handlePickerBannerRecognize"
+        @dismiss="handlePickerBannerDismiss"
+      />
       <div class="search-row">
         <div class="template-search">
           <Search :size="17" />
-          <input v-model="query" type="search" :placeholder="modulePickerTexts.searchPlaceholder" autofocus />
+          <input ref="searchInputRef" v-model="query" type="search" :placeholder="modulePickerTexts.searchPlaceholder" autofocus />
           <button v-if="query" type="button" :aria-label="t('devWorkspace.modulePicker.clearSearchAria')" @click="query = ''">
             <X :size="15" />
           </button>
@@ -18,6 +24,36 @@
         <button class="custom-template-entry" type="button" @click="openCustomTemplate()">
           <Plus :size="14" />
           {{ modulePickerTexts.customTemplateEntry }}
+        </button>
+      </div>
+
+      <div class="quick-paste-bar">
+        <ClipboardPaste :size="15" class="quick-paste-bar__icon" />
+        <textarea
+          v-model="quickPasteText"
+          rows="1"
+          class="quick-paste-bar__input"
+          :placeholder="t('devWorkspace.modulePicker.quickPastePlaceholder')"
+          @paste="handleQuickPasteInput"
+          @keydown.enter.exact.prevent="submitQuickPaste"
+        />
+        <button
+          v-if="quickPasteText.trim()"
+          type="button"
+          class="quick-paste-bar__btn"
+          @click="submitQuickPaste"
+        >
+          <Sparkles :size="13" />
+          {{ t('devWorkspace.pasteDrawer.recognize') }}
+        </button>
+        <button
+          v-else
+          type="button"
+          class="quick-paste-bar__btn is-subtle"
+          @click="triggerPasteEntry"
+        >
+          <span>{{ t('devWorkspace.modulePicker.pasteRecognizeEntry') }}</span>
+          <kbd class="paste-shortcut">{{ pasteShortcutLabel }}</kbd>
         </button>
       </div>
 
@@ -178,13 +214,23 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { getActivePinia } from 'pinia'
 import { useI18n } from 'vue-i18n'
-import { Pencil, Plus, Search, X, Zap } from 'lucide-vue-next'
+import { ClipboardPaste, Pencil, Plus, Search, Sparkles, X, Zap } from 'lucide-vue-next'
 import AppDialog from '@/components/ui/dialog/AppDialog.vue'
 import { useDevWorkspaceStore } from '@/stores/devWorkspace'
+import { useSettingsStore } from '@/stores/settings'
+import { useTeamWorkspaceStore } from '@/stores/teamWorkspace'
+import {
+  detectClipboardConfigCandidate,
+  dismissClipboardText,
+  readSystemClipboardText,
+  type ClipboardConfigCandidate,
+} from '@/services/clipboard-monitor'
 import { notificationService } from '@/services/notification-service'
 import { confirmDialogService } from '@/services/confirm-dialog-service'
+import ClipboardDetectBanner from './ClipboardDetectBanner.vue'
 import CustomTemplateDialog from './CustomTemplateDialog.vue'
 import {
   createTemplateSelection,
@@ -208,11 +254,14 @@ const props = defineProps<{
   initialCategory?: ConfigCategoryId | 'all'
 }>()
 const store = useDevWorkspaceStore()
+const settingsStore = getActivePinia() ? useSettingsStore() : null
+const teamWorkspace = useTeamWorkspaceStore()
 const { t } = useI18n()
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'select', selection: ConfigTemplateSelection): void
+  (e: 'pasteRecognize', text?: string): void
 }>()
 
 const dialogVisible = computed({
@@ -223,10 +272,14 @@ const dialogVisible = computed({
 const RECENT_TEMPLATE_KEY = 'dev-workspace:recent-templates'
 const RECENT_MAX = 8
 const query = ref('')
+const quickPasteText = ref('')
+const searchInputRef = ref<HTMLInputElement | null>(null)
 const selectedCategory = ref<ConfigCategoryId | 'all'>('all')
+const pasteShortcutLabel = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform) ? '⌘V' : 'Ctrl+V'
 const recentTemplateIds = ref<string[]>([])
 const showCustomTemplateDialog = ref(false)
 const editingTemplate = ref<ConfigTemplateDefinition | null>(null)
+const pickerClipboardCandidate = ref<ClipboardConfigCandidate | null>(null)
 const modulePickerTexts = computed(() => {
   return getModulePickerTexts()
 })
@@ -326,9 +379,10 @@ function openCustomTemplate(template: ConfigTemplateDefinition | null = null) {
 }
 
 async function handleSaveCustomTemplate(value: Omit<ConfigTemplateDefinition, 'id' | 'source' | 'createdAt' | 'updatedAt'>) {
+  const targetStore = teamWorkspace.isTeamScopeActive ? teamWorkspace : store
   try {
-    if (editingTemplate.value) await store.updateCustomTemplate(editingTemplate.value.id, value)
-    else await store.addCustomTemplate(value)
+    if (editingTemplate.value) await targetStore.updateCustomTemplate(editingTemplate.value.id, value)
+    else await targetStore.addCustomTemplate(value)
     showCustomTemplateDialog.value = false
     editingTemplate.value = null
     notificationService.success(t('devWorkspace.modulePicker.saveSuccess'))
@@ -338,12 +392,13 @@ async function handleSaveCustomTemplate(value: Omit<ConfigTemplateDefinition, 'i
 }
 
 async function handleDeleteCustomTemplate(template: ConfigTemplateDefinition) {
+  const targetStore = teamWorkspace.isTeamScopeActive ? teamWorkspace : store
   const confirmed = await confirmDialogService.confirm({
     title: t('devWorkspace.modulePicker.deleteTitle'), message: t('devWorkspace.modulePicker.deleteMessage', { name: template.name }), tone: 'danger', confirmLabel: t('devWorkspace.modulePicker.deleteConfirm'), cancelLabel: t('common.cancel'),
   })
   if (!confirmed) return
   try {
-    await store.deleteCustomTemplate(template.id)
+    await targetStore.deleteCustomTemplate(template.id)
     showCustomTemplateDialog.value = false
     editingTemplate.value = null
     notificationService.success(t('devWorkspace.modulePicker.deleteSuccess'))
@@ -362,12 +417,95 @@ function handleSelect(template: ConfigTemplateDefinition, providerValue?: string
   dialogVisible.value = false
 }
 
-watch(dialogVisible, (visible) => {
-  if (!visible) return
-  query.value = ''
-  selectedCategory.value = props.initialCategory || 'all'
-  loadRecentTemplates()
+function looksLikeConfigSnippet(text: string): boolean {
+  const trimmed = text.trim()
+  if (!trimmed) return false
+  if (trimmed.includes('\n') || trimmed.includes('://') || trimmed.includes('-----BEGIN')) return true
+  if (/[={}]/.test(trimmed) || /\b(?:Bearer|Basic)\s+/i.test(trimmed)) return true
+  if (/\bsk-[A-Za-z0-9_-]{8,}/.test(trimmed) || /\b[A-Za-z0-9._-]+@[A-Za-z0-9.-]+/.test(trimmed)) return true
+  return trimmed.length >= 48
+}
+
+function handleQuickPasteInput(event: ClipboardEvent) {
+  const pasted = event.clipboardData?.getData('text/plain') || ''
+  if (!pasted.trim()) return
+  event.preventDefault()
+  quickPasteText.value = ''
+  dialogVisible.value = false
+  emit('pasteRecognize', pasted)
+}
+
+function submitQuickPaste() {
+  const text = quickPasteText.value.trim()
+  if (!text) return
+  quickPasteText.value = ''
+  dialogVisible.value = false
+  emit('pasteRecognize', text)
+}
+
+function handleWindowPaste(event: ClipboardEvent) {
+  if (!dialogVisible.value || showCustomTemplateDialog.value) return
+  const text = event.clipboardData?.getData('text/plain') || ''
+  if (!text.trim()) return
+
+  const active = document.activeElement
+  const isTypingInInput = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement
+  if (isTypingInInput && active === searchInputRef.value && !looksLikeConfigSnippet(text)) {
+    return
+  }
+  if (isTypingInInput && active !== searchInputRef.value) {
+    return
+  }
+
+  event.preventDefault()
+  dialogVisible.value = false
+  emit('pasteRecognize', text)
+}
+
+async function triggerPasteEntry() {
+  const clipboardText = (await readSystemClipboardText()) || ''
+  dialogVisible.value = false
+  emit('pasteRecognize', clipboardText.trim() ? clipboardText : undefined)
+}
+
+function handlePickerBannerRecognize() {
+  const text = pickerClipboardCandidate.value?.text
+  if (!text) return
+  dismissClipboardText(text)
+  pickerClipboardCandidate.value = null
+  dialogVisible.value = false
+  emit('pasteRecognize', text)
+}
+
+function handlePickerBannerDismiss() {
+  if (pickerClipboardCandidate.value) {
+    dismissClipboardText(pickerClipboardCandidate.value.text)
+    pickerClipboardCandidate.value = null
+  }
+}
+
+watch(dialogVisible, async (visible) => {
+  if (visible) {
+    query.value = ''
+    quickPasteText.value = ''
+    selectedCategory.value = props.initialCategory || 'all'
+    loadRecentTemplates()
+    window.addEventListener('paste', handleWindowPaste)
+    if ((settingsStore?.aiConfig.clipboardWatchMode ?? 'on-focus') !== 'off') {
+      pickerClipboardCandidate.value = await detectClipboardConfigCandidate()
+    } else {
+      pickerClipboardCandidate.value = null
+    }
+  } else {
+    pickerClipboardCandidate.value = null
+    quickPasteText.value = ''
+    window.removeEventListener('paste', handleWindowPaste)
+  }
 }, { immediate: true })
+
+onBeforeUnmount(() => {
+  window.removeEventListener('paste', handleWindowPaste)
+})
 </script>
 
 <style scoped lang="scss">
@@ -451,6 +589,80 @@ watch(dialogVisible, (visible) => {
   border-color: var(--app-accent);
   color: var(--app-accent);
   background: var(--app-accent-soft);
+}
+
+.quick-paste-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 5px 8px 5px 12px;
+  margin-bottom: 10px;
+  border: 1px dashed color-mix(in srgb, var(--app-accent) 40%, var(--app-border));
+  border-radius: var(--app-radius-lg);
+  background: color-mix(in srgb, var(--app-accent-soft) 36%, var(--app-surface));
+  transition: border-color var(--app-motion-fast), background-color var(--app-motion-fast);
+}
+
+.quick-paste-bar:focus-within {
+  border-style: solid;
+  border-color: var(--app-accent);
+  background: var(--app-surface);
+}
+
+.quick-paste-bar__icon {
+  color: var(--app-accent);
+  flex-shrink: 0;
+}
+
+.quick-paste-bar__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  color: var(--app-text-primary);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+  padding: 4px 0;
+}
+
+.quick-paste-bar__input::placeholder {
+  color: var(--app-text-muted);
+}
+
+.quick-paste-bar__btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--app-accent);
+  border-radius: var(--app-radius-md);
+  background: var(--app-accent);
+  color: var(--app-text-inverse);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.quick-paste-bar__btn.is-subtle {
+  border-color: color-mix(in srgb, var(--app-accent) 30%, var(--app-border));
+  background: var(--app-surface);
+  color: var(--app-accent);
+}
+
+.paste-shortcut {
+  padding: 1px 5px;
+  border-radius: var(--app-radius-xs);
+  border: 1px solid color-mix(in srgb, var(--app-accent) 28%, transparent);
+  background: var(--app-surface);
+  font-family: var(--app-font-mono);
+  font-size: 10px;
+  font-weight: 600;
 }
 
 .category-tabs {

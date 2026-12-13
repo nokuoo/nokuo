@@ -208,6 +208,36 @@
                   <AppButton size="sm" variant="secondary" @click="applyBatchResolution('skip')">{{ t('importWizard.review.batchSkip') }}</AppButton>
                 </div>
               </div>
+
+              <div v-if="wizard.reviewItems.some((item) => Boolean(item.draft))" class="batch-actions ai-batch-bar">
+                <span class="batch-actions__label">
+                  <Sparkles :size="14" />
+                  {{ t('importWizard.ai.toolbarLabel') }}
+                </span>
+                <div v-if="canUseAi" class="batch-actions__buttons">
+                  <AppButton size="sm" variant="secondary" :disabled="aiBusy" @click="openAiClassifyConfirm">
+                    <Loader2 v-if="aiBusy" :size="13" class="import-ai-spin" />
+                    <Sparkles v-else :size="13" />
+                    {{ aiBusy ? t('importWizard.ai.classifying') : t('importWizard.ai.classifyAction') }}
+                  </AppButton>
+                  <AppButton
+                    v-if="aiSuggestions.size > 0"
+                    size="sm"
+                    variant="primary"
+                    :disabled="aiBusy"
+                    @click="applyAllAiSuggestions"
+                  >
+                    {{ t('importWizard.ai.applyAllAction', { count: aiSuggestions.size }) }}
+                  </AppButton>
+                </div>
+                <div v-else class="batch-actions__buttons">
+                  <span class="ai-batch-setup-hint">{{ t('aiAssistant.sceneHints.import') }}</span>
+                  <AppButton size="sm" variant="secondary" @click="openAiSettings">
+                    <Sparkles :size="13" />
+                    {{ t('aiAssistant.configureShortBtn') }}
+                  </AppButton>
+                </div>
+              </div>
             </div>
 
             <div class="review-groups">
@@ -294,6 +324,39 @@
                             <strong>{{ getPreviewFieldValue(item, field, 'new') }}</strong>
                           </span>
                         </div>
+                      </div>
+                    </div>
+
+                    <div v-if="aiSuggestions.get(item.id)" class="ai-review-suggestion">
+                      <div class="ai-review-suggestion__info">
+                        <span class="ai-review-suggestion__badge">
+                          <Sparkles :size="12" />
+                          {{ t('importWizard.ai.suggestionBadge') }}
+                        </span>
+                        <span v-if="aiSuggestions.get(item.id)?.suggestedName">
+                          {{ aiSuggestions.get(item.id)?.suggestedName }}
+                        </span>
+                        <span v-if="aiSuggestions.get(item.id)?.suggestedType" class="ai-review-chip">
+                          {{ getConfigTypeLabel(aiSuggestions.get(item.id)!.suggestedType!) }}
+                        </span>
+                        <span v-if="aiSuggestions.get(item.id)?.environment" class="ai-review-chip">
+                          {{ aiSuggestions.get(item.id)?.environment }}
+                        </span>
+                        <span
+                          v-for="tag in aiSuggestions.get(item.id)?.tags || []"
+                          :key="tag"
+                          class="ai-review-chip"
+                        >
+                          #{{ tag }}
+                        </span>
+                      </div>
+                      <div class="ai-review-suggestion__actions">
+                        <AppButton size="sm" variant="primary" @click="applySingleAiSuggestion(item.id)">
+                          {{ t('importWizard.ai.acceptOne') }}
+                        </AppButton>
+                        <AppButton size="sm" variant="ghost" @click="dismissAiSuggestion(item.id)">
+                          {{ t('importWizard.ai.dismissOne') }}
+                        </AppButton>
                       </div>
                     </div>
 
@@ -412,6 +475,14 @@
         </AppButton>
       </div>
     </template>
+    <AiActionConfirmDialog
+      v-model="aiConfirmOpen"
+      :raw-payload="aiMetadataPayload"
+      :title="t('importWizard.ai.confirmTitle')"
+      :busy="aiBusy"
+      :error="aiError"
+      @confirm="runAiClassification"
+    />
   </AppDialog>
 </template>
 
@@ -430,6 +501,8 @@ import {
   FileJson,
   FileUp,
   KeyRound,
+  Loader2,
+  Sparkles,
   UploadCloud,
   Zap,
 } from 'lucide-vue-next'
@@ -438,6 +511,15 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import AppDialog from '@/components/ui/dialog/AppDialog.vue'
 import FormField from '@/components/ui/form/FormField.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import AiActionConfirmDialog, { type AiConfirmPayload } from '@/components/features/settings/AiActionConfirmDialog.vue'
+import { useAiProviders } from '@/components/features/settings/useAiProviders'
+import { getConfigTypeLabel } from '@/components/features/dev-workspace/devWorkspaceSchema'
+import {
+  applyAiSuggestionToReviewItem,
+  buildSanitizedReviewMetadata,
+  classifySanitizedBatchWithAi,
+  type AiImportSuggestion,
+} from './ai-review-classifier'
 import { host } from '@/platform/host'
 import { notificationService } from '@/services/notification-service'
 import { useDevWorkspaceStore, type ConfigItem, type WorkspaceContext } from '@/stores/devWorkspace'
@@ -483,6 +565,12 @@ const structuredFileInput = ref<HTMLInputElement | null>(null)
 const revealedSensitiveFieldKeys = ref(new Set<string>())
 const importTarget = ref<WorkspaceContext | null>(null)
 const pendingCreateIds = new Map<string, string>()
+const { canUseAi, openAiSettings, runAiOrConfirm } = useAiProviders()
+const aiConfirmOpen = ref(false)
+const aiBusy = ref(false)
+const aiError = ref('')
+const aiMetadataPayload = ref('')
+const aiSuggestions = ref<Map<string, AiImportSuggestion>>(new Map())
 type WizardStep = 1 | 2 | 3 | 4
 const wizard = reactive({
   step: 1 as WizardStep,
@@ -786,6 +874,79 @@ function resetImportState() {
   wizard.executionSummary = null
   revealedSensitiveFieldKeys.value = new Set()
   pendingCreateIds.clear()
+  aiSuggestions.value = new Map()
+  aiError.value = ''
+}
+
+function openAiClassifyConfirm() {
+  aiError.value = ''
+  aiMetadataPayload.value = buildSanitizedReviewMetadata(wizard.reviewItems)
+  runAiOrConfirm(aiMetadataPayload.value, () => { aiConfirmOpen.value = true }, runAiClassification)
+}
+
+async function runAiClassification(payload: AiConfirmPayload) {
+  aiError.value = ''
+  aiBusy.value = true
+  try {
+    const resultByIndex = await classifySanitizedBatchWithAi({
+      rawMetadataJson: aiMetadataPayload.value,
+      provider: payload.provider,
+      apiKey: payload.apiKey,
+      preparedRedaction: payload.redaction,
+    })
+    const nextMap = new Map<string, AiImportSuggestion>()
+    for (const [idx, suggestion] of resultByIndex.entries()) {
+      const targetItem = wizard.reviewItems[idx]
+      if (targetItem) {
+        nextMap.set(targetItem.id, suggestion)
+      }
+    }
+    aiSuggestions.value = nextMap
+    aiConfirmOpen.value = false
+    if (nextMap.size === 0) {
+      notificationService.info(t('importWizard.ai.noSuggestions'))
+    }
+  } catch (err) {
+    aiError.value = err instanceof Error ? err.message : String(err)
+    if (!aiConfirmOpen.value) {
+      notificationService.error(aiError.value)
+    }
+  } finally {
+    aiBusy.value = false
+  }
+}
+
+function applySingleAiSuggestion(itemId: string) {
+  const suggestion = aiSuggestions.value.get(itemId)
+  if (!suggestion) return
+  const index = wizard.reviewItems.findIndex((entry) => entry.id === itemId)
+  if (index === -1) return
+  const updated = applyAiSuggestionToReviewItem(
+    wizard.reviewItems[index],
+    suggestion,
+    targetProjectItems.value,
+  )
+  wizard.reviewItems.splice(index, 1, updated)
+  const next = new Map(aiSuggestions.value)
+  next.delete(itemId)
+  aiSuggestions.value = next
+}
+
+function dismissAiSuggestion(itemId: string) {
+  const next = new Map(aiSuggestions.value)
+  next.delete(itemId)
+  aiSuggestions.value = next
+}
+
+function applyAllAiSuggestions() {
+  const currentMap = new Map(aiSuggestions.value)
+  wizard.reviewItems = wizard.reviewItems.map((entry) => {
+    const suggestion = currentMap.get(entry.id)
+    if (!suggestion) return entry
+    return applyAiSuggestionToReviewItem(entry, suggestion, targetProjectItems.value)
+  })
+  aiSuggestions.value = new Map()
+  notificationService.success(t('importWizard.ai.appliedAllToast'))
 }
 
 function setItemResolution(item: ImportReviewItem, resolution: 'create' | 'update' | 'skip') {
@@ -1762,6 +1923,68 @@ watch(
 
   .wizard-footer__meta {
     margin-right: 0;
+  }
+}
+
+.ai-batch-bar {
+  border-color: color-mix(in srgb, var(--app-accent) 30%, var(--app-border-soft));
+}
+
+.ai-batch-setup-hint {
+  font-size: var(--app-font-xs);
+  color: var(--app-text-muted);
+}
+
+.ai-review-suggestion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--app-radius-md);
+  border: 1px dashed color-mix(in srgb, var(--app-accent) 45%, var(--app-border));
+  background: color-mix(in srgb, var(--app-accent-soft) 18%, var(--app-surface));
+}
+
+.ai-review-suggestion__info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.ai-review-suggestion__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: var(--app-accent);
+}
+
+.ai-review-chip {
+  padding: 1px 7px;
+  border-radius: var(--app-radius-pill);
+  border: 1px solid var(--app-border-soft);
+  background: var(--app-surface);
+  font-size: 11px;
+  color: var(--app-text-secondary);
+}
+
+.ai-review-suggestion__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.import-ai-spin {
+  animation: import-ai-spin 1s linear infinite;
+}
+
+@keyframes import-ai-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 </style>

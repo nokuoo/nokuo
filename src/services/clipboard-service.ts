@@ -1,5 +1,8 @@
+import { markSelfCopied } from './clipboard-monitor'
+
 export const clipboardService = {
   async writeText(text: string) {
+    markSelfCopied(text)
     await navigator.clipboard.writeText(text)
   },
 
@@ -8,6 +11,7 @@ export const clipboardService = {
   },
 
   async writeHtml(html: string, text: string) {
+    markSelfCopied(text)
     const clipboardItem = new ClipboardItem({
       'text/html': new Blob([html], { type: 'text/html' }),
       'text/plain': new Blob([text], { type: 'text/plain' }),

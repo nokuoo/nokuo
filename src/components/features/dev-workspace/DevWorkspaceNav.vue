@@ -1,21 +1,26 @@
 <template>
   <div class="dev-workspace-nav">
-    <Input
-      v-model="searchModel"
-      :clearable="true"
-      class="nav-search"
-      :placeholder="t('devWorkspace.nav.searchPlaceholder')"
-    />
+    <div class="nav-search">
+      <Search :size="15" aria-hidden="true" />
+      <Input
+        v-model="searchModel"
+        :clearable="true"
+        :aria-label="t('devWorkspace.nav.searchPlaceholder')"
+        :placeholder="t('devWorkspace.nav.searchPlaceholder')"
+      />
+    </div>
     <AppSelect
       v-model="filterModel"
       class="nav-filter"
       :options="filterOptions"
+      :aria-label="t('devWorkspace.nav.filterPlaceholder')"
       :placeholder="t('devWorkspace.nav.filterPlaceholder')"
     />
     <AppSelect
       v-model="sortModel"
       class="nav-sort"
       :options="sortOptions"
+      :aria-label="t('devWorkspace.nav.sortPlaceholder')"
       :placeholder="t('devWorkspace.nav.sortPlaceholder')"
     />
   </div>
@@ -23,6 +28,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { Search } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { Input } from '@/components/ui/input'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
@@ -69,44 +75,67 @@ const filterOptions = computed(() => {
 
 <style scoped lang="scss">
 .dev-workspace-nav {
-  display: flex;
+  container: workspace-nav / inline-size;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   align-items: center;
-  gap: 8px;
+  gap: var(--app-space-2);
   width: 100%;
+  --app-accent: var(--workspace-accent-ink);
+  --app-focus-ring: var(--workspace-accent-line);
 }
 
 .nav-search {
-  flex: 1 1 220px;
+  grid-column: span 8;
+  position: relative;
   min-width: 0;
 }
 
-.nav-filter {
-  width: 118px;
-  flex: 0 0 118px;
+.nav-search > svg {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 11px;
+  transform: translateY(-50%);
+  color: var(--workspace-muted);
+  pointer-events: none;
 }
 
-.nav-sort {
-  width: 128px;
-  flex: 0 0 128px;
+.nav-search :deep(.app-input) {
+  padding-inline: 34px;
+  text-overflow: ellipsis;
 }
 
-@media (max-width: 920px) {
-  .dev-workspace-nav {
-    flex-wrap: wrap;
-  }
+.dev-workspace-nav :deep(.app-input),
+.dev-workspace-nav :deep(.app-select-trigger) {
+  min-width: 0;
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface);
+  border-color: var(--workspace-line);
 
-  .nav-search {
-    flex-basis: 100%;
+  &:focus-visible, &:focus {
+    border-color: var(--workspace-accent-ink);
   }
+}
 
-  .nav-filter {
-    width: 128px;
-    flex-basis: 128px;
-  }
+.nav-filter, .nav-sort {
+  grid-column: span 2;
+  min-width: 0;
+}
 
-  .nav-sort {
-    width: 148px;
-    flex-basis: 148px;
-  }
+.dev-workspace-nav :deep(.app-select-trigger > span:first-child) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@container workspace-nav (max-width: 728px) {
+  .nav-search { grid-column: span 6; }
+  .nav-filter, .nav-sort { grid-column: span 3; }
+}
+
+@container workspace-nav (max-width: 435px) {
+  .nav-search { grid-column: 1 / -1; }
+  .nav-filter, .nav-sort { grid-column: span 6; }
 }
 </style>

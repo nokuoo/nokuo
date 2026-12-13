@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ai;
+mod clipboard;
 mod dialogs;
 mod menu;
 mod s3;
@@ -146,6 +148,7 @@ fn main() {
         .manage(CriticalOperationState::default())
         .manage(SshTerminalState::default())
         .manage(dialogs::ScannedPaths::default())
+        .manage(ai::AiHttpState::new())
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.app_handle().state::<CriticalOperationState>();
@@ -293,6 +296,12 @@ fn main() {
             ssh_resize_terminal,
             ssh_confirm_host_key,
             ssh_close_session,
+            ai::ai_list_models,
+            ai::ai_test_provider,
+            ai::ai_complete,
+            ai::ai_complete_stream,
+            ai::ai_cancel_stream,
+            clipboard::read_clipboard_text,
         ])
         .build(context)
         .expect("error while building Nokuo Tauri shell");

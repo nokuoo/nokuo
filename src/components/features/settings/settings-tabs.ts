@@ -3,6 +3,7 @@ export type SettingsTabId =
   | 'general'
   | 'account'
   | 'team'
+  | 'ai'
   | 'privacy'
   | 'updates'
   | 'security'

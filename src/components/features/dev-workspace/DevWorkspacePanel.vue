@@ -28,141 +28,171 @@
 
       <template v-else>
         <section ref="summaryRef" class="project-summary" :class="{ 'is-stuck': isSummaryStuck }">
-          <div class="project-summary__main">
-            <div class="project-summary__eyebrow">
-              <span>{{ currentProjectOwnerLabel }}</span>
-              <button
-                type="button"
-                class="workspace-sync-badge"
-                :class="workspaceSyncBadge.state"
-                :title="workspaceSyncBadge.title"
-                :aria-label="t('devWorkspace.openSyncSettings')"
-                @click="openSyncSettings"
-              >
-                <component :is="workspaceSyncBadge.icon" :size="11" />
-                {{ workspaceSyncBadge.label }}
-                <ChevronRight :size="10" class="workspace-sync-badge__chevron" />
-              </button>
-            </div>
-            <h1 class="project-summary__title">{{ workspaceTitle }}</h1>
-          </div>
-          <DevWorkspaceNav
-            v-model:searchQuery="workspaceSearchQuery"
-            v-model:filterMode="workspaceFilterMode"
-            v-model:sortMode="workspaceSortMode"
-            class="project-summary__filters"
-          />
-          <div class="project-summary__view-switcher" role="group" :aria-label="t('devWorkspace.toolbar.ariaLabel')">
-            <button class="toolbar-view-switcher__button" :class="{ active: workspaceViewMode === 'grid' }"
-              type="button" :title="t('devWorkspace.gridViewHint')" @click="workspaceViewMode = 'grid'">
-              {{ t('devWorkspace.gridView') }}
-            </button>
-            <button class="toolbar-view-switcher__button" :class="{ active: workspaceViewMode === 'list' }"
-              type="button" :title="t('devWorkspace.listViewHint')" @click="workspaceViewMode = 'list'">
-              {{ t('devWorkspace.listView') }}
-            </button>
-          </div>
-          <div v-if="canUseWorkspace" class="project-summary__actions">
-            <div class="project-summary__action-group project-summary__action-group--primary">
-              <WorkspaceActionButton variant="primary" :title="addCardLabel" @click="handleStartAdd">
-                <Plus :size="14" />
-                {{ t('devWorkspace.addConfig') }}
-              </WorkspaceActionButton>
-              <WorkspaceActionButton variant="secondary" :title="t('devWorkspace.pasteRecognitionHint')" @click="handleStartPaste">
-                <ClipboardPaste :size="14" />
-                {{ t('devWorkspace.pasteRecognition') }}
-              </WorkspaceActionButton>
-              <WorkspaceActionButton v-if="canShowImportActions" dropdown variant="secondary" :title="t('devWorkspace.importConfig')">
-                  <FileUp :size="14" />
-                  {{ t('devWorkspace.importConfig') }}
-                <template #content>
-                  <DropdownMenuItem>
-                    <button class="import-menu-entry" type="button" @click="handleOpenTemplateImportWizard">
-                      <FileUp :size="14" />
-                      <span>
-                        <strong>{{ t('devWorkspace.importFromTemplate') }}</strong>
-                        <small>{{ t('devWorkspace.importFromTemplateHint') }}</small>
-                      </span>
-                    </button>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem>
-                    <button class="import-menu-entry" type="button" @click="handleOpenPasswordImportWizard">
-                      <Upload :size="14" />
-                      <span>
-                        <strong>{{ t('devWorkspace.importFromPasswordVault') }}</strong>
-                        <small>{{ t('devWorkspace.importFromPasswordVaultHint') }}</small>
-                      </span>
-                    </button>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem>
-                    <button class="import-menu-entry" type="button" @click="handleOpenStructuredImportWizard">
-                      <FileUp :size="14" />
-                      <span>
-                        <strong>{{ t('devWorkspace.importFromConfigFile') }}</strong>
-                        <small>{{ t('devWorkspace.importFromConfigFileHint') }}</small>
-                      </span>
-                    </button>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem v-if="hasNativeHost">
-                    <button class="import-menu-entry" type="button" @click="showScanModal = true">
-                      <FolderSearch :size="14" />
-                      <span>
-                        <strong>{{ t('devWorkspace.scanDirs.menuLabel') }}</strong>
-                        <small>{{ t('devWorkspace.scanDirs.menuHint') }}</small>
-                      </span>
-                    </button>
-                  </DropdownMenuItem>
-                </template>
-              </WorkspaceActionButton>
-            </div>
-            <div class="project-summary__action-group project-summary__action-group--secondary">
-              <div class="project-summary__more">
-                <WorkspaceActionButton
-                  dropdown
-                  variant="ghost"
-                  :title="t('devWorkspace.moreActions')"
-                  :aria-label="t('devWorkspace.moreActions')"
+          <div class="project-summary__heading">
+            <div class="project-summary__main">
+              <div v-if="!isPersonalSpace || !hasNativeHost" class="project-summary__eyebrow">
+                <span v-if="!isPersonalSpace" :title="currentProjectOwnerLabel">{{ currentProjectOwnerLabel }}</span>
+                <button
+                  v-if="!hasNativeHost"
+                  type="button"
+                  class="workspace-sync-badge"
+                  :class="workspaceSyncBadge.state"
+                  :title="workspaceSyncBadge.title"
+                  :aria-label="t('devWorkspace.openSyncSettings')"
+                  @click="openSyncSettings"
                 >
-                  <MoreHorizontal :size="16" />
+                  <component :is="workspaceSyncBadge.icon" :size="11" />
+                  {{ workspaceSyncBadge.label }}
+                  <ChevronRight :size="10" class="workspace-sync-badge__chevron" />
+                </button>
+              </div>
+              <h1 class="project-summary__title" :title="workspaceTitle">{{ workspaceTitle }}</h1>
+            </div>
+            <div v-if="canUseWorkspace" class="project-summary__actions">
+              <div class="project-summary__action-group project-summary__action-group--primary">
+                <WorkspaceActionButton variant="primary" :title="addCardLabel" @click="handleStartAdd">
+                  <Plus :size="14" />
+                  {{ t('devWorkspace.addConfig') }}
+                </WorkspaceActionButton>
+                <WorkspaceActionButton variant="secondary" :title="`${t('devWorkspace.pasteRecognitionHint')} (${pasteShortcutLabel})`" :aria-label="t('devWorkspace.pasteRecognition')" @click="handleStartPaste">
+                  <ClipboardPaste :size="14" />
+                  <span class="action-label">{{ t('devWorkspace.pasteRecognition') }}</span>
+                  <kbd class="action-kbd">{{ pasteShortcutLabel }}</kbd>
+                </WorkspaceActionButton>
+                <WorkspaceActionButton v-if="canShowImportActions" dropdown variant="secondary" :title="t('devWorkspace.importConfig')" :aria-label="t('devWorkspace.importConfig')">
+                  <FileUp :size="14" />
+                  <span class="action-label">{{ t('devWorkspace.importConfig') }}</span>
                   <template #content>
-                    <DropdownMenuItem v-if="hasNativeHost">
-                      <button class="import-menu-entry" type="button" @click="handleExportPackage">
-                        <Download :size="14" />
+                    <DropdownMenuItem>
+                      <button class="import-menu-entry" type="button" @click="handleOpenTemplateImportWizard">
+                        <FileUp :size="14" />
                         <span>
-                          <strong>{{ t('devWorkspace.exportWorkspacePackage') }}</strong>
-                          <small>{{ t('devWorkspace.exportWorkspacePackageHint') }}</small>
+                          <strong>{{ t('devWorkspace.importFromTemplate') }}</strong>
+                          <small>{{ t('devWorkspace.importFromTemplateHint') }}</small>
                         </span>
                       </button>
                     </DropdownMenuItem>
-                    <DropdownMenuItem v-if="hasNativeHost">
-                      <button class="import-menu-entry danger" type="button" @click="handleImportPackage">
+                    <DropdownMenuItem>
+                      <button class="import-menu-entry" type="button" @click="handleOpenPasswordImportWizard">
                         <Upload :size="14" />
                         <span>
-                          <strong>{{ t('devWorkspace.restoreWorkspacePackage') }}</strong>
-                          <small>{{ t('devWorkspace.restoreWorkspacePackageHint') }}</small>
+                          <strong>{{ t('devWorkspace.importFromPasswordVault') }}</strong>
+                          <small>{{ t('devWorkspace.importFromPasswordVaultHint') }}</small>
                         </span>
                       </button>
                     </DropdownMenuItem>
-                    <DropdownMenuItem v-if="currentProjectAllItems.length > 0">
-                      <button class="import-menu-entry" type="button" @click="showEnvExportDialog = true">
-                        <FileCode :size="14" />
+                    <DropdownMenuItem>
+                      <button class="import-menu-entry" type="button" @click="handleOpenStructuredImportWizard">
+                        <FileUp :size="14" />
                         <span>
-                          <strong>{{ t('devWorkspace.exportEnvironmentVariables') }}</strong>
-                          <small>{{ t('devWorkspace.exportEnvironmentVariablesHint') }}</small>
+                          <strong>{{ t('devWorkspace.importFromConfigFile') }}</strong>
+                          <small>{{ t('devWorkspace.importFromConfigFileHint') }}</small>
+                        </span>
+                      </button>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem v-if="hasNativeHost">
+                      <button class="import-menu-entry" type="button" @click="showScanModal = true">
+                        <FolderSearch :size="14" />
+                        <span>
+                          <strong>{{ t('devWorkspace.scanDirs.menuLabel') }}</strong>
+                          <small>{{ t('devWorkspace.scanDirs.menuHint') }}</small>
                         </span>
                       </button>
                     </DropdownMenuItem>
                   </template>
                 </WorkspaceActionButton>
               </div>
+              <div class="project-summary__action-group project-summary__action-group--secondary">
+                <WorkspaceActionButton
+                  v-if="currentProjectAllItems.length > 0"
+                  variant="secondary"
+                  :title="t('devWorkspace.exportEnvironmentVariables')"
+                  :aria-label="t('devWorkspace.exportEnvironmentVariables')"
+                  @click="showEnvExportDialog = true"
+                >
+                  <FileCode :size="15" />
+                  <span class="action-label">{{ t('devWorkspace.exportEnvironmentVariables') }}</span>
+                  <span class="action-short">.env</span>
+                </WorkspaceActionButton>
+                <div class="project-summary__more">
+                  <WorkspaceActionButton
+                    dropdown
+                    variant="ghost"
+                    :title="t('devWorkspace.moreActions')"
+                    :aria-label="t('devWorkspace.moreActions')"
+                  >
+                    <MoreHorizontal :size="16" />
+                    <template #content>
+                      <DropdownMenuItem v-if="hasNativeHost">
+                        <button class="import-menu-entry" type="button" @click="handleExportPackage">
+                          <Download :size="14" />
+                          <span>
+                            <strong>{{ t('devWorkspace.exportWorkspacePackage') }}</strong>
+                            <small>{{ t('devWorkspace.exportWorkspacePackageHint') }}</small>
+                          </span>
+                        </button>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem v-if="hasNativeHost">
+                        <button class="import-menu-entry danger" type="button" @click="handleImportPackage">
+                          <Upload :size="14" />
+                          <span>
+                            <strong>{{ t('devWorkspace.restoreWorkspacePackage') }}</strong>
+                            <small>{{ t('devWorkspace.restoreWorkspacePackageHint') }}</small>
+                          </span>
+                        </button>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem v-if="isProjectSpace && currentProject">
+                        <button class="import-menu-entry" type="button" @click="handleShareProjectToTeam">
+                          <UsersRound :size="14" />
+                          <span>
+                            <strong>{{ t('team.shareTitle') }}</strong>
+                            <small>{{ currentProject.name }}</small>
+                          </span>
+                        </button>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem v-if="currentProjectAllItems.length > 0">
+                        <button class="import-menu-entry" type="button" @click="showEnvExportDialog = true">
+                          <FileCode :size="14" />
+                          <span>
+                            <strong>{{ t('devWorkspace.exportEnvironmentVariables') }}</strong>
+                            <small>{{ t('devWorkspace.exportEnvironmentVariablesHint') }}</small>
+                          </span>
+                        </button>
+                      </DropdownMenuItem>
+                    </template>
+                  </WorkspaceActionButton>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="project-summary__tools">
+            <DevWorkspaceNav
+              v-model:searchQuery="workspaceSearchQuery"
+              v-model:filterMode="workspaceFilterMode"
+              v-model:sortMode="workspaceSortMode"
+              class="project-summary__filters"
+            />
+            <div class="project-summary__view-switcher" role="group" :aria-label="t('devWorkspace.toolbar.ariaLabel')">
+              <button class="toolbar-view-switcher__button" :class="{ active: workspaceViewMode === 'grid' }"
+                type="button" :aria-pressed="workspaceViewMode === 'grid'" :aria-label="t('devWorkspace.gridView')"
+                :title="t('devWorkspace.gridViewHint')" @click="workspaceViewMode = 'grid'">
+                <LayoutGrid :size="15" aria-hidden="true" />
+                <span>{{ t('devWorkspace.gridView') }}</span>
+              </button>
+              <button class="toolbar-view-switcher__button" :class="{ active: workspaceViewMode === 'list' }"
+                type="button" :aria-pressed="workspaceViewMode === 'list'" :aria-label="t('devWorkspace.listView')"
+                :title="t('devWorkspace.listViewHint')" @click="workspaceViewMode = 'list'">
+                <List :size="15" aria-hidden="true" />
+                <span>{{ t('devWorkspace.listView') }}</span>
+              </button>
             </div>
           </div>
         </section>
 
         <section v-if="recentUsedItems.length > 0" ref="recentRef" class="recent-configs">
           <div class="recent-configs__header">
+            <Clock :size="14" aria-hidden="true" />
             <span class="recent-configs__title">{{ t('devWorkspace.recentUsedConfigs') }}</span>
-            <span class="recent-configs__subtitle">{{ t('devWorkspace.frequentConfigs') }}</span>
           </div>
           <div class="recent-configs__list">
             <button
@@ -194,6 +224,8 @@
               :item="item"
               :last-used-at="store.getItemLastUsedAt(item.id)"
               :layout="workspaceViewMode"
+              :show-share-to-team="!store.isMemoryPreview"
+              @share-to-team="handleShareToTeam"
               @edit="handleEdit"
               @delete="handleDelete"
               @clone="handleClone"
@@ -215,6 +247,11 @@
                   <Plus :size="14" />
                   {{ t('devWorkspace.addConfig') }}
                 </AppButton>
+                <AppButton variant="secondary" @click="handleStartPaste">
+                  <ClipboardPaste :size="14" />
+                  {{ t('devWorkspace.pasteRecognition') }}
+                  <kbd class="action-kbd">{{ pasteShortcutLabel }}</kbd>
+                </AppButton>
                 <AppButton v-if="hasNativeHost" variant="secondary" @click="handleOpenTemplateImportWizard">
                   <FileUp :size="14" />
                   {{ t('devWorkspace.importFromTemplate') }}
@@ -230,11 +267,22 @@
       </template>
     </div>
 
+    <TeamShareDialog
+      v-model="shareToTeamDialogOpen"
+      :item="shareToTeamItem"
+      :project-source="shareToTeamProjectSource"
+    />
+
     <ConfigEditorDrawer v-model="showAddModal" :item="editingItem" :initial-type="selectedModuleType"
       :initial-form-data="prefillFormData" :saving="isSavingConfig" @add="handleAdd" @update="handleUpdate"
       @openImport="handleOpenImportFromPaste" />
 
-    <ModulePickerModal v-model="showModulePicker" :initial-category="pickerCategory" @select="handleModuleSelect" />
+    <ModulePickerModal
+      v-model="showModulePicker"
+      :initial-category="pickerCategory"
+      @select="handleModuleSelect"
+      @pasteRecognize="handleOpenPasteFromPicker"
+    />
 
     <ProjectEnvExportDialog
       v-model="showEnvExportDialog"
@@ -246,7 +294,9 @@
       v-model="configDetailDrawerVisible"
       :item="selectedConfigDetailItem"
       :last-used-at="selectedConfigDetailItem ? store.getItemLastUsedAt(selectedConfigDetailItem.id) : undefined"
+      :on-apply-patch="handleApplyPatchFromDetail"
       @edit="handleEditFromDetail"
+      @create-derived="handleCreateDerivedFromDetail"
     />
     <SshTerminalDrawer
       v-model="sshTerminalDrawerVisible"
@@ -272,10 +322,13 @@
       :recognition-state="panelRecognitionState"
       :initial-type="null"
       :type-options="panelConfigTypeOptions"
+      :can-batch-apply="canUseWorkspace"
+      @update:recognition-result="setPanelRecognitionResult"
       @paste="handlePanelPasteCapture"
       @recognize="recognizePanelPaste"
       @clear="clearPanelPasteRecognition"
       @apply="handleApplyPanelPaste"
+      @applyAll="handleApplyAllPanelPaste"
       @back="resetPanelRecognition"
       @openImport="handleOpenImportFromPaste"
     />
@@ -306,10 +359,13 @@ import {
   FileCode,
   FileUp,
   FolderSearch,
+  LayoutGrid,
+  List,
   MoreHorizontal,
   Plus,
   RefreshCw,
   Upload,
+  UsersRound,
 } from 'lucide-vue-next'
 import { host } from '@/platform/host'
 import AppAlert from '@/components/ui/alert/AppAlert.vue'
@@ -338,6 +394,7 @@ import PasteRecognitionDrawer from './PasteRecognitionDrawer.vue'
 import ImportWizardDialog from '@/components/features/import/ImportWizardDialog.vue'
 import ScanSystemDirsModal from './ScanSystemDirsModal.vue'
 import {
+  buildConfigPayload,
   filterWorkspaceItems,
   sortWorkspaceItems,
   getConfigLastActivityAt,
@@ -349,18 +406,20 @@ import {
 import type { ConfigDraftPayload } from './normalization'
 import { getPlatformTypeOptions } from './platformConfig'
 import { usePasteRecognition } from './usePasteRecognition'
-import { buildConfigDraftFromParsedPaste } from './paste-recognition'
+import { buildConfigDraftFromParsedPaste, type PasteRecognitionResult } from './paste-recognition'
 import {
   DEV_WORKSPACE_PACKAGE_FILE_NAME,
   summarizeDevWorkspacePackage,
   type ImportSourceKind,
 } from '@/components/features/import'
 import WorkspaceActionButton from './WorkspaceActionButton.vue'
+import TeamShareDialog from '@/components/features/team/TeamShareDialog.vue'
 
 const store = useDevWorkspaceStore()
 const settingsStore = useSettingsStore()
 const vaultStore = useVaultStore()
 const { t, locale } = useI18n()
+const pasteShortcutLabel = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform) ? '⌘V' : 'Ctrl+V'
 const canShowImportActions = computed(() => import.meta.env.DEV || hasNativeHost)
 const showAddModal = ref(false)
 const isSavingConfig = ref(false)
@@ -391,6 +450,9 @@ const showMoveDialog = ref(false)
 const showEnvExportDialog = ref(false)
 const movingItem = ref<ConfigItem | null>(null)
 const moveTargetProjectId = ref('')
+const shareToTeamDialogOpen = ref(false)
+const shareToTeamItem = ref<ConfigItem | null>(null)
+const shareToTeamProjectSource = ref<{ project: NonNullable<typeof currentProject.value>; items: ConfigItem[]; customTemplates: typeof store.customTemplates } | null>(null)
 const {
   pasteText: panelPasteText,
   pasteTextProxy: panelPasteTextProxy,
@@ -400,7 +462,9 @@ const {
   clearPasteRecognition: clearPanelPasteRecognition,
   resetRecognition: resetPanelRecognition,
   handlePasteCapture: handlePanelPasteCapture,
+  handlePasteTextChange: handlePanelPasteTextChange,
   recognizePaste: recognizePanelPaste,
+  setRecognitionResult: setPanelRecognitionResult,
 } = usePasteRecognition({
   isEditMode: () => false,
   initialType: () => null,
@@ -721,6 +785,20 @@ function handleStartPaste() {
   showPasteDrawer.value = true
 }
 
+function handleOpenPasteFromPicker(text?: string) {
+  showModulePicker.value = false
+  if (!canImportIntoCurrentContext.value) {
+    notificationService.warning(t('devWorkspace.selectProjectFirst'))
+    return
+  }
+  clearPanelPasteRecognition()
+  if (text?.trim()) {
+    handlePanelPasteTextChange(text)
+    recognizePanelPaste(text)
+  }
+  showPasteDrawer.value = true
+}
+
 function handleApplyPanelPaste() {
   if (!panelRecognitionResult.value) return
 
@@ -733,6 +811,23 @@ function handleApplyPanelPaste() {
   showAddModal.value = true
 
   notificationService.success(t('devWorkspace.recognizePasteSuccess', { type: getConfigTypeLabel(targetType) }))
+}
+
+async function handleApplyAllPanelPaste(items: PasteRecognitionResult[]) {
+  if (!items.length || !canUseWorkspace.value) return
+  let created = 0
+  for (const item of items) {
+    const draft = buildConfigDraftFromParsedPaste(item, item.suggestedType)
+    const payload = buildConfigPayload({ ...draft, type: item.suggestedType })
+    if (!payload) continue
+    await store.addItemToCurrentContext(payload)
+    created += 1
+  }
+  showPasteDrawer.value = false
+  clearWorkspaceFilters()
+  if (created > 0) {
+    notificationService.success(t('devWorkspace.pasteDrawer.ai.batchSavedToast', { count: created }))
+  }
 }
 
 function handleImportWizardCompleted() {
@@ -764,6 +859,26 @@ function handleEdit(item: ConfigItem) {
 function handleEditFromDetail(item: ConfigItem) {
   configDetailDrawerVisible.value = false
   handleEdit(item)
+}
+
+async function handleApplyPatchFromDetail(itemId: string, updates: Partial<ConfigItem>) {
+  if (store.currentWorkspaceScope === 'personal') {
+    await store.updateItemInCurrentContext(itemId, updates)
+  } else if (store.currentProjectId) {
+    await store.updateProjectItem(store.currentProjectId, itemId, updates)
+  }
+  const updated = store.getItemById(itemId)
+  if (updated) {
+    selectedConfigDetailItem.value = updated
+  }
+}
+
+function handleCreateDerivedFromDetail(prefill: Record<string, unknown>) {
+  configDetailDrawerVisible.value = false
+  editingItem.value = null
+  selectedModuleType.value = (prefill.type as ConfigItem['type']) || null
+  prefillFormData.value = prefill
+  showAddModal.value = true
 }
 
 function handleOpenConfigDetail(item: ConfigItem) {
@@ -833,6 +948,23 @@ async function handleClone(item: ConfigItem) {
     nextRotationAt: undefined,
     lifecycleEvents: [],
   }, t('devWorkspace.cloned'))
+}
+
+function handleShareToTeam(item: ConfigItem) {
+  shareToTeamItem.value = item
+  shareToTeamProjectSource.value = null
+  shareToTeamDialogOpen.value = true
+}
+
+function handleShareProjectToTeam() {
+  if (!currentProject.value) return
+  shareToTeamItem.value = null
+  shareToTeamProjectSource.value = {
+    project: currentProject.value,
+    items: currentProjectAllItems.value,
+    customTemplates: store.customTemplates,
+  }
+  shareToTeamDialogOpen.value = true
 }
 
 function handleMoveStart(item: ConfigItem) {
@@ -971,6 +1103,9 @@ async function handleImportPackage() {
 }
 
 .dev-workspace-panel {
+  container: workspace / inline-size;
+  --app-text-primary: var(--workspace-ink);
+  --app-text-secondary: var(--workspace-muted);
   display: flex;
   flex: 1;
   width: 100%;
@@ -991,10 +1126,10 @@ async function handleImportPackage() {
   flex: 1;
   width: 100%;
   /* 顶部内边距交给吸顶栏自己，避免滚动时内容从吸顶栏上方的空隙里透出来 */
-  padding: 0 14px 14px;
+  padding: 0 var(--app-space-4) var(--app-space-4);
   overflow-y: auto;
   min-width: 0;
-  background: color-mix(in srgb, var(--app-surface-muted) 38%, var(--app-surface));
+  background: var(--workspace-bg);
 }
 
 /* 非列表态（提示 / 骨架 / 空态）自己补回顶部留白 */
@@ -1049,15 +1184,15 @@ async function handleImportPackage() {
   position: sticky;
   top: 0;
   z-index: 30;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  margin: 0 0 8px;
-  padding: var(--app-space-3) 0 var(--app-space-2);
-  border-bottom: 1px solid color-mix(in srgb, var(--app-border-soft) 72%, transparent);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex-shrink: 0;
+  gap: var(--app-space-3);
+  margin-bottom: var(--app-space-3);
+  padding: 14px 0 var(--app-space-3);
+  border-bottom: 1px solid var(--workspace-line);
   /* 与内容区底色一致，滚动内容从下方掠过时不透出 */
-  background: color-mix(in srgb, var(--app-surface-muted) 38%, var(--app-surface));
+  background: var(--workspace-bg);
   box-shadow: none;
   transition: box-shadow var(--app-motion-fast);
 }
@@ -1066,47 +1201,66 @@ async function handleImportPackage() {
   box-shadow: 0 10px 18px -16px color-mix(in srgb, var(--app-text-primary) 55%, transparent);
 }
 
-.project-summary__main {
-  flex: 0 1 auto;
+.project-summary__heading,
+.project-summary__tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-3);
   min-width: 0;
 }
 
+.project-summary__main,
 .project-summary__filters {
-  flex: 1 1 300px;
-  max-width: 420px;
+  flex: 1;
   min-width: 0;
 }
 
 .project-summary__view-switcher {
   display: inline-flex;
   align-items: center;
+  flex: none;
   padding: var(--app-space-05);
-  border: 1px solid color-mix(in srgb, var(--app-border-soft) 75%, transparent);
-  border-radius: var(--app-radius-pill);
-  background: color-mix(in srgb, var(--app-surface-subtle) 58%, var(--app-surface));
-  flex: 0 0 auto;
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--app-radius-md);
+  background: var(--workspace-accent-soft);
 }
 
-.project-summary__actions {
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 10px 12px;
-  flex: 0 1 auto;
-  margin-left: auto;
-}
-
+.project-summary__actions,
 .project-summary__action-group {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: var(--app-space-2);
+  flex: none;
 }
 
 .project-summary__action-group--secondary {
-  padding-left: 12px;
-  border-left: 1px solid color-mix(in srgb, var(--app-border-soft) 72%, transparent);
+  padding-left: var(--app-space-3);
+  border-left: 1px solid var(--workspace-line);
+}
+
+.action-short {
+  display: none;
+}
+
+.project-summary__actions :deep(.workspace-action-button) {
+  gap: var(--app-space-15);
+  white-space: nowrap;
+}
+
+.project-summary__action-group--primary :deep(.app-button--primary) {
+  --app-accent: var(--workspace-action);
+  --app-accent-strong: var(--workspace-action-hover);
+  --app-text-inverse: #fff;
+}
+
+.project-summary__action-group--primary :deep(.app-button--primary:hover:not(:disabled)) {
+  --app-accent: var(--workspace-action-hover);
+}
+
+.project-summary__actions :deep(.workspace-action-button:focus-visible) {
+  outline: 2px solid var(--workspace-accent-ink);
+  outline-offset: 2px;
 }
 
 /* 「更多」是图标按钮，收敛成正方形，避免和主操作抢视觉重量 */
@@ -1119,23 +1273,29 @@ async function handleImportPackage() {
 .project-summary__eyebrow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--app-space-2);
-  margin-bottom: 2px;
+  margin-bottom: 3px;
   font-size: var(--app-font-xs);
   font-weight: 600;
   color: var(--app-text-muted);
 }
 
+.project-summary__eyebrow > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .project-summary__title {
   margin: 0;
   color: var(--app-text-primary);
-  font-size: var(--app-font-md);
-  line-height: 1.3;
-  font-weight: 650;
+  font-size: var(--app-font-2xl);
+  line-height: 1.25;
+  font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: normal;
+  white-space: nowrap;
 }
 
 .workspace-sync-badge {
@@ -1197,35 +1357,24 @@ async function handleImportPackage() {
   to { transform: rotate(360deg); }
 }
 
-/* 与下方配置列表用同一套卡片外观，让「快速跳转」和「完整列表」层次分明 */
+/* 最近使用是快捷入口，不再嵌套一层配置卡片。 */
 .recent-configs {
-  display: grid;
-  gap: var(--app-space-2);
-  margin: 0 0 10px;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--app-border-soft) 76%, transparent);
-  border-radius: var(--app-radius-lg);
-  background: color-mix(in srgb, var(--app-surface) 88%, var(--app-surface-muted));
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-width: 0;
+  gap: var(--app-space-3);
+  margin-bottom: var(--app-space-3);
 }
 
 .recent-configs__header {
   display: flex;
-  align-items: baseline;
-  gap: var(--app-space-2);
-  min-width: 0;
-}
-
-.recent-configs__title {
-  color: var(--app-text-primary);
+  align-items: center;
+  gap: var(--app-space-15);
+  flex: none;
   font-size: var(--app-font-sm);
-  font-weight: 650;
-  line-height: 1.2;
-}
-
-.recent-configs__subtitle {
-  color: var(--app-text-muted);
-  font-size: var(--app-font-xs);
-  line-height: 1.2;
+  font-weight: 600;
+  color: var(--workspace-muted);
 }
 
 .recent-configs__list {
@@ -1243,20 +1392,21 @@ async function handleImportPackage() {
 .recent-config-chip {
   display: grid;
   gap: 3px;
-  flex: 0 0 198px;
+  flex: 0 1 208px;
   min-width: 0;
-  padding: 6px 8px;
-  border: 1px solid color-mix(in srgb, var(--app-border-soft) 72%, transparent);
+  padding: 6px 10px;
+  border: 1px solid var(--workspace-line);
   border-radius: var(--app-radius-md);
-  background: color-mix(in srgb, var(--app-surface) 88%, var(--app-surface-muted));
+  background: var(--app-surface);
   color: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.recent-config-chip:hover {
-  border-color: color-mix(in srgb, var(--app-accent) 26%, var(--app-border-soft));
-  background: color-mix(in srgb, var(--app-accent-soft) 22%, var(--app-surface));
+.recent-config-chip:hover,
+.recent-config-chip:focus-visible {
+  border-color: var(--workspace-accent-line);
+  background: var(--workspace-accent-soft);
 }
 
 .recent-config-chip__name,
@@ -1283,22 +1433,23 @@ async function handleImportPackage() {
   align-items: center;
   justify-content: center;
   min-height: 28px;
-  border: 0;
+  gap: var(--app-space-15);
+  border: 1px solid transparent;
   background: transparent;
   color: var(--app-text-muted);
   font-size: var(--app-font-sm);
   line-height: 1;
   font-weight: 500;
-  padding: 0 11px;
-  border-radius: var(--app-radius-pill);
+  padding: 0 10px;
+  border-radius: var(--app-radius-sm);
   cursor: pointer;
   transition: color var(--app-motion-base), background-color var(--app-motion-base), box-shadow var(--app-motion-base), border-color var(--app-motion-base);
 
   &.active {
-    border: 1px solid color-mix(in srgb, var(--app-border-soft) 86%, transparent);
+    border-color: var(--workspace-accent-line);
     background: var(--app-surface);
-    color: var(--app-text-primary);
-    box-shadow: none;
+    color: var(--workspace-accent-ink);
+    box-shadow: var(--app-shadow-card);
   }
 
   &:not(.active):hover {
@@ -1310,12 +1461,7 @@ async function handleImportPackage() {
 .workspace-results {
   flex: 0 0 auto;
   width: 100%;
-  margin-top: 4px;
-  padding: var(--app-space-3);
-  border: 1px solid color-mix(in srgb, var(--app-border-soft) 76%, transparent);
-  border-radius: var(--app-radius-lg);
-  background: color-mix(in srgb, var(--app-surface) 88%, var(--app-surface-muted));
-  box-shadow: none;
+  padding: 0 0 var(--app-space-3);
 }
 
 .empty-actions {
@@ -1336,97 +1482,75 @@ async function handleImportPackage() {
   color: var(--app-text-secondary);
 }
 
-@media (max-width: 1280px) {
-  .workspace-results {
-    padding: var(--app-space-3);
+/* 根据内容宽度响应，收起侧栏后可直接恢复完整工具栏。 */
+@container workspace (max-width: 810px) {
+  .action-short {
+    display: inline;
   }
 
-  .project-summary {
-    flex-direction: row;
-    flex-wrap: wrap;
+  .project-summary__actions .action-label,
+  .toolbar-view-switcher__button span {
+    display: none;
   }
 
-  .project-summary__filters {
-    order: 3;
-    flex-basis: 100%;
-    max-width: none;
+  .project-summary__actions :deep(.app-button--secondary),
+  .toolbar-view-switcher__button {
+    padding-inline: var(--app-space-2);
   }
 
   .project-summary__action-group--secondary {
     padding-left: 0;
     border-left: 0;
   }
+
+  .project-summary__title {
+    font-size: var(--app-font-xl);
+  }
 }
 
-@media (max-width: 900px) {
+@container workspace (max-width: 640px) {
   .dev-workspace-content {
-    padding: 0 10px 10px;
+    padding-inline: var(--app-space-3);
   }
 
-  .dev-workspace-content > :first-child:not(.project-summary) {
-    margin-top: 10px;
-  }
-
-  /* 小窗口下操作栏会折成整列，吸顶会吃掉过多高度 */
-  .project-summary,
-  .project-summary.is-stuck {
-    position: static;
-    box-shadow: none;
-  }
-
-  .workspace-results {
-    padding: 10px;
-    border-radius: 14px;
+  .project-summary__heading,
+  .project-summary__tools,
+  .project-summary__actions,
+  .project-summary__action-group {
+    gap: var(--app-space-15);
   }
 
   .project-summary {
-    padding: 10px 0 var(--app-space-2);
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .recent-configs {
-    grid-template-columns: 1fr;
     gap: var(--app-space-2);
+    padding-block: 10px;
   }
 
   .recent-config-chip {
-    flex-basis: 190px;
+    flex-shrink: 0;
+    flex-basis: 158px;
   }
+}
 
-  .project-summary__main {
-    order: 1;
-    min-width: 0;
-  }
-
-  .project-summary__filters {
-    order: 2;
-    width: 100%;
-  }
-
-  .project-summary__title {
-    font-size: var(--app-font-md);
+@container workspace (max-width: 485px) {
+  .project-summary__heading {
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .project-summary__actions {
-    order: 3;
-    justify-content: flex-start;
-    margin-left: 0;
-    width: 100%;
+    flex-wrap: wrap;
   }
+}
 
-  .project-summary__actions :deep(.workspace-action-button) {
-    flex: 1 1 auto;
-  }
-
-  .project-summary__view-switcher {
-    order: 4;
-    width: 100%;
-  }
-
-  .project-summary__view-switcher .toolbar-view-switcher__button {
-    flex: 1;
-  }
-
+.action-kbd {
+  padding: 1px 5px;
+  border-radius: var(--app-radius-xs);
+  border: 1px solid var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-text-muted);
+  font-family: var(--app-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.3;
 }
 </style>

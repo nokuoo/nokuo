@@ -64,6 +64,10 @@
         <TeamSharingSetting />
       </div>
 
+      <div v-else-if="activeTab === 'ai'" class="settings-panel">
+        <AiSetting />
+      </div>
+
       <div v-else-if="activeTab === 'privacy'" class="settings-panel">
         <TelemetrySetting />
       </div>
@@ -113,12 +117,16 @@ import {
   Settings,
   Shield,
   ShieldCheck,
+  Sparkles,
   UserRound,
+  UsersRound,
 } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import MasterPasswordSetting from './MasterPasswordSetting.vue'
 import RecoveryKeySetting from './RecoveryKeySetting.vue'
 import AccountSetting from './AccountSetting.vue'
+import TeamSharingSetting from './TeamSharingSetting.vue'
+import AiSetting from './AiSetting.vue'
 import SyncSetting from './SyncSetting.vue'
 import TelemetrySetting from './TelemetrySetting.vue'
 import UpdateSetting from './UpdateSetting.vue'
@@ -161,14 +169,18 @@ const tabs = computed(() => {
       hint: t('settings.meta.accountHint'),
       icon: UserRound,
     },
-    /*
     {
       id: 'team' as const,
       label: t('settings.team.title'),
       hint: t('settings.meta.teamHint'),
       icon: UsersRound,
     },
-    */
+    {
+      id: 'ai' as const,
+      label: t('settings.ai.title'),
+      hint: t('settings.meta.aiHint'),
+      icon: Sparkles,
+    },
     {
       id: 'privacy' as const,
       label: t('settings.privacy.title'),

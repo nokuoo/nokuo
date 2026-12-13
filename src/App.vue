@@ -148,6 +148,10 @@ host.events.onLockVault(() => {
   void handleLockVaultRequest()
 })
 
+useEventListener('nokuo-lock-vault', () => {
+  void handleLockVaultRequest()
+})
+
 host.events.onSwitchVault(() => {
   void handleSwitchVaultRequest()
 })

@@ -78,6 +78,14 @@ export function usePasteRecognition(options: {
     recognizePaste(text)
   }
 
+  function setRecognitionResult(result: PasteRecognitionResult | null) {
+    recognitionResult.value = result
+    recognitionState.value = result ? 'parsed' : 'idle'
+    if (result) {
+      parsedTargetType.value = initialTargetType() || result.suggestedType
+    }
+  }
+
   return {
     pasteDrawerVisible,
     pasteText,
@@ -90,5 +98,6 @@ export function usePasteRecognition(options: {
     handlePasteCapture,
     handlePasteTextChange,
     recognizePaste,
+    setRecognitionResult,
   }
 }

@@ -8,7 +8,7 @@
     <span
       v-if="!collapsed"
       class="workspace-scope-segmented__thumb"
-      :class="{ 'is-personal': modelValue === 'personal' }"
+      :style="thumbStyle"
       aria-hidden="true"
     />
     <button
@@ -16,47 +16,66 @@
       class="workspace-scope-segmented__option"
       :class="{ active: modelValue === 'project' }"
       :aria-pressed="modelValue === 'project'"
-      :aria-label="collapsed ? t('consoleSidebar.projectSpace') : undefined"
+      :aria-label="t('consoleSidebar.projectSpace')"
       :title="t('consoleSidebar.switchToProjectSpace')"
       @click="emitChange('project')"
     >
-      <BriefcaseBusiness :size="collapsed ? 16 : 14" />
-      <span v-if="!collapsed">{{ t('consoleSidebar.projectSpace') }}</span>
+      <BriefcaseBusiness v-if="collapsed" :size="16" />
+      <span v-else>{{ t('consoleSidebar.projectTab') }}</span>
     </button>
     <button
       type="button"
       class="workspace-scope-segmented__option"
       :class="{ active: modelValue === 'personal' }"
       :aria-pressed="modelValue === 'personal'"
-      :aria-label="collapsed ? t('consoleSidebar.personalSpace') : undefined"
+      :aria-label="t('consoleSidebar.personalSpace')"
       :title="t('consoleSidebar.switchToPersonalSpace')"
       @click="emitChange('personal')"
     >
-      <UserRound :size="collapsed ? 16 : 14" />
-      <span v-if="!collapsed">{{ t('consoleSidebar.personalSpace') }}</span>
+      <UserRound v-if="collapsed" :size="16" />
+      <span v-else>{{ t('consoleSidebar.personalTab') }}</span>
+    </button>
+    <button
+      type="button"
+      class="workspace-scope-segmented__option"
+      :class="{ active: modelValue === 'team' }"
+      :aria-pressed="modelValue === 'team'"
+      :aria-label="collapsed ? t('consoleSidebar.teamSpace') : undefined"
+      :title="t('consoleSidebar.switchToTeamSpace')"
+      @click="emitChange('team')"
+    >
+      <UsersRound v-if="collapsed" :size="16" />
+      <span v-if="!collapsed">{{ t('consoleSidebar.teamSpace') }}</span>
+      <Lock v-if="!collapsed" :size="10" class="workspace-scope-segmented__lock" />
     </button>
   </div>
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { BriefcaseBusiness, UserRound } from 'lucide-vue-next'
-import type { WorkspaceScope } from '@/stores/devWorkspace'
+import { BriefcaseBusiness, Lock, UserRound, UsersRound } from 'lucide-vue-next'
+import type { WorkspaceUiScope } from '@/types/team-workspace'
 
 const props = withDefaults(defineProps<{
-  modelValue: WorkspaceScope
+  modelValue: WorkspaceUiScope
   collapsed?: boolean
 }>(), {
   collapsed: false,
 })
 
 const emit = defineEmits<{
-  (e: 'change', scope: WorkspaceScope): void
+  (e: 'change', scope: WorkspaceUiScope): void
 }>()
 
 const { t } = useI18n()
 
-function emitChange(scope: WorkspaceScope) {
+const SCOPE_ORDER: WorkspaceUiScope[] = ['project', 'personal', 'team']
+const thumbStyle = computed(() => ({
+  transform: `translateX(${SCOPE_ORDER.indexOf(props.modelValue) * 100}%)`,
+}))
+
+function emitChange(scope: WorkspaceUiScope) {
   if (props.modelValue === scope) return
   emit('change', scope)
 }
@@ -68,27 +87,23 @@ function emitChange(scope: WorkspaceScope) {
   width: 100%;
   min-height: 36px;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: center;
   padding: 3px;
-  border: 1px solid color-mix(in srgb, var(--app-border-soft) 82%, transparent);
-  border-radius: var(--app-radius-lg);
-  background: var(--app-surface-muted);
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface);
 }
 
 .workspace-scope-segmented__thumb {
   position: absolute;
   top: 3px;
   left: 3px;
-  width: calc((100% - 6px) / 2);
+  width: calc((100% - 6px) / 3);
   height: calc(100% - 6px);
-  border-radius: calc(var(--app-radius-lg) - 3px);
-  background: var(--app-accent);
+  border-radius: var(--app-radius-sm);
+  background: var(--workspace-action);
   transition: transform var(--app-motion-fast);
-}
-
-.workspace-scope-segmented__thumb.is-personal {
-  transform: translateX(100%);
 }
 
 .workspace-scope-segmented__option {
@@ -99,23 +114,27 @@ function emitChange(scope: WorkspaceScope) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 0 8px;
+  gap: 4px;
+  padding: 0 2px;
   border: 0;
-  border-radius: calc(var(--app-radius-lg) - 4px);
+  border-radius: var(--app-radius-sm);
   background: transparent;
   color: var(--app-text-secondary);
   cursor: pointer;
   font: inherit;
   font-size: var(--app-font-xs);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
   white-space: nowrap;
   transition: color var(--app-motion-fast), background var(--app-motion-fast);
 }
 
+.workspace-scope-segmented__lock {
+  opacity: 0.55;
+}
+
 .workspace-scope-segmented__option.active {
-  color: var(--app-text-inverse);
+  color: #fff;
 }
 
 .workspace-scope-segmented__option:hover:not(:disabled):not(.active) {
@@ -129,12 +148,12 @@ function emitChange(scope: WorkspaceScope) {
 }
 
 .workspace-scope-segmented__option:focus-visible {
-  outline: 2px solid var(--app-focus-ring);
+  outline: 2px solid var(--workspace-accent-ink);
   outline-offset: 2px;
 }
 
 .workspace-scope-segmented.is-collapsed {
-  min-height: 72px;
+  min-height: 104px;
   grid-template-columns: 1fr;
   gap: 4px;
   padding: 4px;
@@ -149,6 +168,6 @@ function emitChange(scope: WorkspaceScope) {
 }
 
 .workspace-scope-segmented.is-collapsed .workspace-scope-segmented__option.active {
-  background: var(--app-accent);
+  background: var(--workspace-action);
 }
 </style>

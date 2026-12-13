@@ -3705,15 +3705,17 @@ checksum = "72ef4a56884ca558e5ddb05a1d1e7e1bfd9a68d9ed024c21704cc98872dae1bb"
 
 [[package]]
 name = "nokuo-tauri"
-version = "1.0.12"
+version = "1.1.0"
 dependencies = [
  "aws-config",
  "aws-sdk-s3",
  "base64 0.22.1",
  "chrono",
  "notify",
+ "reqwest",
  "rfd",
  "russh",
+ "rustls 0.23.38",
  "serde",
  "serde_json",
  "tauri",
@@ -3723,6 +3725,7 @@ dependencies = [
  "tauri-plugin-process",
  "tauri-plugin-updater",
  "tokio",
+ "url",
  "walkdir",
  "window-vibrancy 0.7.1",
  "windows 0.61.3",

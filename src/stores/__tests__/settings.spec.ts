@@ -227,4 +227,51 @@ describe('settings store', () => {
       nonce: expect.any(String),
     }))
   })
+
+  it('persists AI providers without plaintext keys and unlocks/locks API keys with Vault masterKey', async () => {
+    const { useSettingsStore } = await import('../settings')
+    const masterKey = new Uint8Array(32).fill(19)
+    const store = useSettingsStore()
+
+    await store.unlockAiCredentials(masterKey)
+    expect(store.isAiCredentialsUnlocked).toBe(true)
+    expect(store.aiConfig.defaultRedaction).toBe(true)
+
+    store.setAiPasteSettings({ enabled: true, redactInfrastructure: true })
+    const savedProvider = await store.saveAiProvider({
+      presetId: 'deepseek',
+      name: 'DeepSeek',
+      kind: 'openai',
+      baseUrl: 'https://api.deepseek.com/v1',
+      model: 'deepseek-chat',
+      apiKey: 'sk-super-secret-deepseek-key',
+      requiresApiKey: true,
+    })
+
+    const savedConfigRaw = localStorage.getItem('nokuo-ai-config') || ''
+    const savedCredsRaw = localStorage.getItem('nokuo-ai-credentials') || ''
+    expect(savedConfigRaw).toContain('DeepSeek')
+    expect(savedConfigRaw).not.toContain('sk-super-secret-deepseek-key')
+    expect(savedCredsRaw).not.toContain('sk-super-secret-deepseek-key')
+    expect(store.getAiProviderApiKey(savedProvider.id)).toBe('sk-super-secret-deepseek-key')
+
+    // Locking clears decrypted keys in memory
+    store.lockAiCredentials()
+    expect(store.isAiCredentialsUnlocked).toBe(false)
+    expect(store.getAiProviderApiKey(savedProvider.id)).toBe('')
+
+    // Fresh store instance decrypts API key only after unlockAiCredentials
+    setActivePinia(createPinia())
+    const nextStore = useSettingsStore()
+    expect(nextStore.aiConfig.enabled).toBe(true)
+    expect(nextStore.aiConfig.providers).toHaveLength(1)
+    expect(nextStore.getAiProviderApiKey(savedProvider.id)).toBe('')
+
+    await nextStore.unlockAiCredentials(masterKey)
+    expect(nextStore.getAiProviderApiKey(savedProvider.id)).toBe('sk-super-secret-deepseek-key')
+
+    await nextStore.deleteAiProvider(savedProvider.id)
+    expect(nextStore.aiConfig.providers).toHaveLength(0)
+    expect(localStorage.getItem('nokuo-ai-credentials')).toBeNull()
+  })
 })

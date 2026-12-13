@@ -23,6 +23,7 @@
             :key="docId"
             :model-value="notes"
             :doc-id="docId"
+            :title="title"
             :persist="persist"
             :placeholder="placeholder"
           />
@@ -151,12 +152,10 @@ function close() {
 .notes-drawer-body :deep(.notes-editor) {
   flex: 1;
   min-height: 0;
-  grid-template-rows: auto 1fr;
 }
 
 .notes-drawer-body :deep(.notes-editor-content) {
   min-height: 0;
-  overflow-y: auto;
 }
 
 @media (max-width: 680px) {

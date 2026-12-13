@@ -1,17 +1,90 @@
-export interface AiService {
-  stream(prompt: string, onChunk: (text: string) => void): Promise<void>
+import { invoke } from '@tauri-apps/api/core'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { host } from '@/platform/host'
+import type { AiCompleteOutput, AiCompletePayload, AiProbePayload } from '@/types/ai'
+
+export interface AiStreamEventPayload {
+  streamId: string
+  kind: 'delta' | 'done' | 'error'
+  delta?: string | null
+  content?: string | null
+  usage?: AiCompleteOutput['usage']
+  error?: string | null
 }
 
-export class MockAiService implements AiService {
-  async stream(prompt: string, onChunk: (text: string) => void): Promise<void> {
-    const response = `[AI Generated Response for: "${prompt}"]\n\nHere is a simulated streaming response from the AI. It can help you rewrite text, summarize content, or generate new ideas.\n\n- Point 1: This is a mock service.\n- Point 2: It simulates typing speed.\n- Point 3: It is integrated with Tiptap.`
-    
-    const chunks = response.split('')
-    for (const chunk of chunks) {
-      await new Promise(resolve => setTimeout(resolve, 20)) // Simulate 20ms per char
-      onChunk(chunk)
-    }
+export interface AiStreamHandle {
+  streamId: string
+  promise: Promise<AiCompleteOutput>
+  cancel: () => Promise<void>
+}
+
+function ensureNativeHost() {
+  if (!host.runtime.hasNativeHost) {
+    throw new Error('AI_NATIVE_HOST_REQUIRED')
   }
 }
 
-export const aiService = new MockAiService()
+export const aiService = {
+  isSupported(): boolean {
+    return host.runtime.hasNativeHost
+  },
+
+  async listModels(input: AiProbePayload): Promise<string[]> {
+    ensureNativeHost()
+    return invoke<string[]>('ai_list_models', { input })
+  },
+
+  async testProvider(input: AiProbePayload): Promise<string> {
+    ensureNativeHost()
+    return invoke<string>('ai_test_provider', { input })
+  },
+
+  async complete(input: AiCompletePayload): Promise<AiCompleteOutput> {
+    ensureNativeHost()
+    return invoke<AiCompleteOutput>('ai_complete', { input })
+  },
+
+  completeStream(
+    input: AiCompletePayload,
+    handlers: { onDelta?: (delta: string) => void } = {},
+  ): AiStreamHandle {
+    ensureNativeHost()
+    const streamId = crypto.randomUUID()
+    let unlisten: UnlistenFn | null = null
+
+    const promise = (async () => {
+      try {
+        unlisten = await listen<AiStreamEventPayload>('ai-stream', (event) => {
+          const payload = event.payload
+          if (!payload || payload.streamId !== streamId) return
+          if (payload.kind === 'delta' && payload.delta) {
+            handlers.onDelta?.(payload.delta)
+          }
+        })
+        return await invoke<AiCompleteOutput>('ai_complete_stream', {
+          input: {
+            streamId,
+            ...input,
+          },
+        })
+      } finally {
+        if (unlisten) {
+          unlisten()
+          unlisten = null
+        }
+      }
+    })()
+
+    return {
+      streamId,
+      promise,
+      cancel: async () => {
+        try {
+          await invoke('ai_cancel_stream', { streamId })
+        } catch {
+          // ignore if stream already closed
+        }
+      },
+    }
+  },
+}

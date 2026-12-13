@@ -22,4 +22,18 @@ describe('release artifact version validation', () => {
       'windows/Nokuo_1.0.11_x64-setup.exe.sig',
     ])
   })
+
+  it('accepts versioned macOS updater pairs for both architectures and rejects stale or unversioned files', () => {
+    expect(findMismatchedReleaseArtifacts([
+      'nokuo-macos-15-48757353298/macos/Nokuo_1.0.13_aarch64.app.tar.gz',
+      'nokuo-macos-15-48757353298/macos/Nokuo_1.0.13_aarch64.app.tar.gz.sig',
+      'nokuo-macos-15-intel-48757353298/macos/Nokuo_1.0.13_x86_64.app.tar.gz',
+      'nokuo-macos-15-intel-48757353298/macos/Nokuo_1.0.13_x86_64.app.tar.gz.sig',
+      'macos/Nokuo.app.tar.gz',
+      'macos/Nokuo_1.0.12_aarch64.app.tar.gz.sig',
+    ], '1.0.13')).toEqual([
+      'macos/Nokuo.app.tar.gz',
+      'macos/Nokuo_1.0.12_aarch64.app.tar.gz.sig',
+    ])
+  })
 })

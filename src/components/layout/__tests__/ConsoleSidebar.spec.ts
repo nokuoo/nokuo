@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n, { setAppLocale } from '@/i18n'
 import ConsoleSidebar from '../ConsoleSidebar.vue'
 import { useDevWorkspaceStore } from '@/stores/devWorkspace'
@@ -29,6 +29,11 @@ describe('ConsoleSidebar', () => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
     setAppLocale('zh-CN')
+    document.body.innerHTML = ''
+  })
+
+  afterEach(() => {
+    document.body.innerHTML = ''
   })
 
   it('hides the retired knowledge center entry while keeping config navigation', () => {
@@ -52,22 +57,27 @@ describe('ConsoleSidebar', () => {
     expect(wrapper.find('button[title="请先创建或选择项目"]').exists()).toBe(true)
   })
 
-  it('shows workspace scope switcher above dashboard and changes scope', async () => {
+  it('renders 1-click space rail items and switches directly to personal space without a dropdown', async () => {
     const store = useDevWorkspaceStore()
     store.currentWorkspaceScope = 'project'
     store.currentProjectId = 'project-1'
+    const project = {
+      id: 'project-1',
+      name: '默认项目',
+      affiliation: '',
+      projectType: 'internal' as const,
+      tags: [],
+      archived: false,
+      createdAt: 1,
+      updatedAt: 1,
+    }
+    store.meta = {
+      projects: [project],
+      recentProjectIds: ['project-1'],
+    }
     store.workspaceData = {
       schemaVersion: 3,
-      projects: [{
-        id: 'project-1',
-        name: '默认项目',
-        affiliation: '',
-        projectType: 'internal',
-        tags: [],
-        archived: false,
-        createdAt: 1,
-        updatedAt: 1,
-      }],
+      projects: [project],
       personalItems: [],
       projectItems: { 'project-1': [] },
       customTemplates: [],
@@ -81,17 +91,21 @@ describe('ConsoleSidebar', () => {
       },
     })
 
-    expect(wrapper.text()).toContain('项目空间')
-    expect(wrapper.text()).toContain('个人空间')
+    expect(wrapper.find('button[title="切换到项目空间"]').exists()).toBe(true)
+    expect(wrapper.find('button[title="切换到个人空间"]').exists()).toBe(true)
+    expect(wrapper.find('button[title="切换到团队空间"]').exists()).toBe(true)
 
     await wrapper.get('button[title="切换到个人空间"]').trigger('click')
     await flushPromises()
 
     expect(store.currentWorkspaceScope).toBe('personal')
     expect(hoisted.routerPush).toHaveBeenCalledWith('/dev-workspace')
+    // 切到个人空间后，二级栏不再展示多余的项目选择器
+    expect(wrapper.find('.sidebar-project-switcher__trigger').exists()).toBe(false)
+    expect(wrapper.text()).toContain('个人空间')
   })
 
-  it('allows switching back to project scope when a new user has no projects yet', async () => {
+  it('allows switching back to project scope in 1 click when a new user has no projects yet', async () => {
     const store = useDevWorkspaceStore()
     store.currentWorkspaceScope = 'personal'
     store.currentProjectId = null
@@ -119,7 +133,7 @@ describe('ConsoleSidebar', () => {
     expect(hoisted.routerPush).toHaveBeenCalledWith('/dev-workspace')
   })
 
-  it('shows current project below scope switcher and opens project menu on the right', async () => {
+  it('shows pure project switcher in secondary panel under project scope and opens project menu', async () => {
     const store = useDevWorkspaceStore()
     store.currentWorkspaceScope = 'project'
     store.currentProjectId = 'project-1'
@@ -177,6 +191,21 @@ describe('ConsoleSidebar', () => {
 
     expect(document.body.querySelector('.project-switcher-panel-stub')).not.toBeNull()
     expect(document.body.querySelector('.project-switcher-panel-stub')?.textContent).toBe('项目菜单')
+    wrapper.unmount()
+  })
+
+  it('collapses only the secondary panel while keeping the space rail accessible', () => {
+    const wrapper = mount(ConsoleSidebar, {
+      props: { collapsed: true },
+      global: {
+        plugins: [i18n],
+        stubs: { AccountMenu: true },
+      },
+    })
+
+    expect(wrapper.find('.sidebar-rail').exists()).toBe(true)
+    expect(wrapper.find('.sidebar-panel').exists()).toBe(false)
+    expect(wrapper.find('button[title="切换到个人空间"]').exists()).toBe(true)
   })
 
   it('keeps personal config entries enabled in personal workspace scope', () => {
@@ -323,7 +352,7 @@ describe('ConsoleSidebar', () => {
     expect(wrapper.find('button[title="账号与凭据"] .sidebar-count-badge').exists()).toBe(false)
   })
 
-  it('emits lock-vault from the exposed header lock button', async () => {
+  it('emits lock-vault from the fallback rail lock button when native titlebar is absent', async () => {
     const wrapper = mount(ConsoleSidebar, {
       global: {
         plugins: [i18n],
@@ -333,7 +362,7 @@ describe('ConsoleSidebar', () => {
       },
     })
 
-    const lockButton = wrapper.get('button.sidebar-lock-button')
+    const lockButton = wrapper.get('button.sidebar-lock-fallback')
     expect(lockButton.attributes('title')).toBe('锁定 Vault')
 
     await lockButton.trigger('click')
@@ -341,12 +370,11 @@ describe('ConsoleSidebar', () => {
     expect(wrapper.emitted('lock-vault')).toHaveLength(1)
   })
 
-  it('exposes settings in the footer regardless of account menu state', async () => {
+  it('exposes settings in the rail regardless of account menu state', async () => {
     const wrapper = mount(ConsoleSidebar, {
       global: {
         plugins: [i18n],
         stubs: {
-          // AccountMenu 被 stub，footer 设置按钮仍是真实渲染：未登录（无账号弹层）也应能进设置
           AccountMenu: true,
         },
       },
