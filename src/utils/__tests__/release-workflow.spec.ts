@@ -24,6 +24,7 @@ describe('release workflow', () => {
     const workflow = await readFile(workflowPath, 'utf8')
 
     expect(workflow).toContain('VITE_ANALYTICS_BASE_URL: https://api.nokuo.xyz')
+    expect(workflow).toContain('VITE_ACCOUNT_API_BASE_URL: https://sync.nokuo.xyz')
     expect(workflow).toContain('name: Publish GitHub Release')
     expect(workflow).toContain('uses: softprops/action-gh-release@v2')
     // This repository is the public release target, so no mirror step is needed.

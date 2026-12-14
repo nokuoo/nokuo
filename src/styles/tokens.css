@@ -21,27 +21,27 @@
   --app-border-strong: rgba(24, 24, 27, 0.2);
   --app-border-soft: rgba(24, 24, 27, 0.08);
 
-  /* 与松针绿刺猬 Logo 同源的克制品牌色，仅用于主 CTA / 焦点 / 关键状态点缀 */
-  --app-accent: #046247;
-  --app-accent-strong: #034f39;
-  --app-accent-soft: rgba(4, 98, 71, 0.08);
-  --app-accent-muted: rgba(4, 98, 71, 0.14);
-  --app-focus-ring: rgba(4, 98, 71, 0.22);
+  /* 克制的中性深色交互主色（类似 Linear / Vercel 开发者工具风格） */
+  --app-accent: #18181b;
+  --app-accent-strong: #09090b;
+  --app-accent-soft: rgba(24, 24, 27, 0.06);
+  --app-accent-muted: rgba(24, 24, 27, 0.12);
+  --app-focus-ring: rgba(24, 24, 27, 0.16);
 
-  /* 工作台：浅雾绿画布、白色卡片和松针绿交互态。 */
-  --workspace-bg: #f7f9f6;
-  --workspace-sidebar: #eff4ee;
-  --workspace-line: #dce6dd;
-  --workspace-ink: #1d3429;
-  --workspace-muted: #52675b;
-  --workspace-code-bg: #12372a;
-  --workspace-code-text: #ebf7ee;
-  --workspace-code-muted: #a9cbbb;
+  /* 工作台：干净中性灰画布、纯白卡片和克制深灰交互态 */
+  --workspace-bg: #f8f9fa;
+  --workspace-sidebar: #f4f4f5;
+  --workspace-line: #e4e4e7;
+  --workspace-ink: #18181b;
+  --workspace-muted: #52525b;
+  --workspace-code-bg: #18181b;
+  --workspace-code-text: #f4f4f5;
+  --workspace-code-muted: #a1a1aa;
   --workspace-action: var(--app-accent);
   --workspace-action-hover: var(--app-accent-strong);
-  --workspace-accent-ink: #046247;
-  --workspace-accent-soft: rgba(4, 98, 71, 0.08);
-  --workspace-accent-line: rgba(4, 98, 71, 0.22);
+  --workspace-accent-ink: #18181b;
+  --workspace-accent-soft: rgba(24, 24, 27, 0.06);
+  --workspace-accent-line: rgba(24, 24, 27, 0.16);
 
   --app-danger: #dc2626;
   --app-danger-soft: rgba(220, 38, 38, 0.09);
@@ -132,25 +132,25 @@
   --app-border-strong: rgba(255, 255, 255, 0.2);
   --app-border-soft: rgba(255, 255, 255, 0.08);
 
-  --app-accent: #057a55;
-  --app-accent-strong: #046c4e;
-  --app-accent-soft: rgba(16, 185, 129, 0.13);
-  --app-accent-muted: rgba(16, 185, 129, 0.18);
-  --app-focus-ring: rgba(52, 211, 153, 0.28);
+  --app-accent: #3f3f46;
+  --app-accent-strong: #52525b;
+  --app-accent-soft: rgba(244, 244, 245, 0.09);
+  --app-accent-muted: rgba(244, 244, 245, 0.15);
+  --app-focus-ring: rgba(244, 244, 245, 0.22);
 
-  --workspace-bg: #101614;
-  --workspace-sidebar: #151e1b;
-  --workspace-line: #2b3933;
-  --workspace-ink: #eff7f2;
-  --workspace-muted: #a7beb0;
-  --workspace-code-bg: #091713;
-  --workspace-code-text: #d5f6e4;
-  --workspace-code-muted: #87b29c;
+  --workspace-bg: #0f1115;
+  --workspace-sidebar: #14171c;
+  --workspace-line: #272a30;
+  --workspace-ink: #f4f4f5;
+  --workspace-muted: #a1a1aa;
+  --workspace-code-bg: #090a0d;
+  --workspace-code-text: #f4f4f5;
+  --workspace-code-muted: #a1a1aa;
   --workspace-action: var(--app-accent);
   --workspace-action-hover: var(--app-accent-strong);
-  --workspace-accent-ink: #34d399;
-  --workspace-accent-soft: rgba(16, 185, 129, 0.13);
-  --workspace-accent-line: rgba(52, 211, 153, 0.28);
+  --workspace-accent-ink: #f4f4f5;
+  --workspace-accent-soft: rgba(244, 244, 245, 0.09);
+  --workspace-accent-line: rgba(244, 244, 245, 0.18);
 
   --app-danger: #f87171;
   --app-danger-soft: rgba(248, 113, 113, 0.14);

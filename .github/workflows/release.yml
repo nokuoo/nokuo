@@ -104,6 +104,7 @@ jobs:
       - name: Build updater bundle
         env:
           VITE_ANALYTICS_BASE_URL: https://api.nokuo.xyz
+          VITE_ACCOUNT_API_BASE_URL: https://sync.nokuo.xyz
           NOKUO_UPDATER_PUBKEY: ${{ secrets.NOKUO_UPDATER_PUBKEY }}
           NOKUO_UPDATER_ENDPOINTS: ${{ secrets.NOKUO_UPDATER_ENDPOINTS }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
