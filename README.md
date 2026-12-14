@@ -25,13 +25,13 @@ Nokuo 是一款开源、本地优先的开发者配置与密钥工作台。把�
 
 可直接前往 **[官网首页在线体验真实桌面端界面](https://www.nokuo.xyz/zh-CN#workspace-demo)**（纯内存示例数据，无需安装），或查看下方界面截图：
 
-| 粘贴识别 | 导出环境变量 |
+| AI 助手（`@配置` 脱敏生成模板） | 粘贴识别 |
 | --- | --- |
-| ![粘贴识别结果](docs/screenshots/desktop-paste-result.png) | ![导出环境变量](docs/screenshots/desktop-export-env.png) |
+| ![AI 助手](docs/screenshots/desktop-ai-assistant.png) | ![粘贴识别](docs/screenshots/desktop-paste-result.png) |
 
-| 导入审阅 | 同步与存储设置 |
+| 设置与 AI / 同步配置 | 工作台总览 |
 | --- | --- |
-| ![导入审阅](docs/screenshots/desktop-import-step3-review.png) | ![同步就绪](docs/screenshots/desktop-settings-sync-ready.png) |
+| ![设置界面](docs/screenshots/desktop-settings-sync-ready.png) | ![工作台总览](docs/screenshots/desktop-dev-workspace.png) |
 
 ## 下载与安装
 

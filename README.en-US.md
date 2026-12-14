@@ -25,9 +25,13 @@ Password managers are built for website logins. Developer configs usually end up
 
 Try the real desktop UI directly in your browser on the **[official website](https://www.nokuo.xyz/en-US#workspace-demo)** (in-memory sample data, no install required):
 
-| Paste Recognition | Export `.env` |
+| AI Assistant (`@config` redacted templates) | Paste Recognition |
 | --- | --- |
-| ![Paste recognition result](docs/screenshots/desktop-paste-result.png) | ![Export environment variables](docs/screenshots/desktop-export-env.png) |
+| ![AI Assistant](docs/screenshots/desktop-ai-assistant.png) | ![Paste recognition](docs/screenshots/desktop-paste-result.png) |
+
+| Settings & Sync | Workspace Overview |
+| --- | --- |
+| ![Settings](docs/screenshots/desktop-settings-sync-ready.png) | ![Workspace Overview](docs/screenshots/desktop-dev-workspace.png) |
 
 ## Download
 
