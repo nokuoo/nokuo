@@ -268,7 +268,9 @@ function handleLanguageChange(value: string | number) {
   width: 208px;
   padding: var(--app-space-3) 10px;
   border-right: 1px solid var(--app-border-soft);
-  background: color-mix(in srgb, var(--app-surface) 88%, var(--app-surface-muted));
+  background: var(--workspace-sidebar);
+  overflow-y: auto;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: var(--app-space-1);
@@ -276,6 +278,7 @@ function handleLanguageChange(value: string | number) {
 .settings-nav-item {
   width: 100%;
   min-height: 42px;
+  flex: none;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -292,8 +295,9 @@ function handleLanguageChange(value: string | number) {
   color: var(--app-text-primary);
 }
 .settings-nav-item.active {
-  background: var(--app-surface-selected);
-  color: var(--app-text-primary);
+  background: var(--app-surface);
+  color: var(--workspace-accent-ink);
+  box-shadow: inset 0 0 0 1px var(--workspace-accent-line);
 }
 .settings-nav-icon {
   width: 17px;
@@ -322,7 +326,7 @@ function handleLanguageChange(value: string | number) {
   min-width: 0;
   overflow-y: auto;
   padding: 18px 22px var(--app-space-5);
-  background: var(--app-surface);
+  background: var(--workspace-bg);
 }
 .settings-header {
   max-width: 900px;

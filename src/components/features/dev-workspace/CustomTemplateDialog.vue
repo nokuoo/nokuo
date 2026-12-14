@@ -8,6 +8,12 @@
     :z-index="1230"
   >
     <div class="template-form">
+      <CustomTemplateAiPanel
+        v-if="dialogVisible && !editingTemplate"
+        :is-team-context="Boolean(isTeamContext)"
+        :has-input="Boolean(form.name || form.description || tagText || form.fields.length || form.categoryId !== 'credentials' || form.formType !== 'apikey')"
+        @apply="applySuggestion"
+      />
       <div class="base-grid">
         <FormField :label="t('devWorkspace.customTemplate.templateName')" required>
           <Input v-model="form.name" :placeholder="t('devWorkspace.customTemplate.templateNamePlaceholder')" />
@@ -71,7 +77,8 @@ import AppDialog from '@/components/ui/dialog/AppDialog.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import FormField from '@/components/ui/form/FormField.vue'
 import { Input } from '@/components/ui/input'
-import { baseFieldKeys } from './devWorkspaceSchema'
+import CustomTemplateAiPanel from './CustomTemplateAiPanel.vue'
+import { customFieldTypes, customFormTypes, isReservedTemplateKey, type TemplateSuggestion } from './custom-template-ai'
 import { getConfigCategories, type ConfigTemplateDefinition, type TemplateFieldType, type TemplateFormType } from './templates'
 
 interface EditableField {
@@ -83,7 +90,7 @@ interface EditableField {
   secret: boolean
 }
 
-const props = defineProps<{ modelValue: boolean; editingTemplate?: ConfigTemplateDefinition | null }>()
+const props = defineProps<{ modelValue: boolean; isTeamContext?: boolean; editingTemplate?: ConfigTemplateDefinition | null }>()
 const emit = defineEmits<{
   (event: 'update:modelValue', value: boolean): void
   (event: 'save', value: Omit<ConfigTemplateDefinition, 'id' | 'source' | 'createdAt' | 'updatedAt'>): void
@@ -101,25 +108,28 @@ const categoryOptions = computed(() => {
   return getConfigCategories().map((item) => ({ label: item.name, value: item.id }))
 })
 const formTypeOptions = computed(() => {
-  return [
-    'website', 'panel', 'account', 'database', 'server', 'apikey', 'aiprovider', 'platform', 'devaccess',
-  ].map((value) => ({ label: t(`devWorkspace.customTemplate.formTypes.${value}`), value }))
+  return customFormTypes.map((value) => ({ label: t(`devWorkspace.customTemplate.formTypes.${value}`), value }))
 })
 const fieldTypeOptions = computed(() => {
-  return [
-    'text', 'password', 'number', 'url', 'textarea', 'date',
-  ].map((value) => ({ label: t(`devWorkspace.customTemplate.fieldTypes.${value}`), value }))
+  return customFieldTypes.map((value) => ({ label: t(`devWorkspace.customTemplate.fieldTypes.${value}`), value }))
 })
 const normalizedFields = computed(() => form.fields.map((field) => ({ ...field, key: field.key.trim(), label: field.label.trim() })))
-const hasReservedFieldKey = computed(() => normalizedFields.value.some((field) =>
-  baseFieldKeys.has(field.key) || ['metadata', '__proto__', 'prototype', 'constructor'].includes(field.key),
-))
+const hasReservedFieldKey = computed(() => normalizedFields.value.some(field => isReservedTemplateKey(field.key)))
 const canSubmit = computed(() => Boolean(
   form.name.trim()
   && !hasReservedFieldKey.value
   && normalizedFields.value.every((field) => field.key && field.label)
   && new Set(normalizedFields.value.map((field) => field.key)).size === normalizedFields.value.length,
 ))
+
+function applySuggestion(draft: TemplateSuggestion) {
+  form.name = draft.name
+  form.description = draft.description
+  form.formType = draft.formType
+  form.categoryId = draft.categoryId
+  tagText.value = draft.tags.join(', ')
+  form.fields = draft.fields.map(field => ({ ...field, localId: crypto.randomUUID() }))
+}
 
 function addField() {
   form.fields.push({ localId: crypto.randomUUID(), key: '', label: '', type: 'text', required: false, secret: false })
@@ -174,10 +184,10 @@ watch(dialogVisible, (visible) => {
 .field-section__header div { display: grid; gap: 3px; }
 .field-section__header span, .field-empty { color: var(--app-text-muted); font-size: 12px; }
 .field-error { color: var(--app-danger); font-size: 12px; }
-.field-row { display: grid; grid-template-columns: 1.1fr 1fr 130px auto auto 32px; align-items: center; gap: 8px; }
+.field-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 110px auto auto 32px; align-items: center; gap: 8px; }
 .field-row label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--app-text-secondary); font-size: 12px; }
-.field-row button { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: var(--app-radius-md); background: transparent; color: var(--app-text-muted); cursor: pointer; }
-.field-row button:hover { background: var(--app-surface-hover); color: var(--app-danger); }
+.field-row > button { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: var(--app-radius-md); background: transparent; color: var(--app-text-muted); cursor: pointer; }
+.field-row > button:hover { background: var(--app-surface-hover); color: var(--app-danger); }
 .dialog-actions { display: flex; align-items: center; gap: 8px; width: 100%; }
 .action-spacer { flex: 1; }
 @media (max-width: 720px) { .base-grid { grid-template-columns: 1fr; } .field-row { grid-template-columns: 1fr 1fr; } }

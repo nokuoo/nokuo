@@ -1488,6 +1488,7 @@ async function handleImportPackage() {
     display: inline;
   }
 
+  .project-summary__actions .action-kbd,
   .project-summary__actions .action-label,
   .toolbar-view-switcher__button span {
     display: none;
@@ -1523,6 +1524,10 @@ async function handleImportPackage() {
   .project-summary {
     gap: var(--app-space-2);
     padding-block: 10px;
+  }
+
+  .project-summary__actions :deep(.app-button--secondary) {
+    padding-inline: var(--app-space-15);
   }
 
   .recent-config-chip {

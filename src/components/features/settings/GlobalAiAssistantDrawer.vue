@@ -1,21 +1,54 @@
 <template>
-  <Teleport to="body">
+  <Teleport to="body" :disabled="docked">
     <div
       v-if="modelValue"
       class="ai-drawer-layer"
-      @click.self="closeDrawer"
+      :class="{ 'is-docked': docked }"
+      :style="docked ? { width: dockWidth + 'px' } : undefined"
+      @click.self="!docked && closeDrawer()"
     >
+      <div
+        v-if="docked"
+        class="ai-divider"
+        role="separator"
+        tabindex="0"
+        aria-orientation="vertical"
+        :aria-label="t('aiAssistant.resize')"
+        :aria-valuemin="minWidth"
+        :aria-valuemax="maxWidth"
+        :aria-valuenow="dockWidth"
+        @pointerdown="beginResize"
+        @pointermove="resize"
+        @lostpointercapture="endResize"
+        @keydown.left.prevent="setWidth(dockWidth + 16)"
+        @keydown.right.prevent="setWidth(dockWidth - 16)"
+        @keydown.home.prevent="setWidth(minWidth)"
+        @keydown.end.prevent="setWidth(maxWidth)"
+        @dblclick="preferredWidth = 360"
+      />
       <aside
+        ref="panel"
         class="ai-drawer-panel"
-        role="dialog"
-        aria-modal="true"
+        :role="docked ? 'complementary' : 'dialog'"
+        :aria-modal="docked ? undefined : true"
         :aria-label="t('aiAssistant.title')"
       >
         <header class="ai-drawer-header">
           <div class="ai-drawer-heading">
-            <h2 class="ai-drawer-title">{{ t('aiAssistant.title') }}</h2>
-            <p v-if="headerDescription" class="ai-drawer-desc">{{ headerDescription }}</p>
+            <h2 class="ai-drawer-title"><Sparkles :size="17" />{{ t('aiAssistant.sidebarTitle') }}</h2>
+            <p v-if="canUseAi" class="ai-drawer-desc">{{ headerDescription }}</p>
           </div>
+          <button
+            v-if="canDock"
+            type="button"
+            class="ai-drawer-close ai-layout-toggle"
+            :aria-label="t(docked ? 'aiAssistant.expand' : 'aiAssistant.dock')"
+            :title="t(docked ? 'aiAssistant.expand' : 'aiAssistant.dock')"
+            @click="expanded = !expanded"
+          >
+            <Maximize2 v-if="docked" :size="15" />
+            <PanelRight v-else :size="16" />
+          </button>
           <button
             type="button"
             class="ai-drawer-close"
@@ -127,7 +160,7 @@
       <template v-else>
         <div class="global-ai-quick-row">
           <button
-            v-for="item in GLOBAL_AI_QUICK_PROMPTS"
+            v-for="item in quickPrompts"
             :key="item.id"
             type="button"
             class="global-ai-quick-chip"
@@ -473,6 +506,8 @@ import {
   FilePlus2,
   KeyRound,
   Loader2,
+  Maximize2,
+  PanelRight,
   MessageSquare,
   Plus,
   Send,
@@ -515,6 +550,7 @@ import { useVaultStore } from '@/stores/vault'
 
 const props = defineProps<{
   modelValue: boolean
+  availableWidth?: number
   /** 外部入口（卡片菜单 / 详情页）预置的引用配置；nonce 变化即重新应用 */
   presetRefs?: { ids: string[]; nonce: number } | null
 }>()
@@ -523,9 +559,44 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'openSettings'): void
   (e: 'sendToPaste', text: string): void
+  (e: 'referencesChange', ids: string[]): void
 }>()
 
 const { t } = useI18n()
+const panel = ref<HTMLElement | null>(null)
+const expanded = ref(false)
+const preferredWidth = ref(360)
+const minWidth = 344
+// Keep enough room for workspace actions even at the widest dock setting.
+const maxWidth = computed(() => Math.min(620, (props.availableWidth ?? 0) - 520))
+const canDock = computed(() => maxWidth.value >= minWidth)
+const docked = computed(() => canDock.value && !expanded.value)
+const dockWidth = computed(() => Math.min(preferredWidth.value, maxWidth.value))
+let drag: { x: number; width: number } | null = null
+
+function setWidth(width: number) {
+  preferredWidth.value = Math.min(maxWidth.value, Math.max(minWidth, Math.round(width)))
+}
+
+function beginResize(event: PointerEvent) {
+  if (event.button !== 0) return
+  const handle = event.currentTarget as HTMLElement
+  handle.setPointerCapture(event.pointerId)
+  drag = { x: event.clientX, width: dockWidth.value }
+}
+
+function resize(event: PointerEvent) {
+  if (drag && (event.currentTarget as HTMLElement).hasPointerCapture(event.pointerId)) {
+    setWidth(drag.width + drag.x - event.clientX)
+  }
+}
+
+function endResize() {
+  drag = null
+}
+
+watch(docked, endResize)
+
 const devWorkspace = useDevWorkspaceStore()
 const teamWorkspace = useTeamWorkspaceStore()
 const vaultStore = useVaultStore()
@@ -550,9 +621,10 @@ function createSession(index = 1): GlobalAiSession {
 }
 
 const isTeamContext = computed(() => teamWorkspace.isTeamScopeActive)
-const headerDescription = computed(() =>
-  shouldConfirmBeforeSend.value ? t('aiAssistant.descriptionConfirm') : t('aiAssistant.descriptionDirect'),
-)
+const headerDescription = computed(() => [
+  t(settingsStore?.aiConfig?.defaultRedaction === false ? 'aiAssistant.redactionOff' : 'aiAssistant.redactionOn'),
+  t(shouldConfirmBeforeSend.value ? 'aiAssistant.descriptionConfirm' : 'aiAssistant.descriptionDirect'),
+].join(' · '))
 
 const sessions = ref<GlobalAiSession[]>([createSession(1)])
 const activeSessionId = ref(sessions.value[0].id)
@@ -589,6 +661,16 @@ const referencedItems = computed(() =>
     .filter((entry): entry is ConfigItem => Boolean(entry)),
 )
 
+watch(referencedItems, (items) => emit('referencesChange', items.map((item) => item.id)))
+
+const referencePrompts: GlobalAiQuickPrompt[] = [
+  { id: 'env', labelKey: 'aiAssistant.quick.envLabel', promptKey: 'aiAssistant.quick.envPrompt' },
+  { id: 'handoff', labelKey: 'aiAssistant.quick.handoffLabel', promptKey: 'aiAssistant.quick.handoffPrompt' },
+]
+const quickPrompts = computed(() => referencedItems.value.length
+  ? [...referencePrompts, ...GLOBAL_AI_QUICK_PROMPTS]
+  : GLOBAL_AI_QUICK_PROMPTS)
+
 const filteredReferenceCandidates = computed(() => {
   const q = refSearchQuery.value.trim().toLowerCase()
   const items = availableWorkspaceItems.value
@@ -612,8 +694,8 @@ const triggerMenuListRef = ref<HTMLElement | null>(null)
 
 const slashCandidates = computed(() => {
   const q = (activeTrigger.value?.type === 'slash' ? activeTrigger.value.query : '').trim().toLowerCase()
-  if (!q) return GLOBAL_AI_QUICK_PROMPTS
-  return GLOBAL_AI_QUICK_PROMPTS.filter(
+  if (!q) return quickPrompts.value
+  return quickPrompts.value.filter(
     (item) =>
       item.id.toLowerCase().includes(q) ||
       t(item.labelKey).toLowerCase().includes(q) ||
@@ -673,7 +755,13 @@ watch(
 watch(
   () => props.modelValue,
   (open) => {
-    if (open && canUseAi.value) {
+    if (!open) {
+      endResize()
+      expanded.value = false
+      revealedMessageIds.value = new Set()
+      refPickerOpen.value = false
+      closeTriggerMenu()
+    } else if (canUseAi.value) {
       void nextTick(() => composerInputRef.value?.focus())
     }
   },
@@ -1107,9 +1195,14 @@ function closeDrawer() {
 }
 
 function handleGlobalKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape') return
+  if (event.key !== 'Escape' || event.defaultPrevented) return
+  if (docked.value && (!(event.target instanceof Node) || !panel.value?.contains(event.target))) return
   if (!props.modelValue || confirmOpen.value || triggerMenuOpen.value) return
   event.preventDefault()
+  if (refPickerOpen.value) {
+    refPickerOpen.value = false
+    return
+  }
   closeDrawer()
 }
 
@@ -1134,6 +1227,8 @@ onUnmounted(() => {
 
 .ai-drawer-panel {
   width: min(740px, calc(100vw - 24px));
+  min-width: 0;
+  container: assistant / inline-size;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -1143,7 +1238,44 @@ onUnmounted(() => {
   box-shadow: var(--app-shadow-modal);
 }
 
+.ai-drawer-layer.is-docked {
+  position: relative;
+  inset: auto;
+  flex: none;
+  z-index: auto;
+  background: none;
+}
+
+.is-docked .ai-drawer-panel {
+  width: 100%;
+  box-shadow: none;
+}
+
+.ai-divider {
+  position: absolute;
+  inset: 0 auto 0 -4px;
+  width: 9px;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.ai-divider::before {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 20px) 3px;
+  background: var(--app-border-strong);
+  border-radius: var(--app-radius-pill);
+}
+
+.ai-divider:is(:hover, :focus-visible, :active)::before {
+  inset-block: 0;
+  background: var(--workspace-accent-ink);
+}
+
 .ai-drawer-header {
+  background: var(--workspace-sidebar);
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -1159,12 +1291,17 @@ onUnmounted(() => {
 }
 
 .ai-drawer-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   margin: 0;
   font-size: 16px;
   font-weight: 600;
   line-height: 1.35;
   color: var(--app-text-primary);
 }
+
+.ai-drawer-title svg { color: var(--workspace-accent-ink); }
 
 .ai-drawer-desc {
   margin: 4px 0 0;
@@ -1188,22 +1325,22 @@ onUnmounted(() => {
 }
 
 .ai-drawer-close:hover {
-  background: var(--app-surface-2);
+  background: var(--app-surface-hover);
   color: var(--app-text-primary);
 }
 
 .ai-drawer-body {
   flex: 1 1 auto;
   min-height: 0;
-  overflow: hidden;
   display: flex;
   flex-direction: column;
   padding: 14px 20px 18px;
+  overflow: auto;
 }
 
 .global-ai-drawer {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
+  height: 100%;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1227,6 +1364,8 @@ onUnmounted(() => {
 }
 
 .global-ai-status-pill {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1246,6 +1385,7 @@ onUnmounted(() => {
 }
 
 .global-ai-provider-select {
+  min-width: 0;
   border: none;
   background: transparent;
   color: inherit;
@@ -1305,10 +1445,10 @@ onUnmounted(() => {
 }
 
 .global-ai-onboarding {
-  flex: 1;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: safe center;
   gap: 14px;
   padding: 8px 4px;
 }
@@ -1370,6 +1510,7 @@ onUnmounted(() => {
 
 .global-ai-quick-row {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   gap: 6px;
 }
@@ -1396,8 +1537,8 @@ onUnmounted(() => {
 }
 
 .global-ai-messages {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 145px;
+  min-height: 145px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -1405,7 +1546,7 @@ onUnmounted(() => {
   padding: 10px;
   border-radius: var(--app-radius-md);
   border: 1px solid var(--app-border-soft);
-  background: var(--app-bg-subtle, var(--app-bg-muted));
+  background: var(--workspace-bg);
 }
 
 .global-ai-empty {
@@ -1437,6 +1578,9 @@ onUnmounted(() => {
 
 .global-ai-msg {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  flex: none;
   gap: 6px;
   padding: 10px 12px;
   border-radius: var(--app-radius-md);
@@ -1613,13 +1757,14 @@ onUnmounted(() => {
 }
 
 .ai-code-block__pre {
+  background: var(--workspace-code-bg);
   margin: 0;
   padding: 10px;
   overflow-x: auto;
   font-family: var(--app-font-mono, ui-monospace, monospace);
   font-size: var(--app-font-xs);
   line-height: 1.55;
-  color: var(--app-text-primary);
+  color: var(--workspace-code-text);
 }
 
 .ai-md-typing {
@@ -1629,6 +1774,8 @@ onUnmounted(() => {
 
 .global-ai-composer {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: none;
   gap: 7px;
   padding-top: 4px;
 }
@@ -1687,6 +1834,8 @@ onUnmounted(() => {
 }
 
 .global-ai-ref-chip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -1950,9 +2099,33 @@ onUnmounted(() => {
   }
 }
 
-@media (max-width: 640px) {
-  .global-ai-capability-grid {
-    grid-template-columns: 1fr;
+@container assistant (max-width: 560px) {
+  .ai-drawer-header { gap: 4px; padding: 12px 12px 10px 16px; }
+  .ai-drawer-desc { font-size: var(--app-font-xs); color: var(--workspace-muted); }
+  .ai-drawer-body { padding: 10px 12px 12px; }
+  .global-ai-status-bar { gap: 5px; }
+  .global-ai-status-actions { flex-wrap: wrap; gap: 2px; }
+  .global-ai-status-actions :deep(button) { padding-inline: 7px; }
+  .global-ai-capability-grid { grid-template-columns: 1fr; }
+  .global-ai-onboarding { gap: 10px; }
+  .global-ai-quick-row {
+    max-height: 68px;
+    overflow-y: auto;
+    scrollbar-width: thin;
   }
+  .global-ai-sessions-row {
+    flex: none;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+  }
+  .global-ai-quick-chip { max-width: 100%; font-size: var(--app-font-xs); padding-inline: 8px; }
+  .global-ai-messages { padding: 6px; }
+  .global-ai-msg { padding: 8px; }
+  .global-ai-ref-toolbar { gap: 6px 10px; }
+  .global-ai-textarea { min-height: 68px; }
+  .global-ai-composer__btns { flex: none; }
+  .ai-code-block__head, .ai-code-block__actions { flex-wrap: wrap; gap: 5px; }
 }
 </style>

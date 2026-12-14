@@ -378,7 +378,7 @@ async function handleSubmit() {
   --app-accent: var(--workspace-accent-ink);
   --app-accent-soft: var(--workspace-accent-soft);
   --app-focus-ring: var(--workspace-accent-line);
-  padding: 0 8px;
+  padding: 0 2px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--app-space-4);
@@ -388,6 +388,8 @@ async function handleSubmit() {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  border: 1px solid var(--workspace-accent-line);
   gap: var(--app-space-2);
   padding: var(--app-space-2) var(--app-space-3);
   border-radius: var(--app-radius-md);

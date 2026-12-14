@@ -4,21 +4,26 @@
       <ConsoleSidebar
         :collapsed="isNavCollapsed"
         @open-settings="openSettings()"
-        @open-ai-assistant="isAiAssistantOpen = true"
+        :assistant-open="isAiAssistantOpen"
+        @open-ai-assistant="isAiAssistantOpen = !isAiAssistantOpen"
         @lock-vault="handleLockVault"
       />
-      <main class="console-main">
-        <RouterView />
-      </main>
+      <div ref="workbench" class="console-workbench">
+        <main class="console-main">
+          <RouterView />
+        </main>
+        <GlobalAiAssistantDrawer
+          v-model="isAiAssistantOpen"
+          :available-width="workbenchWidth"
+          :preset-refs="aiAssistantPresetRefs"
+          @references-change="aiReferenceIds = $event"
+          @open-settings="openAiSettingsFromDrawer"
+          @send-to-paste="handleSendAiReplyToPaste"
+        />
+      </div>
     </div>
 
     <SettingsModal :visible="isSettingsOpen" :initial-tab="settingsInitialTab" @close="isSettingsOpen = false" />
-    <GlobalAiAssistantDrawer
-      v-model="isAiAssistantOpen"
-      :preset-refs="aiAssistantPresetRefs"
-      @open-settings="openAiSettingsFromDrawer"
-      @send-to-paste="handleSendAiReplyToPaste"
-    />
     <GlobalSearchModal :visible="isSearchOpen" @close="isSearchOpen = false" @select-item="handleSearchSelect" />
     <CreateWorkspaceEntryModal
       v-model="isProjectCreateOpen"
@@ -78,7 +83,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterView, useRouter } from 'vue-router'
 import { useSettingsStore } from '@/stores/settings'
@@ -119,6 +124,23 @@ const uiStore = useUiStore()
 const isSettingsOpen = ref(false)
 const settingsInitialTab = ref<SettingsTabId>('general')
 const isAiAssistantOpen = ref(false)
+const aiReferenceIds = ref<string[]>([])
+provide('workspaceAiReferenceIds', computed(() => isAiAssistantOpen.value ? aiReferenceIds.value : []))
+const workbench = ref<HTMLElement | null>(null)
+const workbenchWidth = ref(0)
+
+// Measure the space remaining after navigation, including when the user collapses it.
+watch(workbench, (element, _, onCleanup) => {
+  if (!element) return
+  workbenchWidth.value = element.clientWidth
+  if (typeof ResizeObserver === 'undefined') return
+  const observer = new ResizeObserver(([entry]) => {
+    workbenchWidth.value = Math.floor(entry.contentRect.width)
+  })
+  observer.observe(element)
+  onCleanup(() => observer.disconnect())
+})
+
 const aiAssistantPresetRefs = ref<{ ids: string[]; nonce: number } | null>(null)
 const isSearchOpen = ref(false)
 const isProjectCreateOpen = ref(false)
@@ -504,6 +526,7 @@ if (vaultStore.state.isUnlocked && devWorkspaceStore.meta === null) {
   overflow: hidden;
 }
 
+.console-workbench,
 .console-main {
   flex: 1;
   min-width: 0;

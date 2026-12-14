@@ -70,6 +70,7 @@
           type="button"
           class="rail-util-btn sidebar-ai-button"
           :class="{ 'is-ready': canUseAi }"
+          :aria-pressed="props.assistantOpen"
           :aria-label="t('aiAssistant.sidebarTitle')"
           :title="aiTooltip"
           @click="$emit('open-ai-assistant')"
@@ -78,6 +79,7 @@
             <Sparkles :size="17" />
             <span class="rail-ai-dot" :class="{ 'is-ready': canUseAi }" />
           </span>
+          <span class="rail-item-label">AI</span>
         </button>
 
         <button
@@ -218,6 +220,7 @@ defineEmits<{
 
 const props = withDefaults(defineProps<{
   collapsed?: boolean
+  assistantOpen?: boolean
 }>(), {
   collapsed: false,
 })
@@ -282,7 +285,7 @@ function openTeamSettings() {
   flex-direction: row;
   flex-shrink: 0;
   border-right: 1px solid var(--app-border-soft);
-  background: var(--app-surface-muted);
+  background: var(--workspace-sidebar);
 }
 
 /* 1. 左侧 60px 常驻一级空间轨 */
@@ -294,7 +297,7 @@ function openTeamSettings() {
   align-items: center;
   justify-content: space-between;
   padding: 10px 6px;
-  background: var(--app-surface-muted);
+  background: var(--workspace-sidebar);
   border-right: 1px solid var(--app-border-soft);
   flex-shrink: 0;
   user-select: none;
@@ -427,6 +430,20 @@ function openTeamSettings() {
   color: var(--app-text-primary);
 }
 
+.sidebar-ai-button {
+  width: 46px;
+  height: 46px;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--workspace-accent-soft);
+  color: var(--workspace-accent-ink);
+}
+
+.sidebar-ai-button[aria-pressed="true"] {
+  background: var(--workspace-action);
+  color: #fff;
+}
+
 .sidebar-lock-fallback:hover {
   background: var(--app-danger-soft);
   color: var(--app-danger);
@@ -467,7 +484,7 @@ function openTeamSettings() {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: color-mix(in srgb, var(--app-surface) 48%, var(--app-surface-muted));
+  background: color-mix(in srgb, var(--app-surface) 40%, var(--workspace-sidebar));
 }
 
 .panel-header {

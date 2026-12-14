@@ -28,15 +28,15 @@
   --app-accent-muted: rgba(4, 98, 71, 0.14);
   --app-focus-ring: rgba(4, 98, 71, 0.22);
 
-  /* 工作台统一收敛至纯中性灰画布 + 品牌色点缀，彻底消除全局绿偏 */
-  --workspace-bg: var(--app-bg);
-  --workspace-sidebar: var(--app-surface-muted);
-  --workspace-line: var(--app-border-soft);
-  --workspace-ink: var(--app-text-primary);
-  --workspace-muted: var(--app-text-secondary);
-  --workspace-code-bg: #18181b;
-  --workspace-code-text: #f4f4f5;
-  --workspace-code-muted: #a1a1aa;
+  /* 工作台：浅雾绿画布、白色卡片和松针绿交互态。 */
+  --workspace-bg: #f7f9f6;
+  --workspace-sidebar: #eff4ee;
+  --workspace-line: #dce6dd;
+  --workspace-ink: #1d3429;
+  --workspace-muted: #52675b;
+  --workspace-code-bg: #12372a;
+  --workspace-code-text: #ebf7ee;
+  --workspace-code-muted: #a9cbbb;
   --workspace-action: var(--app-accent);
   --workspace-action-hover: var(--app-accent-strong);
   --workspace-accent-ink: #046247;
@@ -138,14 +138,14 @@
   --app-accent-muted: rgba(16, 185, 129, 0.18);
   --app-focus-ring: rgba(52, 211, 153, 0.28);
 
-  --workspace-bg: var(--app-bg);
-  --workspace-sidebar: var(--app-surface-muted);
-  --workspace-line: var(--app-border-soft);
-  --workspace-ink: var(--app-text-primary);
-  --workspace-muted: var(--app-text-secondary);
-  --workspace-code-bg: #0d0f12;
-  --workspace-code-text: #f4f4f5;
-  --workspace-code-muted: #a1a1aa;
+  --workspace-bg: #101614;
+  --workspace-sidebar: #151e1b;
+  --workspace-line: #2b3933;
+  --workspace-ink: #eff7f2;
+  --workspace-muted: #a7beb0;
+  --workspace-code-bg: #091713;
+  --workspace-code-text: #d5f6e4;
+  --workspace-code-muted: #87b29c;
   --workspace-action: var(--app-accent);
   --workspace-action-hover: var(--app-accent-strong);
   --workspace-accent-ink: #34d399;

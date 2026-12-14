@@ -177,10 +177,15 @@ watch([listRef, () => props.scrollElement, () => props.precedingElements, () => 
   inset-inline: 0;
 }
 
-@media (max-width: 1680px) {
+@container workspace (max-width: 1380px) {
   .workspace-card-list--grid {
     --workspace-card-column-width: 260px;
   }
 }
 
+@container workspace (max-width: 620px) {
+  .workspace-card-list--grid {
+    --workspace-card-column-width: 244px;
+  }
+}
 </style>

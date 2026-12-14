@@ -208,6 +208,7 @@
   <CustomTemplateDialog
     v-model="showCustomTemplateDialog"
     :editing-template="editingTemplate"
+    :is-team-context="teamWorkspace.isTeamScopeActive"
     @save="handleSaveCustomTemplate"
     @delete="handleDeleteCustomTemplate"
   />

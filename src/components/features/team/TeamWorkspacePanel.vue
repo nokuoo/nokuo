@@ -734,8 +734,8 @@ async function saveDraftAsNew() {
 </script>
 
 <style scoped>
-.team-workspace-panel { height: 100%; min-height: 0; display: flex; flex-direction: column; }
-.team-workspace-content { flex: 1; min-height: 0; overflow-y: auto; padding: var(--app-space-3) var(--app-space-4); background-color: var(--app-bg); }
+.team-workspace-panel { container: workspace / inline-size; width: 100%; min-width: 0; height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.team-workspace-content { flex: 1; min-height: 0; overflow-y: auto; padding: var(--app-space-3) var(--app-space-4); background-color: var(--workspace-bg); }
 
 .team-banner {
   display: flex;
@@ -759,7 +759,7 @@ async function saveDraftAsNew() {
   flex-wrap: wrap;
   margin: 0 0 var(--app-space-3);
   padding: var(--app-space-3) 0 var(--app-space-2);
-  border-bottom: 1px solid color-mix(in srgb, var(--app-border-soft) 72%, transparent);
+  border-bottom: 1px solid var(--workspace-line);
 }
 
 .team-summary__main { display: grid; gap: 2px; min-width: 0; }
@@ -810,8 +810,8 @@ async function saveDraftAsNew() {
   display: flex;
   padding: var(--app-space-05);
   border: 1px solid color-mix(in srgb, var(--app-border-soft) 75%, transparent);
-  border-radius: var(--app-radius-pill);
-  background: var(--app-surface-muted);
+  border-radius: var(--app-radius-md);
+  background: var(--workspace-accent-soft);
   flex: 0 0 auto;
 }
 .toolbar-view-switcher__button {
@@ -832,7 +832,7 @@ async function saveDraftAsNew() {
   box-shadow: var(--app-shadow-card);
 }
 
-.team-summary__actions { display: flex; align-items: center; gap: var(--app-space-2); flex: 0 0 auto; }
+.team-summary__actions { display: flex; align-items: center; gap: var(--app-space-2); flex-wrap: wrap; max-width: 100%; }
 .team-summary__pending-badge {
   min-width: 18px;
   height: 18px;
@@ -886,5 +886,12 @@ async function saveDraftAsNew() {
   font-size: 10px;
   font-weight: 600;
   line-height: 1.3;
+}
+@container workspace (max-width: 720px) {
+  .team-workspace-content { padding-inline: var(--app-space-3); }
+  .team-summary { gap: 8px; padding-top: 0; }
+  .team-summary__main { flex-basis: 100%; }
+  .team-summary__filters { max-width: none; }
+  .team-banner { flex-wrap: wrap; }
 }
 </style>

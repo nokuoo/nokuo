@@ -578,7 +578,7 @@ onUnmounted(() => {
 
 /* ===== Header ===== */
 .drawer-header {
-  background: var(--workspace-bg);
+  background: var(--workspace-sidebar);
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -963,7 +963,7 @@ onUnmounted(() => {
   gap: var(--app-space-2);
   padding: 12px var(--app-space-4) var(--app-space-4);
   border-top: 1px solid var(--app-border-soft);
-  background: color-mix(in srgb, var(--app-surface) 96%, var(--app-surface-muted));
+  background: var(--workspace-bg);
 }
 
 .footer-primary {

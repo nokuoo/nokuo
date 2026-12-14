@@ -1,7 +1,13 @@
 <template>
   <div
     class="config-card"
-    :class="{ 'is-menu-open': showCopyMenu || showActionMenu, 'is-list': layout === 'list', 'is-readonly': readonly, 'is-disabled': item.status === 'disabled' }"
+    :class="{
+      'is-menu-open': showCopyMenu || showActionMenu,
+      'is-list': layout === 'list',
+      'is-readonly': readonly,
+      'is-disabled': item.status === 'disabled',
+      'is-referenced': aiReferenceIds.includes(item.id),
+    }"
     role="button"
     tabindex="0"
     @click="emit('open-detail', item)"
@@ -20,9 +26,9 @@
             <FileText :size="12" />
           </span>
         </div>
-        <span class="meta-time">{{ activityLabel }} {{ updatedAtText }}</span>
         <button class="card-ai-btn" type="button" :title="t('aiAssistant.askAiButtonTitle')" :aria-label="t('aiAssistant.askAiMenu')" @click.stop="askAiFromMenu($event.shiftKey)">
-          <Sparkles :size="14" />
+          <Sparkles :size="13" />
+          <span>{{ t('aiAssistant.askAiMenu') }}</span>
         </button>
         <div v-if="!readonly" ref="actionMenuRef" class="card-more-wrapper">
           <button class="card-more-btn" type="button" :aria-expanded="showActionMenu" :title="t('devWorkspace.configCard.actions.moreActions')" @click.stop="showActionMenu = !showActionMenu">
@@ -76,7 +82,10 @@
         </div>
       </div>
 
-      <h3 class="card-name" :title="item.name">{{ item.name }}</h3>
+      <div class="card-heading">
+        <h3 class="card-name" :title="item.name">{{ item.name }}</h3>
+        <span class="meta-time" :title="activityLabel + ' ' + updatedAtText">{{ activityLabel }} {{ updatedAtText }}</span>
+      </div>
 
       <div class="card-fields">
         <div v-for="field in summaryFields" :key="field.key" class="card-field-row">
@@ -181,7 +190,8 @@
             </div>
           </div>
           <button class="card-ai-btn" type="button" :title="t('aiAssistant.askAiButtonTitle')" :aria-label="t('aiAssistant.askAiMenu')" @click.stop="askAiFromMenu($event.shiftKey)">
-            <Sparkles :size="14" />
+            <Sparkles :size="13" />
+            <span>{{ t('aiAssistant.askAiMenu') }}</span>
           </button>
           <div v-if="!readonly" ref="actionMenuRef" class="card-more-wrapper">
             <button class="card-more-btn" type="button" :aria-expanded="showActionMenu" :title="t('devWorkspace.configCard.actions.moreActions')" @click.stop="showActionMenu = !showActionMenu">
@@ -240,7 +250,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch, onUnmounted, type Component } from 'vue'
+import { computed, inject, ref, watch, onUnmounted, type Component, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Database, Server, KeyRound, Bot, Copy, Trash2, Pencil, Eye, EyeOff, Globe, LayoutPanelTop, UserRound, Puzzle, GitBranch, ChevronDown, CopyPlus, FolderInput, Power, Wifi, LoaderCircle, MoreHorizontal, RefreshCcw, FileText, Terminal, UsersRound, Sparkles, AtSign } from 'lucide-vue-next'
 import { notificationService } from '@/services/notification-service'
@@ -252,6 +262,8 @@ import { getConfigLastActivityAt, getConfigTypeLabel, hasNotes, readItemValue } 
 import { clipboardService } from '@/services/clipboard-service'
 import { getExportFormats } from './config-export-formatters'
 import { getConfigTemplate, isSensitiveTemplateField, isTemplateFieldVisible, type ConfigCategoryId, type TemplateFieldDefinition } from './templates'
+
+const aiReferenceIds = inject<Readonly<Ref<string[]>>>('workspaceAiReferenceIds', ref([]))
 
 const props = withDefaults(defineProps<{
     item: ConfigItem
@@ -1009,7 +1021,7 @@ async function testConnection() {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 12px 14px 10px;
+  padding: 11px 12px 10px;
   border: 1px solid var(--workspace-line);
   --app-text-primary: var(--workspace-ink);
   --app-text-muted: var(--workspace-muted);
@@ -1022,6 +1034,11 @@ async function testConnection() {
   &:hover {
     box-shadow: var(--app-shadow-card);
     border-color: var(--workspace-accent-line);
+  }
+
+  &.is-referenced {
+    border-color: var(--workspace-accent-ink);
+    box-shadow: inset 0 0 0 1px var(--workspace-accent-ink);
   }
 
   &:focus-visible {
@@ -1090,8 +1107,16 @@ async function testConnection() {
   margin-bottom: var(--app-space-2);
 }
 
-.card-top .meta-time {
+.card-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--app-space-2);
+  margin: 0 0 var(--app-space-2);
+}
+
+.card-heading .meta-time {
   flex: 0 1 auto;
+  max-width: 42%;
   min-width: 0;
   margin-left: auto;
   text-overflow: ellipsis;
@@ -1099,6 +1124,7 @@ async function testConnection() {
 }
 
 .card-identity {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: var(--app-space-2);
@@ -1106,7 +1132,8 @@ async function testConnection() {
 }
 
 .card-name {
-  margin: 0 0 var(--app-space-2);
+  margin: 0;
+  min-width: 0;
   font-size: var(--app-font-lg);
   font-weight: 700;
   line-height: 1.3;
@@ -1312,19 +1339,24 @@ async function testConnection() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
+  gap: var(--app-space-1);
   height: 26px;
-  border: 0;
+  padding: 0 8px;
+  border: 1px solid transparent;
   border-radius: var(--app-radius-sm);
-  background: transparent;
-  color: var(--app-accent);
+  background: var(--workspace-accent-soft);
+  color: var(--workspace-accent-ink);
+  font-size: var(--app-font-xs);
+  font-weight: 650;
+  white-space: nowrap;
   cursor: pointer;
-  flex: 0 0 auto;
+  flex: none;
   transition: background-color 0.12s, color 0.12s;
+}
 
-  &:hover {
-    background: var(--app-accent-soft);
-  }
+.card-ai-btn:hover, .is-referenced .card-ai-btn {
+  color: #fff;
+  background: var(--workspace-action);
 }
 
 /* ===== Copy trigger button (grid bottom) ===== */
@@ -1586,7 +1618,9 @@ async function testConnection() {
   }
 
   .list-card-actions {
-    max-width: 38%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 45%;
   }
 }
 </style>

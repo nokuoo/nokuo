@@ -1066,8 +1066,10 @@ watch(
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  padding: 2px 14px 2px 0;
-  border-right: 1px solid var(--app-border);
+  padding: var(--app-space-3);
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--app-radius-lg);
+  background: var(--workspace-sidebar);
 }
 
 .import-wizard__main {
@@ -1162,6 +1164,11 @@ watch(
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.import-wizard__step.active {
+  background: var(--app-surface);
+  box-shadow: inset 0 0 0 1px var(--workspace-accent-line);
 }
 
 .import-wizard__step.active,

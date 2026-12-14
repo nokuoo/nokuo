@@ -12,6 +12,10 @@ const hoisted = vi.hoisted(() => {
   const messages: Record<string, string> = {
     'aiAssistant.title': 'AI 助手',
     'aiAssistant.statusReady': '已就绪 · {name} ({model})',
+    'aiAssistant.quick.envLabel': '.env 模板',
+    'aiAssistant.quick.envPrompt': 'ENV_PROMPT',
+    'aiAssistant.quick.handoffLabel': '交接说明',
+    'aiAssistant.quick.handoffPrompt': 'HANDOFF_PROMPT',
     'aiAssistant.quick.organizeLabel': '整理杂乱配置',
     'aiAssistant.quick.organizePrompt': 'ORGANIZE_PROMPT\n\n',
     'aiAssistant.quick.infraLabel': '生成 Nginx / Docker 模板',
@@ -131,19 +135,66 @@ async function setComposerText(textarea: ReturnType<ReturnType<typeof mountDrawe
 
 function mountDrawer() {
   return mount(GlobalAiAssistantDrawer, {
-    props: { modelValue: true },
+    // A Teleport stub recreates the textarea when the menu opens. Exercise the real dock.
+    props: { modelValue: true, availableWidth: 940 },
     attachTo: document.body,
-    global: {
-      stubs: {
-        Teleport: { template: '<div><slot /></div>' },
-      },
-    },
   })
 }
 
 describe('GlobalAiAssistantDrawer / and @ composer menus', () => {
   beforeEach(() => {
     document.body.innerHTML = ''
+  })
+
+  it('keeps the draft when docking, resizing and switching to the narrow overlay', async () => {
+    const wrapper = mount(GlobalAiAssistantDrawer, {
+      props: { modelValue: true, availableWidth: 940 },
+      attachTo: document.body,
+    })
+    try {
+      expect(wrapper.get('aside').attributes('role')).toBe('complementary')
+      const separator = wrapper.get('[role="separator"]')
+      expect(separator.attributes('aria-valuenow')).toBe('360')
+      await separator.trigger('keydown', { key: 'ArrowLeft' })
+      expect(separator.attributes('aria-valuenow')).toBe('376')
+      await separator.trigger('keydown', { key: 'End' })
+      expect(separator.attributes('aria-valuenow')).toBe('420')
+      await wrapper.get('textarea').setValue('pending question')
+      await wrapper.get('.ai-layout-toggle').trigger('click')
+      expect(document.body.querySelector('.ai-drawer-panel')?.getAttribute('aria-modal')).toBe('true')
+      await wrapper.setProps({ modelValue: false })
+      await wrapper.setProps({ modelValue: true })
+      expect(wrapper.get('aside').attributes('role')).toBe('complementary')
+      await wrapper.setProps({ availableWidth: 540 })
+      expect(document.body.querySelector('.ai-drawer-layer.is-docked')).toBeNull()
+      expect(document.body.querySelector('.ai-drawer-panel')?.getAttribute('role')).toBe('dialog')
+      await wrapper.setProps({ availableWidth: 940 })
+      expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('pending question')
+      expect(wrapper.get('[role="separator"]').attributes('aria-valuenow')).toBe('420')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('shows reference prompts without sending and leaves the dock open on workspace Escape', async () => {
+    const wrapper = mountDrawer()
+    try {
+      await wrapper.setProps({ presetRefs: { ids: ['item-1'], nonce: 1 } })
+      expect(wrapper.emitted('referencesChange')?.at(-1)).toEqual([['item-1']])
+      const actions = wrapper.findAll('.global-ai-quick-chip')
+      expect(actions.slice(0, 2).map(action => action.text())).toEqual(['.env 模板', '交接说明'])
+      await actions[0].trigger('click')
+      expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('ENV_PROMPT')
+      await actions[1].trigger('click')
+      expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('HANDOFF_PROMPT')
+      expect(wrapper.findAll('.global-ai-msg')).toHaveLength(0)
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+      await wrapper.get('textarea').trigger('keydown', { key: 'Escape' })
+      expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('opens the capability menu on /, filters by label, and inserts the prompt with Enter', async () => {

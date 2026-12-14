@@ -146,6 +146,10 @@ async function handleSaveFile() {
 }
 
 .env-export__toolbar {
+  padding: var(--app-space-3);
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--app-radius-lg);
+  background: var(--workspace-sidebar);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -174,6 +178,7 @@ async function handleSaveFile() {
 
 .env-export__format-toggle {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: var(--app-space-15);
 }
 
