@@ -391,12 +391,22 @@ export const useDevWorkspaceStore = defineStore('devWorkspace', () => {
   }
 
   async function initMemoryPreview() {
-    if (!import.meta.env.DEV) {
-      throw new Error('Memory preview is only available in browser development mode')
-    }
     const { createDevWorkspacePreviewState } = await import('@/components/features/dev-workspace/devWorkspacePreviewData')
+    const { DEMO_AI_PROVIDER, setAiDemoMode } = await import('@/services/ai-demo')
+    const { useSettingsStore } = await import('@/stores/settings')
     const preview = createDevWorkspacePreviewState()
     isMemoryPreview.value = true
+    setAiDemoMode(true)
+    const settingsStore = useSettingsStore()
+    if (settingsStore.aiConfig.providers.length === 0) {
+      settingsStore.aiConfig = {
+        ...settingsStore.aiConfig,
+        enabled: true,
+        defaultRedaction: true,
+        defaultProviderId: DEMO_AI_PROVIDER.id,
+        providers: [DEMO_AI_PROVIDER],
+      }
+    }
     meta.value = preview.meta
     workspaceData.value = preview.workspaceData
     currentWorkspaceScope.value = 'project'

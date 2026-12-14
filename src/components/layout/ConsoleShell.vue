@@ -91,6 +91,7 @@ import { useVaultStore } from '@/stores/vault'
 import { useDevWorkspaceStore, type ConfigItem, type ConfigType } from '@/stores/devWorkspace'
 import { useTeamWorkspaceStore } from '@/stores/teamWorkspace'
 import { useUiStore } from '@/stores/ui'
+import { useAccountUiStore } from '@/stores/account-ui'
 import { useEventListener } from '@/hooks/use-event-listener'
 import { notificationService } from '@/services/notification-service'
 import ConsoleSidebar from './ConsoleSidebar.vue'
@@ -121,6 +122,17 @@ const settingsStore = useSettingsStore()
 const devWorkspaceStore = useDevWorkspaceStore()
 const teamWorkspaceStore = useTeamWorkspaceStore()
 const uiStore = useUiStore()
+const accountUiStore = useAccountUiStore()
+
+watch(
+  () => accountUiStore.authDialogVisible,
+  (visible) => {
+    if (visible && devWorkspaceStore.isMemoryPreview) {
+      accountUiStore.closeAuthDialog()
+      notificationService.info(t('account.demoLoginDisabled'))
+    }
+  },
+)
 const isSettingsOpen = ref(false)
 const settingsInitialTab = ref<SettingsTabId>('general')
 const isAiAssistantOpen = ref(false)
@@ -434,7 +446,7 @@ useEventListener('nokuo-open-ai-settings', () => {
 
 /** 卡片菜单 / 详情页 / 其它入口：带上要引用的配置并（可选）打开助手 */
 useEventListener('nokuo-open-ai-assistant', (event: Event) => {
-  if (!vaultStore.state.isUnlocked) return
+  if (!vaultStore.state.isUnlocked && !devWorkspaceStore.isMemoryPreview) return
   const detail = (event as CustomEvent<{ itemIds?: string[]; openDrawer?: boolean }>).detail || {}
   const ids = Array.isArray(detail.itemIds) ? detail.itemIds.filter(Boolean) : []
   if (ids.length > 0) {
@@ -445,13 +457,28 @@ useEventListener('nokuo-open-ai-assistant', (event: Event) => {
   }
 })
 
-/** ⌘J / Ctrl+J：随时呼出或收起 AI 助手（仅 Vault 已解锁时） */
+/** ⌘J / Ctrl+J：随时呼出或收起 AI 助手（仅 Vault 已解锁或内存预览模式时） */
 useEventListener('keydown', (event: Event) => {
   const e = event as KeyboardEvent
   if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'j') return
-  if (!vaultStore.state.isUnlocked) return
+  if (!vaultStore.state.isUnlocked && !devWorkspaceStore.isMemoryPreview) return
   e.preventDefault()
   isAiAssistantOpen.value = !isAiAssistantOpen.value
+})
+
+useEventListener('nokuo-preview-scene', (event: Event) => {
+  const scene = (event as CustomEvent<{ scene?: string }>).detail?.scene
+  if (scene === 'ai') {
+    const firstId = devWorkspaceStore.currentItems?.[0]?.id
+    if (firstId) {
+      aiAssistantPresetRefs.value = { ids: [firstId], nonce: Date.now() }
+    }
+    isAiAssistantOpen.value = true
+  } else if (scene === 'paste') {
+    showGlobalPasteDrawer.value = true
+  } else if (scene === 'settings') {
+    openSettings('ai')
+  }
 })
 
 function openAiSettingsFromDrawer() {
@@ -495,6 +522,10 @@ async function handleCreateProject(payload: { name: string; affiliation: string 
 }
 
 async function handleLockVault() {
+  if (devWorkspaceStore.isMemoryPreview) {
+    notificationService.info(t('devWorkspace.previewBanner.description'))
+    return
+  }
   try {
     vaultStore.lock()
   } finally {

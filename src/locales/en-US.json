@@ -490,6 +490,7 @@
     "registerHint": "Registration creates the account and signs you in immediately so you can try Plus or join a team right away.",
     "submitting": "Submitting...",
     "authFailed": "Sign in or register failed",
+    "demoLoginDisabled": "Interactive web demo runs offline. Download the desktop app for account sign-in, cloud sync, and team workspaces.",
     "loginSuccess": "Signed in successfully",
     "registerSuccess": "Registered successfully",
     "refresh": "Refresh",

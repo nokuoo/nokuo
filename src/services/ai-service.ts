@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { host } from '@/platform/host'
+import { buildDemoAiReply, createDemoAiStream, isAiDemoMode } from '@/services/ai-demo'
 import type { AiCompleteOutput, AiCompletePayload, AiProbePayload } from '@/types/ai'
 
 export interface AiStreamEventPayload {
@@ -26,7 +27,7 @@ function ensureNativeHost() {
 
 export const aiService = {
   isSupported(): boolean {
-    return host.runtime.hasNativeHost
+    return host.runtime.hasNativeHost || isAiDemoMode()
   },
 
   async listModels(input: AiProbePayload): Promise<string[]> {
@@ -40,6 +41,10 @@ export const aiService = {
   },
 
   async complete(input: AiCompletePayload): Promise<AiCompleteOutput> {
+    if (!host.runtime.hasNativeHost && isAiDemoMode()) {
+      const content = buildDemoAiReply(input)
+      return { content, usage: { inputTokens: 120, outputTokens: content.length } }
+    }
     ensureNativeHost()
     return invoke<AiCompleteOutput>('ai_complete', { input })
   },
@@ -48,6 +53,9 @@ export const aiService = {
     input: AiCompletePayload,
     handlers: { onDelta?: (delta: string) => void } = {},
   ): AiStreamHandle {
+    if (!host.runtime.hasNativeHost && isAiDemoMode()) {
+      return createDemoAiStream(input, handlers.onDelta)
+    }
     ensureNativeHost()
     const streamId = crypto.randomUUID()
     let unlisten: UnlistenFn | null = null

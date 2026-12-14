@@ -57,27 +57,28 @@ const levelTitleMap = {
   border-radius: var(--app-radius-xl);
   border: 1px solid var(--app-border-soft);
   box-shadow: var(--app-shadow-popover);
-  background: color-mix(in srgb, var(--app-surface) 94%, transparent);
+  background: var(--app-surface);
+  backdrop-filter: blur(12px);
 }
 
 .notification-card.error {
-  border-color: color-mix(in srgb, var(--app-danger) 24%, transparent);
-  background: var(--app-danger-soft);
+  border-color: color-mix(in srgb, var(--app-danger) 28%, var(--app-border-soft));
+  background: color-mix(in srgb, var(--app-surface) 92%, var(--app-danger));
 }
 
 .notification-card.success {
-  border-color: color-mix(in srgb, var(--app-success) 24%, transparent);
-  background: var(--app-success-soft);
+  border-color: color-mix(in srgb, var(--app-success) 28%, var(--app-border-soft));
+  background: color-mix(in srgb, var(--app-surface) 92%, var(--app-success));
 }
 
 .notification-card.info {
-  border-color: color-mix(in srgb, var(--app-info) 24%, transparent);
-  background: var(--app-info-soft);
+  border-color: color-mix(in srgb, var(--app-info) 28%, var(--app-border-soft));
+  background: color-mix(in srgb, var(--app-surface) 92%, var(--app-info));
 }
 
 .notification-card.warning {
-  border-color: color-mix(in srgb, var(--app-warning) 24%, transparent);
-  background: var(--app-warning-soft);
+  border-color: color-mix(in srgb, var(--app-warning) 28%, var(--app-border-soft));
+  background: color-mix(in srgb, var(--app-surface) 92%, var(--app-warning));
 }
 
 .notification-body {

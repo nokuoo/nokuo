@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
 import { useVaultStore } from '../stores/vault'
+import { useDevWorkspaceStore } from '../stores/devWorkspace'
 import { criticalOperationService } from '@/services/critical-operation-service'
 import { createLogger } from '@/services/logger-service'
 
@@ -77,20 +78,21 @@ const routes: RouteRecordRaw[] = [
     path: '/:pathMatch(.*)*',
     redirect: '/dev-workspace',
   },
-]
-
-if (import.meta.env.DEV) {
-  routes.push({
+  {
     path: '/dev-workspace-preview',
     component: () => import('../components/layout/ConsoleShell.vue'),
     children: [{
       path: '',
       name: 'DevWorkspacePreview',
       component: () => import('../views/DevWorkspacePreview.vue'),
-      props: (route) => ({ capture: route.query.capture === '1' }),
+      props: (route) => ({
+        capture: route.query.capture === '1',
+        scene: typeof route.query.scene === 'string' ? route.query.scene : undefined,
+        lang: typeof route.query.lang === 'string' ? route.query.lang : undefined,
+      }),
     }],
-  })
-}
+  },
+]
 
 const router = createRouter({
   history: createWebHashHistory(),
@@ -100,6 +102,7 @@ const router = createRouter({
 // 路由守卫
 router.beforeEach(async (to, from, next) => {
   const vaultStore = useVaultStore()
+  const devWorkspaceStore = useDevWorkspaceStore()
   await vaultStore.init()
 
   if (criticalOperationService.isActive.value && to.path !== from.path) {
@@ -108,8 +111,9 @@ router.beforeEach(async (to, from, next) => {
     return
   }
 
-  const hasVault = !!vaultStore.state.vaultRoot
-  const isUnlocked = vaultStore.state.isUnlocked
+  const isMemoryPreview = devWorkspaceStore.isMemoryPreview
+  const hasVault = !!vaultStore.state.vaultRoot || isMemoryPreview
+  const isUnlocked = vaultStore.state.isUnlocked || isMemoryPreview
 
   logger.info(`Navigation: ${from.path} -> ${to.path} | hasVault: ${hasVault} | isUnlocked: ${isUnlocked}`)
 

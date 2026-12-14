@@ -17,12 +17,19 @@ import { useDevWorkspaceStore } from '@/stores/devWorkspace'
 
 const store = useDevWorkspaceStore()
 const ready = ref(false)
-const props = defineProps<{ capture?: boolean }>()
-const { t } = useI18n()
+const props = defineProps<{ capture?: boolean; scene?: string; lang?: string }>()
+const i18n = useI18n()
+const { t } = i18n
 
 onBeforeMount(async () => {
+  if ((props.lang === 'zh-CN' || props.lang === 'en-US') && 'locale' in i18n && i18n.locale) {
+    i18n.locale.value = props.lang
+  }
   await store.initMemoryPreview()
   ready.value = true
+  if (props.scene && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('nokuo-preview-scene', { detail: { scene: props.scene } }))
+  }
 })
 
 async function resetPreview() {
