@@ -34,7 +34,7 @@ jobs:
           - os: ubuntu-22.04
           - os: windows-latest
           - os: macos-15-intel
-          - os: macos-14
+          - os: macos-15
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -42,12 +42,6 @@ jobs:
       # 拉取当前仓库代码到 runner。
       - name: Checkout
         uses: actions/checkout@v7
-
-      - name: Configure editor repository access
-        shell: bash
-        env:
-          NOKUO_EDITOR_GIT_SSH_KEY: ${{ secrets.NOKUO_EDITOR_GIT_SSH_KEY }}
-        run: bash scripts/setup-editor-ssh.sh
 
       # Tauri Linux builds need a few system packages that are not preinstalled.
       # Linux 下打包 Tauri 需要额外安装系统依赖。
@@ -170,12 +164,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Configure editor repository access
-        shell: bash
-        env:
-          NOKUO_EDITOR_GIT_SSH_KEY: ${{ secrets.NOKUO_EDITOR_GIT_SSH_KEY }}
-        run: bash scripts/setup-editor-ssh.sh
-
       # Needed for the local publish script and consistent package manager usage.
       # 这里也要装 pnpm，给本地发布脚本使用。
       - name: Setup pnpm
@@ -269,32 +257,3 @@ jobs:
             release-artifacts/**/*.app.tar.gz.sig
             release-artifacts/SHA256SUMS.txt
 
-      # Mirror the same release assets into the public GitHub repo.
-      # 把同一份发布产物同步到公开仓库，供外部下载和展示。
-      - name: Publish Public GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          repository: nokuoo/nokuo
-          # This PAT must have write access to nokuoo/nokuo.
-          # 这个 token 需要对 nokuoo/nokuo 有写权限。
-          token: ${{ secrets.NOKUO_PUBLIC_REPO_TOKEN }}
-          target_commitish: main
-          tag_name: v${{ steps.version.outputs.version }}
-          name: Nokuo v${{ steps.version.outputs.version }}
-          generate_release_notes: true
-          files: |
-            release-artifacts/**/*.AppImage
-            release-artifacts/**/*.AppImage.sig
-            release-artifacts/**/*.dmg
-            release-artifacts/**/*.dmg.sig
-            release-artifacts/**/*.deb
-            release-artifacts/**/*.deb.sig
-            release-artifacts/**/*.rpm
-            release-artifacts/**/*.rpm.sig
-            release-artifacts/**/*.exe
-            release-artifacts/**/*.exe.sig
-            release-artifacts/**/*.msi
-            release-artifacts/**/*.msi.sig
-            release-artifacts/**/*.app.tar.gz
-            release-artifacts/**/*.app.tar.gz.sig
-            release-artifacts/SHA256SUMS.txt

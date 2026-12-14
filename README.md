@@ -1,6 +1,10 @@
-# Nokuo
+# Nokuo — 本地优先的开发者密钥保险库
 
-Nokuo 是一个本地优先、端到端加密的开发者资源工作台，用于管理笔记、代码片段、服务凭证、环境变量、部署配置和团队协作资料。客户端仓库只包含桌面端和本地能力，官方账号、计费和托管同步服务不在本仓库内。
+Nokuo 是一款桌面应用，用来按项目管理 API 密钥、SSH 凭据、数据库连接、环境变量和部署配置。无需账号即可创建和使用本地加密库（Vault）。需要跨设备时，可选择本地文件夹、Nokuo 账号同步或自备 S3 兼容对象存储；开启同步后，远端保存的是加密副本和必要元数据。
+
+[官网](https://www.nokuo.xyz/zh-CN) · [下载安装包](https://www.nokuo.xyz/zh-CN/download) · [帮助文档](https://www.nokuo.xyz/zh-CN/docs) · [历史版本](https://github.com/nokuoo/nokuo/releases)
+
+本仓库是 Nokuo 的桌面客户端，不包含官方账号、计费或托管同步的服务端代码。
 
 ![欢迎页](docs/screenshots/desktop-welcome.png)
 
@@ -9,7 +13,7 @@ Nokuo 是一个本地优先、端到端加密的开发者资源工作台，用�
 - 本地 Vault：主密码加密，恢复密钥离线保存。
 - 开发者工作台：结构化管理数据库、Redis、对象存储、Web 服务、账号、证书、环境变量等资源。
 - 导入与识别：支持粘贴识别、结构化导入、审阅后写入。
-- 自托管同步：支持本地同步目录和 S3 兼容对象存储，远端只保存密文。
+- 可选同步：支持本地文件夹、Nokuo 账号同步和自备 S3 兼容对象存储。每个 Vault 同时使用一种同步方式。
 - 隐私默认关闭：匿名诊断默认关闭，创建 Vault 时可选择开启诊断；桌面端当前不开放产品统计开关。
 
 ## 截图
@@ -30,6 +34,8 @@ Nokuo 是一个本地优先、端到端加密的开发者资源工作台，用�
 
 ## 安装
 
+在[官网下载页](https://www.nokuo.xyz/zh-CN/download)选择 Windows、macOS（Apple Silicon / Intel）或 Linux 安装包。
+
 Tauri updater 已接入。普通本地构建只生成手动安装包；正式自动更新包需要签名密钥和 HTTPS updater endpoint，详见 [docs/release.md](docs/release.md)。
 
 常见产物位置：
@@ -47,9 +53,7 @@ Tauri updater 已接入。普通本地构建只生成手动安装包；正式自
 - Rust stable
 - Tauri 2 所需平台依赖
 
-编辑器通过 Git 子目录安装，固定到具体提交。当前使用私有 Gitea 地址，因此本地安装需要有权访问 `wangjie/nokuo-editor` 的 SSH 密钥，GitHub Actions 需要 `NOKUO_EDITOR_GIT_SSH_KEY` Secret。
-
-**开源后**：编辑器仓库公开时，执行 `node scripts/switch-editor-to-public.mjs https://github.com/<org>/nokuo-editor.git` 切换到 HTTPS 地址，并移除 CI 中的 SSH 配置步骤。详见 `docs/open-source-checklist.md`。项目根目录的 `.npmrc` 只保存构建配置，账号凭据应放在用户级配置中。
+编辑器（`@nokuo/editor`）是独立公开仓库，通过 Git 子目录以 HTTPS 安装并固定到具体提交，无需任何 SSH 密钥。项目根目录的 `.npmrc` 只保存构建配置，账号凭据应放在用户级配置中。
 
 本地埋点配置：
 
@@ -91,9 +95,10 @@ CI/CD 发版由 `.github/workflows/release.yml` 自动完成，构建结果会�
 
 ## 同步
 
-Nokuo 支持两类自托管同步：
+Nokuo 支持三种同步方式，请在「设置 → 同步」选择其中一种：
 
 - 本地同步目录：把 Vault 放在 iCloud、OneDrive、Syncthing、NAS 同步目录等位置。
+- 账号同步：登录后由 Nokuo 托管加密副本，无需自备存储。换设备恢复后仍用 Vault 主密码解锁。
 - S3 兼容对象存储：支持 AWS S3、Cloudflare R2、阿里云 OSS、MinIO 等兼容服务。
 
 同步只上传加密后的 Vault 文件和必要元数据，不上传明文文档、主密码、恢复密钥或对象存储密钥。详细配置见 [docs/self-hosted-sync.md](docs/self-hosted-sync.md)。
