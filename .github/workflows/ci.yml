@@ -18,12 +18,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Configure editor repository access
-        shell: bash
-        env:
-          NOKUO_EDITOR_GIT_SSH_KEY: ${{ secrets.NOKUO_EDITOR_GIT_SSH_KEY }}
-        run: bash scripts/setup-editor-ssh.sh
-
       - name: Install Linux build deps
         run: |
           sudo apt-get update
@@ -37,7 +31,7 @@ jobs:
             libssl-dev \
             libayatana-appindicator3-dev \
             librsvg2-dev \
-            libwebkit2gtk-4.1-dev
+            libwebkit2gtk-4.1-dev \
             xdg-utils
 
       - name: Setup pnpm
