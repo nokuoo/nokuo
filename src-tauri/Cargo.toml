@@ -1,6 +1,6 @@
 [package]
 name = "nokuo-tauri"
-version = "1.1.0"
+version = "1.1.1"
 description = "Tauri host shell for Nokuo"
 authors = ["Nokuo Team"]
 edition = "2021"
