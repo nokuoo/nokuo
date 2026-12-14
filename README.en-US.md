@@ -1,90 +1,58 @@
 # Nokuo
 
-[中文](README.zh-CN.md)
+**Set up any project, without digging through chat history.**
 
-Nokuo is a local-first encrypted desktop workspace for developer resources: passwords, database connection strings, SSH keys, API keys, project configs, code snippets, runbooks, and technical notes.
+[简体中文](README.md) · [Website & Live Demo](https://www.nokuo.xyz/en-US#workspace-demo) · [Latest Release](https://github.com/nokuoo/nokuo/releases/latest) · [Downloads](https://www.nokuo.xyz/en-US/download) · [Docs](https://www.nokuo.xyz/en-US/docs)
 
-It is built for the work that usually gets scattered across `.env` files, chat history, old projects, shell snippets, cloud consoles, and "secure note" text boxes. Nokuo keeps these resources in one structured Vault, then lets you search, preview, copy by field, import, export, sync, and restore them.
+Nokuo is an open-source, local-first desktop vault for developer configs and secrets. Keep database URLs, SSH credentials, API keys, domains, and environment variables encrypted by project on your machine. Paste a connection string to auto-fill fields, copy single values or full URLs, and export `.env` files in one click — no account required.
 
-![Nokuo desktop workspace](docs/assets/desktop-dev-workspace.png)
+> This repository contains the desktop client (`GPL-3.0-only`). Hosted account, billing, and sync backend services live outside this repository.
 
-## Downloads
-
-Latest release: `v0.1.0`
-
-| Platform | Package | Download |
-| --- | --- | --- |
-| Windows | x64 installer | [Nokuo_0.1.0_x64-setup.exe](https://download.nokuo.xyz/releases/Nokuo_0.1.0_x64-setup.exe) |
-| Linux | amd64 deb | [Nokuo_0.1.0_amd64.deb](https://download.nokuo.xyz/releases/Nokuo_0.1.0_amd64.deb) |
-| macOS | App bundle | Coming soon |
-
-Release installers should be downloaded from GitHub Releases or the links above. Installers are not committed to this repository.
+![Nokuo desktop workspace](docs/screenshots/desktop-dev-workspace.png)
 
 ## Why Nokuo
 
-Password managers are excellent for logins, but developer resources often need more structure than a title and a text box. Nokuo is designed around project-level workflows:
+Password managers are built for website logins. Developer configs usually end up scattered across chat history, old `.env` files, notes, and cloud consoles. Nokuo is built around project-level engineering workflows:
 
-- Structured fields for databases, SSH, API keys, configs, snippets, and notes
-- Bulk import from `.env`, JSON, YAML, SSH config, CSV/XLSX templates, and pasted config
-- Copy-by-field for connection strings, SSH config, `.env` fragments, JSON, YAML, and plain text
-- Project-level export for `.env` and Docker Compose usage
-- Local-first encrypted Vault storage
-- Sync through local sync folders or S3-compatible object storage
+- **Structured by project**: Dedicated fields for databases, Redis, SSH servers, API keys, object storage, domains, certificates, and environment variables, separated from personal logins.
+- **Paste to auto-fill & bulk import**: Paste connection strings or import `.env`, JSON, YAML, and SSH Config files. Review detected fields before saving.
+- **Store once, use everywhere**: Copy individual fields or full connection URLs, export project `.env` or Docker Compose environment blocks, and launch an SSH terminal straight from a server entry.
+- **Local-first encryption**: No account required to create a local Vault. Keys are derived locally with Argon2id and encrypted with XChaCha20-Poly1305; refresh tokens are stored in the OS keychain, with offline recovery keys.
+- **Sync on your terms + Team spaces**: Stay fully offline, sync via a local folder (iCloud / OneDrive / Syncthing / NAS), connect your own S3-compatible bucket (Cloudflare R2 / Alibaba Cloud OSS / MinIO), or use Nokuo account sync and encrypted team workspaces.
+- **Optional redacted AI assistant**: Off by default. Connect local Ollama / LM Studio or your own remote provider, press `⌘ J` / `Ctrl J`, and mention `@config` to draft placeholder `.env` / Docker templates and handoff checklists.
 
-![Structured resource preview](docs/assets/desktop-preview-drawer.png)
+## Live Preview & Screenshots
 
-## What Nokuo Stores
+Try the real desktop UI directly in your browser on the **[official website](https://www.nokuo.xyz/en-US#workspace-demo)** (in-memory sample data, no install required):
 
-- Passwords, recovery codes, and login notes
-- Database URLs, connection strings, and SQL snippets
-- SSH private keys, hosts, usernames, and ports
-- API keys, tokens, and service credentials
-- Project configs, environment variables, and runbooks
-- Code snippets and developer workflow notes
+| Paste Recognition | Export `.env` |
+| --- | --- |
+| ![Paste recognition result](docs/screenshots/desktop-paste-result.png) | ![Export environment variables](docs/screenshots/desktop-export-env.png) |
 
-## Security Model
+## Download
 
-Nokuo is designed around local-first storage and clear security boundaries:
+Get the latest installers from [GitHub Releases](https://github.com/nokuoo/nokuo/releases/latest) or the [download page](https://www.nokuo.xyz/en-US/download):
 
-- Your primary data lives in a local Vault folder.
-- The Vault is encrypted before sync or restore.
-- The master password derives local key material through Argon2id.
-- Content is encrypted with XChaCha20-Poly1305.
-- The service does not store plaintext Vault content.
-- The master password is used locally and cannot be recovered by the service.
-- The recovery key is the last-resort recovery mechanism.
+- **macOS**: Apple Silicon (`aarch64`) / Intel (`x64`) `.dmg`
+- **Windows**: `x64` installer (`.exe`)
+- **Linux**: `amd64` `.deb` / AppImage
 
-![Create a Vault](docs/assets/desktop-create-vault.png)
+## Development
 
-Read more in [Encryption](docs/en-US/encryption.md) and [Security and Storage](docs/en-US/security-and-storage.md).
+Requires Node.js 24 (see `.nvmrc`), pnpm 9.15+, Rust stable, and Tauri 2 system dependencies.
 
-## Documentation
+```bash
+pnpm install
+pnpm dev              # Frontend dev server
+pnpm dev:browser      # Browser-only memory preview
+pnpm tauri:dev        # Tauri desktop dev mode
+pnpm test:unit        # Run unit tests
+pnpm build:web        # Typecheck and build web assets
+pnpm tauri:build      # Build desktop installers
+```
 
-- [English docs index](docs/en-US/README.md)
-- [Getting Started](docs/en-US/getting-started.md)
-- [Installation](docs/en-US/installation.md)
-- [Supported Content](docs/en-US/supported-content.md)
-- [Developer Workflow](docs/en-US/developer-workflow.md)
-- [Encryption](docs/en-US/encryption.md)
-- [Security and Storage](docs/en-US/security-and-storage.md)
-- [Sync and Restore](docs/en-US/sync-and-restore.md)
-- [Comparison](docs/en-US/comparison.md)
-- [Release and Feedback](docs/en-US/release-and-feedback.md)
-- [FAQ](docs/en-US/faq.md)
+## Security, License & Contact
 
-## Repository Contents
-
-- [Security Policy](SECURITY.md): vulnerability reporting.
-- [Contributing](CONTRIBUTING.md): issue, documentation, and contribution guidance.
-- [Support](SUPPORT.md): support channels.
-- [Changelog](CHANGELOG.md): version history.
-- [Release notes](releases/v0.1.0/RELEASE_NOTES.md): v0.1.0 release notes.
-
-## Feedback
-
-Use GitHub Issues for bugs, feature requests, and documentation feedback.
-
-Contact:
-
-- Email: support@nokuo.xyz
-- X: [@NokuoApp](https://x.com/NokuoApp)
+- Security & Privacy: [SECURITY.md](SECURITY.md) · [PRIVACY.md](PRIVACY.md) · [Self-hosted Sync](docs/self-hosted-sync.md)
+- License: `GPL-3.0-only` (see [TRADEMARK.md](TRADEMARK.md) for brand and official distribution terms)
+- Issues & Feedback: [GitHub Issues](https://github.com/nokuoo/nokuo/issues) · `support@nokuo.xyz` · [@NokuoApp](https://x.com/NokuoApp)
