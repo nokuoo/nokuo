@@ -323,11 +323,13 @@
       :initial-type="null"
       :type-options="panelConfigTypeOptions"
       :can-batch-apply="canUseWorkspace"
+      :can-direct-save="canUseWorkspace"
       @update:recognition-result="setPanelRecognitionResult"
       @paste="handlePanelPasteCapture"
       @recognize="recognizePanelPaste"
       @clear="clearPanelPasteRecognition"
       @apply="handleApplyPanelPaste"
+      @saveDirect="handleSaveDirectPanelPaste"
       @applyAll="handleApplyAllPanelPaste"
       @back="resetPanelRecognition"
       @openImport="handleOpenImportFromPaste"
@@ -390,6 +392,7 @@ import ConfigEditorDrawer from './ConfigEditorDrawer.vue'
 import ModulePickerModal from './ModulePickerModal.vue'
 import ProjectEnvExportDialog from './ProjectEnvExportDialog.vue'
 import { getConfigCategories, getDefaultTemplateForFormType, type ConfigCategoryId, type ConfigTemplateSelection } from './templates'
+import { validateTemplateDraft } from './templates/validation'
 import PasteRecognitionDrawer from './PasteRecognitionDrawer.vue'
 import ImportWizardDialog from '@/components/features/import/ImportWizardDialog.vue'
 import ScanSystemDirsModal from './ScanSystemDirsModal.vue'
@@ -811,6 +814,31 @@ function handleApplyPanelPaste() {
   showAddModal.value = true
 
   notificationService.success(t('devWorkspace.recognizePasteSuccess', { type: getConfigTypeLabel(targetType) }))
+}
+
+async function handleSaveDirectPanelPaste() {
+  if (!panelRecognitionResult.value || !canUseWorkspace.value) return
+
+  const targetType = (panelParsedTargetType.value || panelRecognitionResult.value.suggestedType) as ConfigItem['type']
+  const draft = buildConfigDraftFromParsedPaste(panelRecognitionResult.value, targetType)
+  const formCandidate = { ...draft, type: targetType }
+  const validationError = validateTemplateDraft(formCandidate)
+  if (validationError) {
+    notificationService.warning(validationError)
+    handleApplyPanelPaste()
+    return
+  }
+
+  const payload = buildConfigPayload(formCandidate)
+  if (!payload) {
+    handleApplyPanelPaste()
+    return
+  }
+
+  await store.addItemToCurrentContext(payload)
+  showPasteDrawer.value = false
+  clearWorkspaceFilters()
+  notificationService.success(t('devWorkspace.addSuccess'))
 }
 
 async function handleApplyAllPanelPaste(items: PasteRecognitionResult[]) {

@@ -215,11 +215,13 @@
       :type-options="teamConfigTypeOptions"
       :is-team-context="true"
       :can-batch-apply="!teamWorkspace.isViewer"
+      :can-direct-save="!teamWorkspace.isViewer"
       @update:recognition-result="setTeamRecognitionResult"
       @paste="handleTeamPasteCapture"
       @recognize="recognizeTeamPaste"
       @clear="clearTeamPasteRecognition"
       @apply="handleApplyTeamPaste"
+      @saveDirect="handleSaveDirectTeamPaste"
       @applyAll="handleApplyAllTeamPaste"
       @back="resetTeamRecognition"
       @openImport="handleOpenImportFromPaste"
@@ -304,6 +306,7 @@ import {
   type ConfigCategoryId,
   type ConfigTemplateSelection,
 } from '@/components/features/dev-workspace/templates'
+import { validateTemplateDraft } from '@/components/features/dev-workspace/templates/validation'
 import {
   buildConfigPayload,
   filterWorkspaceItems,
@@ -577,6 +580,34 @@ function handleApplyTeamPaste() {
   showTeamPasteDrawer.value = false
   editorOpen.value = true
   notificationService.success(t('devWorkspace.recognizePasteSuccess', { type: getConfigTypeLabel(targetType) }))
+}
+
+async function handleSaveDirectTeamPaste() {
+  if (!teamRecognitionResult.value || teamWorkspace.isViewer) return
+
+  const targetType = (teamParsedTargetType.value || teamRecognitionResult.value.suggestedType) as ConfigItem['type']
+  const draft = buildConfigDraftFromParsedPaste(teamRecognitionResult.value, targetType)
+  const formCandidate = { ...draft, type: targetType }
+  const validationError = validateTemplateDraft(formCandidate)
+  if (validationError) {
+    notificationService.warning(validationError)
+    handleApplyTeamPaste()
+    return
+  }
+
+  const payload = buildConfigPayload(formCandidate)
+  if (!payload) {
+    handleApplyTeamPaste()
+    return
+  }
+
+  try {
+    await teamWorkspace.createConfig(payload, teamWorkspace.currentProjectId)
+    showTeamPasteDrawer.value = false
+    notificationService.success(t('devWorkspace.addSuccess'))
+  } catch (error: any) {
+    notificationService.error(error?.message || t('common.operationFailed'))
+  }
 }
 
 async function handleApplyAllTeamPaste(items: PasteRecognitionResult[]) {

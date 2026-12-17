@@ -271,6 +271,25 @@ function handleOpenImport() {
   emit('openImport')
 }
 
+function applyNewConfigFormState() {
+  suppressTypeReset = true
+  try {
+    resetForm()
+
+    // Merge pre-filled data from paste recognition when it matches the active type
+    if (
+      props.initialFormData
+      && (!props.initialType || !props.initialFormData.type || props.initialFormData.type === props.initialType)
+    ) {
+      Object.assign(formData, props.initialFormData)
+    }
+  } finally {
+    void nextTick(() => {
+      suppressTypeReset = false
+    })
+  }
+}
+
 watch(
   dialogVisible,
   (visible) => {
@@ -288,13 +307,7 @@ watch(
       return
     }
 
-    resetForm()
-
-    // Merge pre-filled data from paste recognition
-    if (props.initialFormData) {
-      Object.assign(formData, props.initialFormData)
-    }
-
+    applyNewConfigFormState()
     clearPasteRecognition()
   },
   { immediate: true }
@@ -307,7 +320,7 @@ watch(
       return
     }
 
-    replaceFormData(createDefaultForm(value))
+    applyNewConfigFormState()
   }
 )
 
