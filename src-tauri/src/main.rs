@@ -2,6 +2,7 @@
 
 mod ai;
 mod clipboard;
+mod deb_updater;
 mod dialogs;
 mod menu;
 mod s3;
@@ -306,6 +307,8 @@ fn main() {
             ai::ai_complete_stream,
             ai::ai_cancel_stream,
             clipboard::read_clipboard_text,
+            deb_updater::get_linux_package_kind,
+            deb_updater::install_linux_deb_update,
         ])
         .build(context)
         .expect("error while building Nokuo Tauri shell");

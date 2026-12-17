@@ -81,6 +81,7 @@ const description = computed(() => (
 const detailText = computed(() => progress.value?.detail || t('syncProtection.preparing'))
 
 const countText = computed(() => {
+  if (activeOperation.value?.kind === 'update') return ''
   const p = progress.value
   if (!p?.total || typeof p.current !== 'number') return ''
   return t('syncProtection.progressCount', {

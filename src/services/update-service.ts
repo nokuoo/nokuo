@@ -194,7 +194,32 @@ async function downloadAndRestartUpdate() {
     })
   }
 
+  const runDebInstall = async (version: string) => {
+    const { invoke } = await import('@tauri-apps/api/core')
+    const { listen } = await import('@tauri-apps/api/event')
+    const unlisten = await listen('deb-update-progress', (event) => {
+      handleDownloadEvent(event.payload)
+      publishDownloadProgress()
+    })
+    try {
+      await invoke('install_linux_deb_update', { version })
+    } finally {
+      unlisten()
+    }
+  }
+
   const runInstall = async () => {
+    if (host.runtime.platform === 'linux') {
+      const { invoke } = await import('@tauri-apps/api/core')
+      const packageKind = await invoke<string>('get_linux_package_kind').catch(() => 'other')
+      if (packageKind === 'deb') {
+        const version = state.availableUpdate?.version
+        if (!version) throw new Error('未获取到目标版本号。')
+        await runDebInstall(version)
+        return
+      }
+    }
+
     await state.availableUpdate?.downloadAndInstall((event) => {
       handleDownloadEvent(event)
       if (event && typeof event === 'object' && 'event' in event) {

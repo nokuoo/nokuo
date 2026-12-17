@@ -4,14 +4,26 @@ const hoisted = vi.hoisted(() => ({
   check: vi.fn(),
   relaunch: vi.fn(async () => {}),
   downloadAndInstall: vi.fn(),
+  invoke: vi.fn(),
+  listen: vi.fn(),
+  runtime: {
+    hasNativeHost: true,
+    platform: 'macos' as string,
+  },
 }))
 
 vi.mock('@/platform/host', () => ({
   host: {
-    runtime: {
-      hasNativeHost: true,
-    },
+    runtime: hoisted.runtime,
   },
+}))
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: hoisted.invoke,
+}))
+
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: hoisted.listen,
 }))
 
 vi.mock('@tauri-apps/plugin-updater', () => ({
@@ -26,6 +38,7 @@ describe('update service', () => {
   beforeEach(() => {
     vi.resetModules()
     vi.clearAllMocks()
+    hoisted.runtime.platform = 'macos'
   })
 
   afterEach(() => {
@@ -146,5 +159,36 @@ describe('update service', () => {
     expect(updateService.state.statusMessage).toBe('当前构建使用的 updater 公钥与更新包签名不匹配，请重新用同一把密钥重建客户端和更新包。')
     expect(updateService.state.statusTone).toBe('error')
     expect(hoisted.relaunch).not.toHaveBeenCalled()
+  })
+
+  it('installs the .deb package via pkexec flow when running a Linux deb install', async () => {
+    hoisted.runtime.platform = 'linux'
+    const unlisten = vi.fn()
+    hoisted.listen.mockImplementation(async (_event: string, handler: (e: { payload: unknown }) => void) => {
+      handler({ payload: { event: 'Started', data: { contentLength: 200 } } })
+      handler({ payload: { event: 'Progress', data: { chunkLength: 100 } } })
+      return unlisten
+    })
+    hoisted.invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_linux_package_kind') return 'deb'
+      if (cmd === 'install_linux_deb_update') return undefined
+      return undefined
+    })
+    hoisted.check.mockResolvedValue({
+      version: '1.1.3',
+      downloadAndInstall: hoisted.downloadAndInstall,
+    })
+
+    const { updateService } = await import('../update-service')
+
+    await updateService.checkForUpdate()
+    const installed = await updateService.downloadAndRestartUpdate()
+
+    expect(installed).toBe(true)
+    expect(hoisted.downloadAndInstall).not.toHaveBeenCalled()
+    expect(hoisted.invoke).toHaveBeenCalledWith('get_linux_package_kind')
+    expect(hoisted.invoke).toHaveBeenCalledWith('install_linux_deb_update', { version: '1.1.3' })
+    expect(unlisten).toHaveBeenCalledTimes(1)
+    expect(hoisted.relaunch).toHaveBeenCalledTimes(1)
   })
 })
